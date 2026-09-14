@@ -8,7 +8,7 @@ if (!action || !new Set(["validate", "plan", "apply", "output"]).has(action)) {
   process.exit(2);
 }
 const directory = "infra/terraform";
-const init = spawnSync("terraform", ["-chdir=" + directory, "init", "-input=false"], {
+const init = spawnSync("terraform", [`-chdir=${directory}`, "init", "-input=false"], {
   stdio: "inherit",
 });
 if (init.status !== 0) process.exit(init.status ?? 1);
@@ -20,5 +20,5 @@ const args =
       : action === "apply"
         ? ["apply", "-input=false"]
         : ["output", "-json"];
-const result = spawnSync("terraform", ["-chdir=" + directory, ...args], { stdio: "inherit" });
+const result = spawnSync("terraform", [`-chdir=${directory}`, ...args], { stdio: "inherit" });
 process.exit(result.status ?? 1);

@@ -53,7 +53,7 @@ app.http("verification-ticket-create", {
         enabled: true,
         effectiveFrom: { lte: now },
         OR: [{ effectiveUntil: null }, { effectiveUntil: { gt: now } }],
-      } as const;
+      };
       const [specificPolicy, globalPolicy, quoteTtlRaw, requesterDeadlineRaw, defaultDeadlineRaw] =
         await Promise.all([
           prisma.verificationCommissionPolicy.findFirst({
@@ -183,7 +183,7 @@ app.http("verification-ticket-checkout", {
         amountMinor: ticket.totalBeforeTaxMinor,
         quantity: 1,
         customerEmail: identity.displayEmail,
-        customerName: identity.displayName ?? undefined,
+        ...(identity.displayName ? { customerName: identity.displayName } : {}),
         returnUrl: `${process.env.APP_ORIGIN ?? ""}/verification?checkout=returned&ticket=${encodeURIComponent(ticket.id)}`,
         metadata: {
           purpose: "background_verification",

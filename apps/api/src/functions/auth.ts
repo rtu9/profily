@@ -10,7 +10,7 @@ import { cookieName, getEnv } from "@app/shared";
 import { app } from "@azure/functions";
 import { z } from "zod";
 import { clearSessionCookie, sessionCookie, signSession } from "../auth";
-import { json, success, toError } from "../http";
+import { json, toError } from "../http";
 
 function googleClient() {
   return googleOAuthClient({
@@ -58,8 +58,8 @@ app.http("google-callback", {
       const identity = await identities.upsertGoogleIdentity({
         googleSubject: result.profile.id,
         email: result.profile.email,
-        displayName: result.profile.name,
-        avatarUrl: result.profile.picture,
+        displayName: result.profile.name ?? null,
+        avatarUrl: result.profile.picture ?? null,
       });
       const ownerEmail = process.env.OWNER_GOOGLE_EMAIL?.trim().toLowerCase();
       if (ownerEmail && ownerEmail === identity.normalizedEmail) {
@@ -77,7 +77,7 @@ app.http("google-callback", {
       }
       if (result.tokens.refresh_token) {
         await getPrisma().oAuthCredential.upsert({
-          where: { identityId_provider: { identityId: identity.id, provider: "google" } },
+          where: { identityId: identity.id },
           update: {
             encryptedRefreshToken: encryptSecret(
               result.tokens.refresh_token,

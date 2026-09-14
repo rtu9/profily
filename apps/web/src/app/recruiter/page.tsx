@@ -48,7 +48,9 @@ export default function Recruiter() {
           value={q}
           onChange={(e) => setQ(e.target.value)}
         />
-        <button className="btn join-item">Search</button>
+        <button type="button" className="btn join-item">
+          Search
+        </button>
       </div>
       <label className="label cursor-pointer justify-start gap-3 mb-5">
         <input
@@ -74,8 +76,12 @@ export default function Recruiter() {
                 <p className="text-sm opacity-70">{c.skills}</p>
               </div>
               <div className="card-actions">
-                <button className="btn btn-primary btn-sm">Select</button>
-                <button className="btn btn-ghost btn-sm">Hide</button>
+                <button type="button" className="btn btn-primary btn-sm">
+                  Select
+                </button>
+                <button type="button" className="btn btn-ghost btn-sm">
+                  Hide
+                </button>
               </div>
             </div>
           </div>

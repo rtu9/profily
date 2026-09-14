@@ -249,8 +249,8 @@ model RecruiterContact {
   gmailMessageId String? @db.NVarChar(255)
   subject       String?  @db.NVarChar(500)
   createdAt     DateTime @default(now())
-  recruiter     RecruiterProfile @relation(fields: [recruiterId], references: [id], onDelete: Cascade)
-  candidate     CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  recruiter     RecruiterProfile @relation(fields: [recruiterId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  candidate     CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   @@index([recruiterId, createdAt])
   @@index([candidateId, createdAt])
 }
@@ -261,8 +261,8 @@ model RecruiterCandidateBlacklist {
   candidateId String
   reason      String?  @db.NVarChar(600)
   createdAt   DateTime @default(now())
-  recruiter   RecruiterProfile @relation(fields: [recruiterId], references: [id], onDelete: Cascade)
-  candidate   CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  recruiter   RecruiterProfile @relation(fields: [recruiterId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  candidate   CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   @@unique([recruiterId, candidateId])
 }
 
@@ -383,8 +383,8 @@ model VerificationTicketCandidate {
   financialStatus          String   @default("quoted") @db.NVarChar(32)
   verifierPayableStatus    String   @default("not_earned") @db.NVarChar(32)
   verifierPayableEarnedAt  DateTime?
-  ticket                   VerificationTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
-  candidate                CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  ticket                   VerificationTicket @relation(fields: [ticketId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  candidate                CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   payoutLine               VerifierPayoutLine?
   refundRequests           VerificationRefundRequest[]
   @@unique([ticketId, candidateId])
@@ -425,9 +425,9 @@ model VerificationAttestation {
   verifiedAt       DateTime @default(now())
   freshnessDays    Int
   staleAt          DateTime?
-  ticket           VerificationTicket @relation(fields: [ticketId], references: [id])
-  candidate        CandidateProfile @relation(fields: [candidateId], references: [id])
-  verifier         VerifierProfile @relation(fields: [verifierId], references: [id])
+  ticket           VerificationTicket @relation(fields: [ticketId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  candidate        CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  verifier         VerifierProfile @relation(fields: [verifierId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   fieldDefinition  ProfileFieldDefinition? @relation(fields: [fieldDefinitionId], references: [id])
   @@index([candidateId, fieldKey, verifiedAt])
 }
@@ -510,8 +510,8 @@ model ApplicationBlueprint {
   lastSuccessAt      DateTime?
   blockedByCaptchaAt DateTime?
   flowText           String   @db.NVarChar(Max)
-  portal             Portal @relation(fields: [portalId], references: [id])
-  jobSnapshot        JobSnapshot @relation(fields: [jobSnapshotId], references: [id], onDelete: Cascade)
+  portal             Portal @relation(fields: [portalId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  jobSnapshot        JobSnapshot @relation(fields: [jobSnapshotId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   fields             BlueprintField[]
   questions          BlueprintQuestion[]
   queueItems         ApplicationQueueItem[]
@@ -612,9 +612,9 @@ model ApplicationQueueItem {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
   candidate      CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
-  jobSnapshot    JobSnapshot @relation(fields: [jobSnapshotId], references: [id])
-  portal         Portal @relation(fields: [portalId], references: [id])
-  blueprint      ApplicationBlueprint? @relation(fields: [blueprintId], references: [id])
+  jobSnapshot    JobSnapshot @relation(fields: [jobSnapshotId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  portal         Portal @relation(fields: [portalId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  blueprint      ApplicationBlueprint? @relation(fields: [blueprintId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   answerSet      AnswerSet? @relation(fields: [answerSetId], references: [id])
   @@index([queueMode, status, notBefore, priority])
   @@index([candidateId, status])
@@ -879,8 +879,8 @@ model CouponRedemption {
   externalPaymentId String?  @unique @db.NVarChar(255)
   redeemedAt        DateTime @default(now())
   effectEndsAt      DateTime?
-  coupon            CouponDefinition @relation(fields: [couponId], references: [id])
-  reservation       CouponReservation? @relation(fields: [reservationId], references: [id])
+  coupon            CouponDefinition @relation(fields: [couponId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  reservation       CouponReservation? @relation(fields: [reservationId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   payment           PaymentRecord? @relation(fields: [paymentRecordId], references: [id])
   @@index([couponId, identityId])
 }
@@ -911,8 +911,8 @@ model Report {
   resolution        String?  @db.NVarChar(1200)
   createdAt         DateTime @default(now())
   resolvedAt        DateTime?
-  reporter          Identity @relation("ReportReporter", fields: [reporterIdentityId], references: [id])
-  subject           Identity @relation("ReportSubject", fields: [subjectIdentityId], references: [id])
+  reporter          Identity @relation("ReportReporter", fields: [reporterIdentityId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  subject           Identity @relation("ReportSubject", fields: [subjectIdentityId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   @@index([subjectIdentityId, status])
 }
 
@@ -952,8 +952,8 @@ model VerifierPayoutLine {
   adjustmentReason     String?  @db.NVarChar(1200)
   createdAt            DateTime @default(now())
   payout               VerifierPayout @relation(fields: [payoutId], references: [id], onDelete: Cascade)
-  ticket               VerificationTicket @relation(fields: [ticketId], references: [id])
-  ticketCandidate      VerificationTicketCandidate @relation(fields: [ticketCandidateId], references: [id])
+  ticket               VerificationTicket @relation(fields: [ticketId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  ticketCandidate      VerificationTicketCandidate @relation(fields: [ticketCandidateId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   @@index([payoutId])
   @@index([ticketId])
 }
@@ -971,8 +971,8 @@ model VerifierBalanceAdjustment {
   createdByIdentityId String? @db.NVarChar(191)
   createdAt        DateTime @default(now())
   settledAt        DateTime?
-  verifier         VerifierProfile @relation(fields: [verifierId], references: [id])
-  settledPayout    VerifierPayout? @relation(fields: [settledPayoutId], references: [id])
+  verifier         VerifierProfile @relation(fields: [verifierId], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  settledPayout    VerifierPayout? @relation(fields: [settledPayoutId], references: [id], onDelete: NoAction, onUpdate: NoAction)
   @@index([verifierId, currency, status])
 }
 

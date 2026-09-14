@@ -52,7 +52,7 @@ export default function PayoutsAdmin() {
 
   useEffect(() => {
     void refresh();
-  }, []);
+  }, [refresh]);
 
   const selectedItems = useMemo(
     () => data.items.filter((ticket) => selected.has(ticket.id)),
@@ -178,6 +178,7 @@ export default function PayoutsAdmin() {
           <div className="flex flex-wrap justify-between gap-3 items-center">
             <h2 className="card-title">Available payables</h2>
             <button
+              type="button"
               className="btn btn-primary btn-sm"
               disabled={!selectionValid}
               onClick={() => void createBatch()}
@@ -261,6 +262,7 @@ export default function PayoutsAdmin() {
                     <td>
                       <div className="join">
                         <button
+                          type="button"
                           className="btn btn-sm join-item"
                           disabled={!new Set(["draft", "blocked", "failed"]).has(payout.status)}
                           onClick={() => void submitPayout(payout.id)}
@@ -268,6 +270,7 @@ export default function PayoutsAdmin() {
                           Submit
                         </button>
                         <button
+                          type="button"
                           className="btn btn-sm join-item"
                           disabled={
                             !new Set(["draft", "blocked", "failed"]).has(payout.status) ||

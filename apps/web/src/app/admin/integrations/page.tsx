@@ -45,7 +45,7 @@ export default function IntegrationsAdmin() {
 
   useEffect(() => {
     void refresh();
-  }, []);
+  }, [refresh]);
 
   async function saveDodo(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -149,7 +149,9 @@ export default function IntegrationsAdmin() {
               </select>
             </label>
             <div className="flex items-end">
-              <button className="btn btn-primary">Save encrypted credentials</button>
+              <button type="button" className="btn btn-primary">
+                Save encrypted credentials
+              </button>
             </div>
           </form>
         </div>
@@ -257,7 +259,9 @@ export default function IntegrationsAdmin() {
               />
             </label>
             <div className="md:col-span-2">
-              <button className="btn btn-primary">Save BGV capability settings</button>
+              <button type="button" className="btn btn-primary">
+                Save BGV capability settings
+              </button>
             </div>
           </form>
         </div>

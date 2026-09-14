@@ -46,7 +46,6 @@ export async function exchangeGoogleCode(client: OAuth2Client, code: string) {
   client.setCredentials(tokens);
   const ticket = await client.verifyIdToken({
     idToken: tokens.id_token ?? "",
-    audience: undefined,
   });
   const payload = ticket.getPayload();
   if (!payload?.sub || !payload.email) throw new Error("google_identity_incomplete");

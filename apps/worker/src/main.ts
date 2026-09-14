@@ -102,7 +102,7 @@ async function recordResult(
         status: queueStatus,
         attemptCount: { increment: 1 },
         attemptedAt: now,
-        submittedAt: result.status === "submitted" ? now : undefined,
+        ...(result.status === "submitted" ? { submittedAt: now } : {}),
         failureCode,
         failureDetail,
       },

@@ -138,20 +138,22 @@ export default function Billing() {
             change without redeployment.
           </p>
         </div>
-        <div className="join" aria-label="Plan audience">
+        <fieldset className="join" aria-label="Plan audience">
           <button
+            type="button"
             className={`btn join-item ${audience === "candidate" ? "btn-active" : ""}`}
             onClick={() => setAudience("candidate")}
           >
             Candidate
           </button>
           <button
+            type="button"
             className={`btn join-item ${audience === "recruiter" ? "btn-active" : ""}`}
             onClick={() => setAudience("recruiter")}
           >
             Recruiter
           </button>
-        </div>
+        </fieldset>
       </div>
       {demoMode && (
         <div className="alert">
@@ -202,11 +204,12 @@ export default function Billing() {
                 <p className="opacity-75">{plan.description || "Owner-configured access plan."}</p>
                 <div className="card-actions mt-auto">
                   {plan.version.billingMode === "free" ? (
-                    <button className="btn" disabled>
+                    <button type="button" className="btn" disabled>
                       Free access
                     </button>
                   ) : (
                     <button
+                      type="button"
                       className="btn btn-primary"
                       disabled={demoMode || !plan.purchasable || checkingOut === plan.id}
                       onClick={() => void checkout(plan)}

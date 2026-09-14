@@ -491,13 +491,22 @@ async function processPaymentEvent(
           },
         });
       }
-      await recordCouponRedemption(db, {
-        reservationId: metadataString(metadata, "couponReservationId"),
-        couponId: metadataString(metadata, "couponId"),
+      const couponReservationId = metadataString(metadata, "couponReservationId");
+      const couponId = metadataString(metadata, "couponId");
+      const couponInput: {
+        reservationId?: string;
+        couponId?: string;
+        identityId: string;
+        paymentRecordId: string;
+        externalPaymentId: string;
+      } = {
         identityId,
         paymentRecordId: payment.id,
         externalPaymentId: data.payment_id,
-      });
+      };
+      if (couponReservationId) couponInput.reservationId = couponReservationId;
+      if (couponId) couponInput.couponId = couponId;
+      await recordCouponRedemption(db, couponInput);
     }
     if (new Set(["failed", "cancelled"]).has(status) && !existing?.succeededAt) {
       const reservationId = metadataString(metadata, "couponReservationId");
@@ -1046,8 +1055,7 @@ app.http("billing-checkout", {
         coupon = await prisma.couponDefinition.findUnique({ where: { code: body.discountCode } });
         const now = new Date();
         if (
-          !coupon ||
-          !coupon.enabled ||
+          !coupon?.enabled ||
           coupon.providerSyncStatus !== "synced" ||
           !coupon.providerDiscountId
         )
@@ -1110,7 +1118,7 @@ app.http("billing-checkout", {
         const result = await provider.createCheckout({
           productId: version.externalProductId,
           customerEmail: identity.displayEmail,
-          customerName: identity.displayName ?? undefined,
+          ...(identity.displayName ? { customerName: identity.displayName } : {}),
           returnUrl: `${getEnv("APP_ORIGIN")}/billing?checkout=returned`,
           metadata: {
             identityId: identity.id,
@@ -1119,7 +1127,7 @@ app.http("billing-checkout", {
             ...(coupon ? { couponId: coupon.id } : {}),
             ...(reservationId ? { couponReservationId: reservationId } : {}),
           },
-          discountCodes: coupon ? [coupon.code] : undefined,
+          ...(coupon ? { discountCodes: [coupon.code] } : {}),
           allowDiscountCode: false,
         });
         if (reservationId)

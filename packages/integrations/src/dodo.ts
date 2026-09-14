@@ -109,13 +109,13 @@ export class DodoBillingProvider implements BillingProvider {
           ...(input.amountMinor === undefined ? {} : { amount: input.amountMinor }),
         },
       ],
-      customer: { email: input.customerEmail, name: input.customerName },
+      customer: { email: input.customerEmail, name: input.customerName ?? null },
       return_url: input.returnUrl,
-      metadata: input.metadata,
-      discount_codes: input.discountCodes,
-      feature_flags: input.allowDiscountCode ? { allow_discount_code: true } : undefined,
+      ...(input.metadata ? { metadata: input.metadata } : {}),
+      discount_codes: input.discountCodes ?? null,
+      ...(input.allowDiscountCode ? { feature_flags: { allow_discount_code: true } } : {}),
     });
-    return { sessionId: result.session_id, checkoutUrl: result.checkout_url };
+    return { sessionId: result.session_id, checkoutUrl: result.checkout_url ?? "" };
   }
 
   async createProduct(input: ProductRequest): Promise<ProductResult> {
@@ -124,9 +124,9 @@ export class DodoBillingProvider implements BillingProvider {
         throw new Error("recurring_plan_requires_interval");
       const product = await this.client.products.create({
         name: input.name,
-        description: input.description,
+        description: input.description ?? null,
         tax_category: "saas",
-        metadata: input.metadata,
+        ...(input.metadata ? { metadata: input.metadata } : {}),
         price: {
           type: "recurring_price",
           currency: input.currency.toUpperCase() as DodoPayments.Currency,
@@ -144,9 +144,9 @@ export class DodoBillingProvider implements BillingProvider {
 
     const product = await this.client.products.create({
       name: input.name,
-      description: input.description,
+      description: input.description ?? null,
       tax_category: "saas",
-      metadata: input.metadata,
+      ...(input.metadata ? { metadata: input.metadata } : {}),
       price: {
         type: "one_time_price",
         currency: input.currency.toUpperCase() as DodoPayments.Currency,
@@ -169,7 +169,7 @@ export class DodoBillingProvider implements BillingProvider {
       subscription_cycles: input.subscriptionCycles ?? null,
       restricted_to: input.restrictedToProductIds?.length ? input.restrictedToProductIds : null,
       preserve_on_plan_change: input.preserveOnPlanChange ?? false,
-      metadata: input.metadata,
+      ...(input.metadata ? { metadata: input.metadata } : {}),
     });
     return { discountId: discount.discount_id, code: discount.code };
   }
@@ -181,8 +181,8 @@ export class DodoBillingProvider implements BillingProvider {
       amountMinor: item.amount,
       refundableAmountMinor: item.refundable_amount,
       taxMinor: item.tax,
-      name: item.name,
-      description: item.description,
+      name: item.name ?? null,
+      description: item.description ?? null,
     }));
   }
 
@@ -197,7 +197,7 @@ export class DodoBillingProvider implements BillingProvider {
           tax_inclusive: item.taxInclusive ?? false,
         })),
         reason: input.reason?.slice(0, 3000) ?? null,
-        metadata: input.metadata,
+        ...(input.metadata ? { metadata: input.metadata } : {}),
       },
       {
         // Refund POSTs have an external financial side effect. Do not let the SDK
@@ -209,7 +209,7 @@ export class DodoBillingProvider implements BillingProvider {
     return {
       refundId: result.refund_id,
       status: result.status,
-      amountMinor: result.amount,
+      amountMinor: result.amount ?? null,
       currency: result.currency ?? null,
     };
   }
@@ -263,9 +263,7 @@ export class DodoVerifierDisbursementProvider implements VerifierDisbursementPro
   readonly provider = "dodo" as const;
   readonly publicApiAvailable = false;
 
-  constructor(
-    private readonly _config: { apiKey: string; environment: "test_mode" | "live_mode" },
-  ) {}
+  constructor(readonly _config: { apiKey: string; environment: "test_mode" | "live_mode" }) {}
 
   async submit(_input: VerifierDisbursementRequest): Promise<never> {
     throw new Error("dodo_third_party_disbursement_api_not_publicly_available");

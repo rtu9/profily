@@ -1,5 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { getPrisma } from "@app/db";
+import type { VerifierDisbursementResult } from "@app/integrations";
 import { app } from "@azure/functions";
 import { z } from "zod";
 import { requireAdminPermission } from "../auth";
@@ -97,7 +98,7 @@ app.http("admin-verifier-payables", {
           where: {
             verifierPayableStatus: "payable",
             payoutLine: null,
-            ticket: verifierId ? { verifierId } : undefined,
+            ...(verifierId ? { ticket: { verifierId } } : {}),
           },
           select: {
             id: true,
@@ -123,7 +124,7 @@ app.http("admin-verifier-payables", {
           orderBy: { createdAt: "asc" },
         }),
         prisma.verifierPayout.findMany({
-          where: verifierId ? { verifierId } : undefined,
+          ...(verifierId ? { where: { verifierId } } : {}),
           select: {
             id: true,
             verifierId: true,
@@ -433,7 +434,7 @@ app.http("admin-verifier-payout-submit", {
       });
       if (claimed.count !== 1) throw new Error("payout_submission_already_claimed");
 
-      let result;
+      let result: VerifierDisbursementResult;
       try {
         result = await provider.submit({
           recipientReference,

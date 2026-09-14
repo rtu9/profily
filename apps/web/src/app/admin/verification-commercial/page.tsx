@@ -58,7 +58,7 @@ export default function VerificationCommercialAdmin() {
 
   useEffect(() => {
     void refresh();
-  }, []);
+  }, [refresh]);
 
   async function createPolicy(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -232,7 +232,9 @@ export default function VerificationCommercialAdmin() {
             <input name="effectiveUntil" type="datetime-local" className="input input-bordered" />
           </label>
           <div className="md:col-span-3">
-            <button className="btn btn-primary">Create policy</button>
+            <button type="button" className="btn btn-primary">
+              Create policy
+            </button>
           </div>
         </div>
       </form>
@@ -297,7 +299,9 @@ export default function VerificationCommercialAdmin() {
             <span className="label-text">Refund eligible amount when chargeable SLA is missed</span>
           </label>
           <div className="md:col-span-2">
-            <button className="btn btn-primary">Save settings</button>
+            <button type="button" className="btn btn-primary">
+              Save settings
+            </button>
           </div>
         </div>
       </form>

@@ -188,7 +188,7 @@ export default function PlansAdmin() {
 
   useEffect(() => {
     void refresh();
-  }, []);
+  }, [refresh]);
 
   async function submitPlan(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -341,7 +341,7 @@ export default function PlansAdmin() {
             <textarea name="description" className="textarea textarea-bordered" maxLength={1200} />
           </label>
           <div className="md:col-span-2">
-            <button disabled={saving} className="btn btn-primary">
+            <button type="button" disabled={saving} className="btn btn-primary">
               {saving ? "Saving…" : "Create plan"}
             </button>
           </div>
@@ -368,7 +368,7 @@ export default function PlansAdmin() {
             </label>
             <BillingFields />
             <div className="md:col-span-2">
-              <button disabled={saving} className="btn btn-primary">
+              <button type="button" disabled={saving} className="btn btn-primary">
                 {saving ? "Saving…" : "Create new version and sync"}
               </button>
             </div>
@@ -409,6 +409,7 @@ export default function PlansAdmin() {
                       <span>{version?.providerSyncStatus ?? "—"}</span>
                       {version?.providerSyncStatus === "error" && (
                         <button
+                          type="button"
                           className="btn btn-xs btn-outline"
                           disabled={saving}
                           onClick={() => void retrySync(plan.id, version.id)}

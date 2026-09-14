@@ -11,6 +11,7 @@ export default function Onboarding() {
       <div className="grid md:grid-cols-3 gap-3">
         {["candidate", "recruiter", "verifier"].map((x) => (
           <button
+            type="button"
             key={x}
             className={`card bg-base-200 border text-left ${role === x ? "border-primary" : "border-base-300"}`}
             onClick={() => setRole(x)}
@@ -34,7 +35,7 @@ export default function Onboarding() {
           in-platform email. Public launch requires Google restricted-scope review.
         </span>
       </div>
-      <button className="btn btn-primary mt-6" disabled={!role}>
+      <button type="button" className="btn btn-primary mt-6" disabled={!role}>
         Continue with Gmail
       </button>
     </div>

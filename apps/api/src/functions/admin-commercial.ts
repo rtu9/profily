@@ -81,7 +81,7 @@ async function syncPlanVersion(planVersionId: string, input: PlanSyncDescriptor)
     const provider = await dodo();
     const created = await provider.createProduct({
       name: input.displayName,
-      description: input.description,
+      ...(input.description ? { description: input.description } : {}),
       billingMode: input.version.billingMode,
       amountMinor: input.version.amountMinor,
       currency: input.version.currency,
@@ -342,8 +342,7 @@ app.http("admin-plan-update", {
             orderBy: { version: "desc" },
             select: { billingMode: true },
           });
-          if (!latestVersion || latestVersion.billingMode !== "free")
-            throw new Error("default_plan_must_be_free");
+          if (latestVersion?.billingMode !== "free") throw new Error("default_plan_must_be_free");
         }
         if (input.isDefault === true)
           await tx.planDefinition.updateMany({

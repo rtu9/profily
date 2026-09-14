@@ -31,9 +31,13 @@ export class JsonQueue<T> {
   }
 
   async receiveOne(visibilityTimeout: number): Promise<ReceivedQueueMessage<T> | null> {
-    const response = await this.client.receiveMessages({ numberOfMessages: 1, visibilityTimeout });
+    const response = await this.client.receiveMessages({
+      numberOfMessages: 1,
+      visibilityTimeout,
+    });
     const message = response.receivedMessageItems[0];
     if (!message) return null;
+
     return {
       value: decode<T>(message.messageText),
       messageId: message.messageId,
@@ -50,8 +54,11 @@ export class JsonQueue<T> {
     message: Pick<ReceivedQueueMessage<T>, "messageId" | "popReceipt">,
     visibilityTimeout: number,
   ): Promise<void> {
-    await this.client.updateMessage(message.messageId, message.popReceipt, undefined, {
+    await this.client.updateMessage(
+      message.messageId,
+      message.popReceipt,
+      undefined,
       visibilityTimeout,
-    });
+    );
   }
 }

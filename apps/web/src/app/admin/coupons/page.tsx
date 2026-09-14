@@ -63,7 +63,7 @@ export default function CouponsAdmin() {
   }
   useEffect(() => {
     void refresh();
-  }, []);
+  }, [refresh]);
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -259,7 +259,7 @@ export default function CouponsAdmin() {
             </label>
           </div>
           <div className="md:col-span-2">
-            <button disabled={saving} className="btn btn-primary">
+            <button type="button" disabled={saving} className="btn btn-primary">
               {saving ? "Saving…" : "Create and sync with Dodo"}
             </button>
           </div>
@@ -310,11 +310,16 @@ export default function CouponsAdmin() {
                 </td>
                 <td>
                   <div className="join">
-                    <button className="btn btn-xs join-item" onClick={() => void toggle(coupon)}>
+                    <button
+                      type="button"
+                      className="btn btn-xs join-item"
+                      onClick={() => void toggle(coupon)}
+                    >
                       {coupon.enabled ? "Disable" : "Enable"}
                     </button>
                     {coupon.providerSyncStatus === "error" && (
                       <button
+                        type="button"
                         className="btn btn-xs join-item"
                         disabled={saving}
                         onClick={() => void retry(coupon)}

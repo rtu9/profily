@@ -131,7 +131,10 @@ app.http("admin-verification-commission-update", {
         throw new Error("commission_policy_end_before_start");
       const policy = await prisma.verificationCommissionPolicy.update({
         where: { id: policyId },
-        data: input,
+        data: {
+          ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
+          ...(input.effectiveUntil !== undefined ? { effectiveUntil: input.effectiveUntil } : {}),
+        },
       });
       await prisma.auditLog.create({
         data: {

@@ -17,7 +17,7 @@ const IN_FLIGHT_REFUND_STATES = new Set([
 ]);
 
 async function setting(key: string): Promise<string | null> {
-  return (await getPrisma().platformSetting.findUnique({ where: { key } }))?.valueText ?? null;
+  return (await getPrisma().appSetting.findUnique({ where: { key } }))?.valueText ?? null;
 }
 
 async function markRefundFailure(input: {
@@ -159,7 +159,7 @@ async function submitCandidateRefund(
       },
     });
 
-    let result;
+    let result: Awaited<ReturnType<typeof provider.createRefund>>;
     try {
       result = await provider.createRefund({
         paymentId: payment.externalPaymentId,
@@ -266,7 +266,7 @@ app.http("admin-verification-refunds-list", {
       await requireAdminPermission(request, "billing.manage");
       const status = request.query.get("status") ?? undefined;
       const rows = await getPrisma().verificationRefundRequest.findMany({
-        where: status ? { status } : undefined,
+        ...(status ? { where: { status } } : {}),
         include: {
           ticketCandidate: {
             select: {

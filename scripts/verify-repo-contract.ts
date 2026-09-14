@@ -39,7 +39,7 @@ function walk(directory: string, visitor: (absolute: string) => void): void {
 walk(root, (absolute) => {
   const rel = relative(root, absolute).split(sep).join("/");
   if (sourceExtensions.has(extname(absolute))) {
-    failures.push("JavaScript source/configuration is forbidden: " + rel);
+    failures.push(`JavaScript source/configuration is forbidden: ${rel}`);
   }
   const isEnvironmentFile =
     rel === ".env" || rel.startsWith(".env.") || rel.endsWith("/.env") || rel.includes("/.env.");
@@ -62,10 +62,10 @@ walk(root, (absolute) => {
       publicForbiddenNames.has(base) ||
       /.(?:tgz|tar|zip)$/i.test(base)
     ) {
-      failures.push("Package/JavaScript artifact is forbidden under public/: " + rel);
+      failures.push(`Package/JavaScript artifact is forbidden under public/: ${rel}`);
     }
     if (rel.includes("/node_modules/")) {
-      failures.push("node_modules is forbidden under public/: " + rel);
+      failures.push(`node_modules is forbidden under public/: ${rel}`);
     }
   }
 });
