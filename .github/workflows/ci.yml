@@ -1,52 +1,49 @@
 name: CI
-
 on:
-  push:
-    branches: ["main"]
-  pull_request:
-  workflow_dispatch:
-
+push:
+branches: ["main"]
+pull_request:
+workflow_dispatch:
 permissions:
-  contents: read
-
+contents: read
 jobs:
-  verify:
-    runs-on: ubuntu-latest
-    timeout-minutes: 30
-    env:
-      DATABASE_URL: "sqlserver://localhost:1433;database=profily;encrypt=true;trustServerCertificate=true"
-      DATA_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
-      SESSION_SECRET: "test-session-secret-at-least-32-chars-long!!"
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-      - run: npm install
-      - run: npm run contract
-      - run: npm run lint
-      - run: npm run typecheck
-      - run: npm test
-      - run: npm run build
-        env:
-          APP_MODE: test
-          APP_NAME: Application
-          APP_TAGLINE: Test application
-          APP_SLUG: app
-          NEXT_PUBLIC_APP_MODE: demo
-          NEXT_PUBLIC_APP_NAME: Application
-          NEXT_PUBLIC_APP_TAGLINE: Test application
-          NEXT_PUBLIC_APP_SLUG: app
-          NEXT_PUBLIC_API_BASE_URL: /api
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
-        env:
-          APP_MODE: test
-          APP_NAME: Application
-          APP_TAGLINE: Test application
-          APP_SLUG: app
-          NEXT_PUBLIC_APP_MODE: demo
-          NEXT_PUBLIC_APP_NAME: Application
-          NEXT_PUBLIC_APP_TAGLINE: Test application
-          NEXT_PUBLIC_SLLUG: app
-          NEXT_PUBLIC_API_BASE_URL: /api
+verify:
+runs-on: ubuntu-latest
+timeout-minutes: 30
+env:
+DATABASE_URL: "sqlserver://localhost:1433;database=profily;encrypt=true;trustServerCertificate=true"
+DATA_ENCRYPTION_KEY: "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef"
+SESSION_SECRET: "test-session-secret-at-least-32-chars-long!!"
+steps:
+- uses: actions/checkout@v4
+- uses: actions/setup-node@v4
+with:
+node-version: "22"
+- run: npm install
+- run: npm run contract
+- run: npm run lint
+- run: npm run typecheck
+- run: npm test
+- run: npm run build
+env:
+APP_MODE: test
+APP_NAME: Application
+APP_TAGLINE: Test application
+APP_SLUG: app
+NEXT_PUBLIC_APP_MODE: demo
+NEXT_PUBLIC_APP_NAME: Application
+NEXT_PUBLIC_APP_TAGLINE: Test application
+NEXT_PUBLIC_APP_SLUG: app
+NEXT_PUBLIC_API_BASE_URL: /api
+- run: npx playwright install --with-deps chromium
+- run: npm run test:e2e
+env:
+APP_MODE: test
+APP_NAME: Application
+APP_TAGLINE: Test application
+APP_SLUG: app
+NEXT_PUBLIC_APP_MODE: demo
+NEXT_PUBLIC_APP_NAME: Application
+NEXT_PUBLIC_APP_TAGLINE: Test application
+NEXT_PUBLIC_APP_SLUG: app
+NEXT_PUBLIC_API_BASE_URL: /api

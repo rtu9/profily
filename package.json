@@ -33,12 +33,12 @@
     "postinstall": "npm run db:generate"
   },
   "devDependencies": {
-    "@azure/static-web-apps-cli": "2.0.10",
     "@biomejs/biome": "2.5.12",
     "@playwright/test": "1.55.0",
     "@types/node": "22.15.29",
     "cross-env": "7.0.3",
     "tsx": "4.20.5",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "@azure/static-web-apps-cli": "2.0.10"
   }
 }
