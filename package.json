@@ -8,14 +8,14 @@
     "npm": ">=10"
   },
   "workspaces": [
-    "apps/*",
-    "packages/*"
+    "apps/",
+    "packages/"
   ],
   "scripts": {
     "dev": "tsx scripts/dev.ts",
     "dev:demo": "cross-env NEXT_PUBLIC_APP_MODE=demo npm run dev -w @app/web",
     "build": "npm run build -ws --if-present",
-    "typecheck": "npm run typecheck -ws --if-present && tsc -p scripts/tsconfig.json --noEmit",
+    "typecheck": "npm run db:generate && npm run typecheck -ws --if-present && tsc -p scripts/tsconfig.json --noEmit",
     "lint": "biome check .",
     "format": "biome check --write .",
     "test": "npm run test:domain && npm run test:contracts",
@@ -29,7 +29,8 @@
     "infra:plan": "tsx scripts/terraform.ts plan",
     "db:generate": "npm run db:generate -w @app/db",
     "db:migrate": "npm run db:migrate -w @app/db",
-    "db:seed": "npm run db:seed -w @app/db"
+    "db:seed": "npm run db:seed -w @app/db",
+    "postinstall": "npm run db:generate"
   },
   "devDependencies": {
     "@biomejs/biome": "2.5.12",
