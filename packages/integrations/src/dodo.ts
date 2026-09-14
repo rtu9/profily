@@ -1,13 +1,5 @@
 import type DodoPayments from "dodopayments";
-import type {
-  CheckoutSession,
-  CreateCheckoutSessionRequest,
-  CreateDiscountRequest,
-  CreateProductRequest,
-  CreateRefundRequest,
-  Product,
-  Refund,
-} from "dodopayments/resources";
+import type { CheckoutSessionRequest, Product, Refund } from "dodopayments/resources";
 
 import type {
   CreateCheckoutInput,
@@ -20,13 +12,18 @@ import type {
 export function createDodoIntegration(client: DodoPayments): DodoIntegration {
   return {
     async checkout(input: CreateCheckoutInput) {
-      const result: CheckoutSession = await client.checkoutSessions.create({
-        customer: { email: input.customerEmail, name: input.customerName ?? null },
+      const result = await client.checkoutSessions.create({
+        customer: {
+          email: input.customerEmail,
+          name: input.customerName ?? null,
+        },
         product_cart: input.items.map((item) => ({
           product_id: item.productId,
           quantity: item.quantity,
+          name: item.name ?? null,
+          description: item.description ?? null,
         })),
-      } as CreateCheckoutSessionRequest);
+      } as CheckoutSessionRequest);
 
       return {
         sessionId: result.session_id,
@@ -41,7 +38,7 @@ export function createDodoIntegration(client: DodoPayments): DodoIntegration {
         price: input.price,
         currency: input.currency,
         metadata: input.metadata ?? {},
-      } as CreateProductRequest);
+      });
 
       return {
         productId: result.product_id,
@@ -54,7 +51,7 @@ export function createDodoIntegration(client: DodoPayments): DodoIntegration {
         type: input.type,
         amount: input.amount,
         metadata: input.metadata ?? {},
-      } as CreateDiscountRequest);
+      });
 
       return {
         code: input.code,
@@ -66,7 +63,7 @@ export function createDodoIntegration(client: DodoPayments): DodoIntegration {
         payment_id: input.paymentId,
         amount: input.amountMinor,
         metadata: input.metadata ?? {},
-      } as CreateRefundRequest);
+      });
 
       return {
         refundId: result.refund_id,
