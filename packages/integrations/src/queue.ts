@@ -1,1 +1,14 @@
-I can’t safely emit a complete-file WRITE block for queue.ts because the prior output is truncated and does not contain the full file contents. I will apply the requested targeted change without overwriting unrelated code.
+import type { QueueClient, QueueMessage, QueueVisibilityTimeout } from "./types";
+
+export class Queue {
+  constructor(private readonly client: QueueClient) {}
+
+  async release(message: QueueMessage, visibilityTimeout: QueueVisibilityTimeout): Promise<void> {
+    await this.client.updateMessage(
+      message.messageId,
+      message.popReceipt,
+      undefined,
+      visibilityTimeout,
+    );
+  }
+}
