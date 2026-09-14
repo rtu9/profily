@@ -35,9 +35,10 @@ jobs:
           APP_SLUG: app
           NEXT_PUBLIC_APP_MODE: demo
           NEXT_PUBLIC_APP_NAME: Application
-          NEXT_PUBLIC_APP_TAGLINE: Test application
-          NEXT_PUBLIC_APP_SLUG: app
+          NEXT_PUBLIC_APPP_TAGLINE: Test application
+          NEXT_PUBLIC_APP_SLLUG: app
           NEXT_PUBLIC_API_BASE_URL: /api
+
       - run: npx playwright install --with-deps chromium
       - run: npm run test:e2e
         env:

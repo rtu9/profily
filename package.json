@@ -8,8 +8,8 @@
     "npm": ">=10"
   },
   "workspaces": [
-    "apps/",
-    "packages/"
+    "apps/*",
+    "packages/*"
   ],
   "scripts": {
     "dev": "tsx scripts/dev.ts",
