@@ -1,5 +1,7 @@
 # Astra continuation prompt
 
+> **Current handoff note (14 September 2026):** this older deep-dive prompt remains useful for domain detail, but `../AGENT_PROMPT_INIT.md` and `../AGENT_PROMPT.md` are the authoritative release-candidate continuation prompts. A lockfile and initial SQL Server migration now exist, and CI/deploy already use `npm ci`.
+
 Continue this repository end to end. Treat the Markdown documents in `docs/` as the product, architecture, security, financial and deployment contract; where older notes conflict with newer handoff/payment/security decisions, prefer the newer explicit contract and update the conflicting document rather than silently implementing two behaviors.
 
 ## Non-negotiable repository contracts
@@ -17,9 +19,9 @@ Continue this repository end to end. Treat the Markdown documents in `docs/` as 
 
 ## First priority: make the existing repository genuinely buildable
 
-1. Install dependencies using Node 22 and npm 10+.
+1. Install dependencies from the committed lockfile using Node 22 and npm 10+ with `npm ci`.
 2. Resolve package/API drift without weakening types or security boundaries.
-3. Generate and commit a lockfile, then change CI/deploy install steps from `npm install` to `npm ci`.
+3. Preserve the committed lockfile and the existing `npm ci` CI/deploy contract; change it only if a real dependency change requires an intentional lockfile update.
 4. Run and fix, in order where practical:
    - `npm run contract`
    - `npm run lint`
@@ -138,7 +140,7 @@ The authoritative production interface remains:
 
 `npm run deploy:azure -- --environment production`
 
-With `az` and `gh` already authenticated and documented bootstrap configuration provided, this command should validate prerequisites, quality gates, Terraform, migrations, GHCR worker build/push, Container Apps Job configuration, SWA/API deployment and post-deploy smoke checks without requiring manual resource construction. Fail safely and non-destructively.
+With `az` authenticated and documented bootstrap configuration provided, this command should validate prerequisites, quality gates, Terraform, migrations, provider-neutral OCI worker build/push, Container Apps Job configuration, SWA/API deployment and post-deploy smoke checks without requiring manual resource construction. Do not require a GitHub account or repository identifier. Fail safely and non-destructively.
 
 ## Testing additions to prioritize
 

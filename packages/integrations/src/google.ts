@@ -1,12 +1,7 @@
 import { OAuth2Client } from "google-auth-library";
 import { z } from "zod";
 
-export const GMAIL_SCOPES = [
-  "openid",
-  "email",
-  "profile",
-  "https://www.googleapis.com/auth/gmail.modify",
-] as const;
+export const GOOGLE_IDENTITY_SCOPES = ["openid", "email", "profile"] as const;
 
 const TokenSchema = z.object({
   access_token: z.string().optional(),
@@ -31,12 +26,16 @@ export function googleOAuthClient(config: {
   return new OAuth2Client(config.clientId, config.clientSecret, config.redirectUri);
 }
 
-export function googleAuthorizationUrl(client: OAuth2Client, state: string): string {
+export function googleAuthorizationUrl(
+  client: OAuth2Client,
+  state: string,
+  additionalScopes: string[] = [],
+): string {
   return client.generateAuthUrl({
     access_type: "offline",
     include_granted_scopes: true,
     prompt: "consent",
-    scope: [...GMAIL_SCOPES],
+    scope: [...GOOGLE_IDENTITY_SCOPES, ...additionalScopes.filter(Boolean)],
     state,
   });
 }

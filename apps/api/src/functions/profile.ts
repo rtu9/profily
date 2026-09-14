@@ -1,5 +1,5 @@
-import { CandidateRepository, IdentityRepository, SchemaRepository } from "@app/db";
-import { PersonaSchema } from "@app/domain";
+import { CandidateRepository, getPrisma, IdentityRepository, SchemaRepository } from "@app/db";
+import { PersonaSchema, VerificationCategorySchema } from "@app/domain";
 import { app } from "@azure/functions";
 import { z } from "zod";
 import { requireSession, sessionCookie, signSession } from "../auth";
@@ -59,6 +59,7 @@ app.http("candidate-field", {
       const profile = await new CandidateRepository().getProfile(session.identityId);
       if (!profile) throw new Error("forbidden");
       const body = await parseBody(request, FieldUpdate);
+      if (request.params.id !== body.fieldDefinitionId) throw new Error("forbidden");
       return success(
         await new CandidateRepository().updateDynamicField(
           profile.id,
@@ -68,6 +69,49 @@ app.http("candidate-field", {
       );
     } catch (e) {
       return toError(e);
+    }
+  },
+});
+
+const VerifierProfileInput = z.object({
+  organizationName: z.string().trim().min(2).max(300),
+  supportedLocations: z.array(z.string().trim().min(1).max(120)).max(100).default([]),
+  supportedCategories: z.array(VerificationCategorySchema).min(1),
+});
+
+app.http("verifier-profile", {
+  methods: ["GET", "PUT"],
+  authLevel: "anonymous",
+  route: "me/verifier-profile",
+  handler: async (request) => {
+    try {
+      const session = await requireSession(request);
+      if (session.persona !== "verifier") throw new Error("forbidden");
+      const prisma = getPrisma();
+      if (request.method === "GET") {
+        return success(
+          await prisma.verifierProfile.findUnique({ where: { identityId: session.identityId } }),
+        );
+      }
+      const input = await parseBody(request, VerifierProfileInput);
+      return success(
+        await prisma.verifierProfile.upsert({
+          where: { identityId: session.identityId },
+          update: {
+            organizationName: input.organizationName,
+            supportedLocationsText: JSON.stringify(input.supportedLocations),
+            supportedCategoriesText: JSON.stringify(input.supportedCategories),
+          },
+          create: {
+            identityId: session.identityId,
+            organizationName: input.organizationName,
+            supportedLocationsText: JSON.stringify(input.supportedLocations),
+            supportedCategoriesText: JSON.stringify(input.supportedCategories),
+          },
+        }),
+      );
+    } catch (error) {
+      return toError(error);
     }
   },
 });

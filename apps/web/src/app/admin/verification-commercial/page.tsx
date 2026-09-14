@@ -232,7 +232,7 @@ export default function VerificationCommercialAdmin() {
             <input name="effectiveUntil" type="datetime-local" className="input input-bordered" />
           </label>
           <div className="md:col-span-3">
-            <button type="button" className="btn btn-primary">
+            <button type="submit" className="btn btn-primary">
               Create policy
             </button>
           </div>
@@ -299,7 +299,7 @@ export default function VerificationCommercialAdmin() {
             <span className="label-text">Refund eligible amount when chargeable SLA is missed</span>
           </label>
           <div className="md:col-span-2">
-            <button type="button" className="btn btn-primary">
+            <button type="submit" className="btn btn-primary">
               Save settings
             </button>
           </div>

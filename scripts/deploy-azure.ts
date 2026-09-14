@@ -1,5 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { homedir } from "node:os";
 import { resolve } from "node:path";
 
 interface CliOptions {
@@ -232,26 +233,57 @@ function configureStaticWebApp(outputs: TerraformOutputs): void {
   ]);
 }
 
-function buildAndPushWorker(
-  repository: string,
-  resourcePrefix: string,
-): { image: string; registryUser: string; registryToken: string } {
-  const sha = capture("git", ["rev-parse", "--short=12", "HEAD"]) || String(Date.now());
-  const image = `ghcr.io/${repository.toLowerCase()}/${resourcePrefix}-worker:${sha}`;
-  const registryUser = capture("gh", ["api", "user", "--jq", ".login"]);
-  const registryToken = capture("gh", ["auth", "token"]);
-  run("docker", ["login", "ghcr.io", "--username", registryUser, "--password-stdin"], {
-    input: `${registryToken}\n`,
-    quiet: true,
-  });
+interface WorkerImageInfo {
+  image: string;
+  registry?: { server: string; username: string; password: string };
+}
+
+function registryServerForImage(image: string): string {
+  const first = image.split("/", 1)[0] ?? "";
+  if (first === "localhost" || first.includes(".") || first.includes(":")) return first;
+  return "https://index.docker.io/v1/";
+}
+
+function dockerRegistryAuth(image: string): WorkerImageInfo["registry"] {
+  const server = registryServerForImage(image);
+  const dockerConfigDir = process.env.DOCKER_CONFIG?.trim() || resolve(homedir(), ".docker");
+  const configPath = resolve(dockerConfigDir, "config.json");
+  if (!existsSync(configPath)) return undefined;
+
+  try {
+    const config = JSON.parse(readFileSync(configPath, "utf8")) as {
+      auths?: Record<string, { auth?: string }>;
+    };
+    const candidates = [server, `https://${server}`, `http://${server}`];
+    if (server.includes("docker.io")) candidates.push("https://index.docker.io/v1/");
+    for (const candidate of candidates) {
+      const encoded = config.auths?.[candidate]?.auth;
+      if (!encoded) continue;
+      const decoded = Buffer.from(encoded, "base64").toString("utf8");
+      const separator = decoded.indexOf(":");
+      if (separator <= 0) continue;
+      return {
+        server: server.replace(/^https?:\/\//, "").replace(/\/$/, ""),
+        username: decoded.slice(0, separator),
+        password: decoded.slice(separator + 1),
+      };
+    }
+  } catch {
+    // Docker credential helpers may intentionally keep credentials out of config.json.
+  }
+  return undefined;
+}
+
+function buildAndPushWorker(): WorkerImageInfo {
+  const image = required("WORKER_IMAGE");
   run("docker", ["build", "--file", "apps/worker/Dockerfile", "--tag", image, "."]);
   run("docker", ["push", image]);
-  return { image, registryUser, registryToken };
+  return { image, registry: dockerRegistryAuth(image) };
 }
 
 function configureWorkerJob(
   outputs: TerraformOutputs,
-  imageInfo: { image: string; registryUser: string; registryToken: string },
+  imageInfo: WorkerImageInfo,
 ): void {
   const resourceGroup = output(outputs, "resource_group_name");
   const environment = output(outputs, "container_app_environment_name");
@@ -343,12 +375,16 @@ function configureWorkerJob(
       process.env.WORKER_CPU?.trim() || "0.5",
       "--memory",
       process.env.WORKER_MEMORY?.trim() || "1.0Gi",
-      "--registry-server",
-      "ghcr.io",
-      "--registry-username",
-      imageInfo.registryUser,
-      "--registry-password",
-      imageInfo.registryToken,
+      ...(imageInfo.registry
+        ? [
+            "--registry-server",
+            imageInfo.registry.server,
+            "--registry-username",
+            imageInfo.registry.username,
+            "--registry-password",
+            imageInfo.registry.password,
+          ]
+        : []),
       "--secrets",
       `storage-connection=${output(outputs, "storage_connection_string")}`,
       `database-url=${output(outputs, "database_url")}`,
@@ -373,24 +409,26 @@ function configureWorkerJob(
       "--output",
       "none",
     ]);
-    run("az", [
-      "containerapp",
-      "job",
-      "registry",
-      "set",
-      "--name",
-      jobName,
-      "--resource-group",
-      resourceGroup,
-      "--server",
-      "ghcr.io",
-      "--username",
-      imageInfo.registryUser,
-      "--password",
-      imageInfo.registryToken,
-      "--output",
-      "none",
-    ]);
+    if (imageInfo.registry) {
+      run("az", [
+        "containerapp",
+        "job",
+        "registry",
+        "set",
+        "--name",
+        jobName,
+        "--resource-group",
+        resourceGroup,
+        "--server",
+        imageInfo.registry.server,
+        "--username",
+        imageInfo.registry.username,
+        "--password",
+        imageInfo.registry.password,
+        "--output",
+        "none",
+      ]);
+    }
     run("az", [
       "containerapp",
       "job",
@@ -495,13 +533,12 @@ async function main(): Promise<void> {
   loadEnvFile(resolve(options.envFile));
   ensurePublicBuildEnv();
 
-  for (const command of ["node", "npm", "git", "az", "gh", "docker", "terraform"]) {
+  for (const command of ["node", "npm", "git", "az", "docker", "terraform"]) {
     if (!commandExists(command))
       throw new Error(`Required command is not installed or not on PATH: ${command}`);
   }
 
   run("az", ["account", "show", "--output", "none"], { quiet: true });
-  run("gh", ["auth", "status"], { quiet: true });
   ensureContainerAppExtension();
   ensureAzureProviders();
 
@@ -562,13 +599,7 @@ async function main(): Promise<void> {
     run("npm", ["run", "db:migrate"]);
   });
 
-  const repository =
-    process.env.GITHUB_REPOSITORY?.trim() ||
-    capture("gh", ["repo", "view", "--json", "nameWithOwner", "--jq", ".nameWithOwner"]);
-  if (!repository.includes("/"))
-    throw new Error("Could not determine GITHUB_REPOSITORY (expected owner/repository)");
-  const resourcePrefix = process.env.RESOURCE_PREFIX?.trim() || required("APP_SLUG");
-  const imageInfo = buildAndPushWorker(repository, resourcePrefix);
+  const imageInfo = buildAndPushWorker();
   configureWorkerJob(outputs, imageInfo);
   configureStaticWebApp(outputs);
 

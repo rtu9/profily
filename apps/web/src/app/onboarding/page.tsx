@@ -1,29 +1,137 @@
 "use client";
-import { useState } from "react";
+
+import { type FormEvent, useEffect, useState } from "react";
+import { api } from "@/lib/api";
+
+type Persona = "candidate" | "recruiter" | "verifier";
+const verificationCategories = [
+  "identity",
+  "address",
+  "education",
+  "employment",
+  "certification",
+  "work_authorization",
+  "other",
+] as const;
+
 export default function Onboarding() {
-  const [role, setRole] = useState<string | null>(null);
+  const [role, setRole] = useState<Persona | null>(null);
+  const [verifierSetup, setVerifierSetup] = useState(false);
+  const [error, setError] = useState("");
+  const [saving, setSaving] = useState(false);
+  const apiBase = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").replace(/\/$/, "");
+
+  useEffect(() => {
+    setVerifierSetup(new URLSearchParams(window.location.search).get("complete") === "verifier");
+  }, []);
+
+  async function saveVerifier(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    setSaving(true);
+    setError("");
+    const form = new FormData(event.currentTarget);
+    try {
+      await api("me/verifier-profile", {
+        method: "PUT",
+        body: JSON.stringify({
+          organizationName: String(form.get("organizationName") ?? ""),
+          supportedLocations: String(form.get("supportedLocations") ?? "")
+            .split(",")
+            .map((value) => value.trim())
+            .filter(Boolean),
+          supportedCategories: form.getAll("supportedCategories").map(String),
+        }),
+      });
+      window.location.assign("/verification");
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not save verifier profile");
+      setSaving(false);
+    }
+  }
+
+  if (verifierSetup) {
+    return (
+      <div className="max-w-3xl mx-auto p-4 sm:p-6">
+        <h1 className="text-3xl sm:text-4xl font-bold mb-2">Complete verifier profile</h1>
+        <p className="opacity-70 mb-6">
+          Your verifier account remains pending until an administrator approves it.
+        </p>
+        {error && (
+          <div className="alert alert-error mb-4" role="alert">
+            <span>{error}</span>
+          </div>
+        )}
+        <form className="card bg-base-200 border border-base-300" onSubmit={saveVerifier}>
+          <div className="card-body gap-4">
+            <label className="form-control">
+              <span className="label-text">Organization name</span>
+              <input
+                name="organizationName"
+                required
+                minLength={2}
+                maxLength={300}
+                className="input input-bordered"
+              />
+            </label>
+            <label className="form-control">
+              <span className="label-text">Supported locations</span>
+              <input
+                name="supportedLocations"
+                className="input input-bordered"
+                placeholder="India, Singapore, Remote"
+              />
+              <span className="text-xs opacity-60 mt-1">Comma-separated.</span>
+            </label>
+            <fieldset>
+              <legend className="label-text mb-2">Supported categories</legend>
+              <div className="grid sm:grid-cols-2 gap-2">
+                {verificationCategories.map((category) => (
+                  <label key={category} className="label cursor-pointer justify-start gap-3">
+                    <input
+                      name="supportedCategories"
+                      value={category}
+                      type="checkbox"
+                      className="checkbox"
+                    />
+                    <span>{category.replaceAll("_", " ")}</span>
+                  </label>
+                ))}
+              </div>
+            </fieldset>
+            <button type="submit" className="btn btn-primary w-fit" disabled={saving}>
+              {saving ? "Saving…" : "Submit for approval"}
+            </button>
+          </div>
+        </form>
+      </div>
+    );
+  }
+
   return (
-    <div className="max-w-3xl mx-auto p-6">
-      <h1 className="text-4xl font-bold mb-2">Choose your account role</h1>
+    <div className="max-w-3xl mx-auto p-4 sm:p-6">
+      <h1 className="text-3xl sm:text-4xl font-bold mb-2">Choose your account role</h1>
       <p className="opacity-70 mb-6">
-        One Gmail identity can have exactly one role. This choice is permanent for that identity.
+        One Google identity can have exactly one role. This choice is permanent for that identity.
       </p>
-      <div className="grid md:grid-cols-3 gap-3">
-        {["candidate", "recruiter", "verifier"].map((x) => (
+      <div className="grid sm:grid-cols-3 gap-3">
+        {(["candidate", "recruiter", "verifier"] as Persona[]).map((persona) => (
           <button
             type="button"
-            key={x}
-            className={`card bg-base-200 border text-left ${role === x ? "border-primary" : "border-base-300"}`}
-            onClick={() => setRole(x)}
+            key={persona}
+            aria-pressed={role === persona}
+            className={`card bg-base-200 border text-left ${
+              role === persona ? "border-primary ring-2 ring-primary" : "border-base-300"
+            }`}
+            onClick={() => setRole(persona)}
           >
-            <div className="card-body">
-              <h2 className="card-title capitalize">{x}</h2>
+            <div className="card-body p-5">
+              <h2 className="card-title capitalize">{persona}</h2>
               <p>
-                {x === "candidate"
+                {persona === "candidate"
                   ? "Be discovered and optionally auto-apply."
-                  : x === "recruiter"
-                    ? "Search and contact eligible candidates."
-                    : "Verify consented profile claims."}
+                  : persona === "recruiter"
+                    ? "Search and contact eligible candidates after approval."
+                    : "Verify consented profile claims after approval."}
               </p>
             </div>
           </button>
@@ -31,13 +139,19 @@ export default function Onboarding() {
       </div>
       <div className="alert alert-warning mt-6">
         <span>
-          Connecting Gmail grants mailbox access used for application OTP/reset flows and
-          in-platform email. Public launch requires Google restricted-scope review.
+          Google access is used for sign-in and, when configured and approved, Gmail-backed
+          application or communication workflows.
         </span>
       </div>
-      <button type="button" className="btn btn-primary mt-6" disabled={!role}>
-        Continue with Gmail
-      </button>
+      <a
+        className={`btn btn-primary mt-6 ${!role ? "btn-disabled" : ""}`}
+        aria-disabled={!role}
+        href={
+          role ? `${apiBase}/auth/google/start?persona=${encodeURIComponent(role)}` : undefined
+        }
+      >
+        Continue with Google
+      </a>
     </div>
   );
 }

@@ -16,23 +16,32 @@ function googleClient() {
   return googleOAuthClient({
     clientId: getEnv("GOOGLE_CLIENT_ID"),
     clientSecret: getEnv("GOOGLE_CLIENT_SECRET"),
-    redirectUri: `${getEnv("APP_ORIGIN")}/api/auth/google/callback`,
+    redirectUri:
+      getEnv("GOOGLE_REDIRECT_URI", false) || `${getEnv("APP_ORIGIN")}/api/auth/google/callback`,
   });
 }
 app.http("google-start", {
   methods: ["GET"],
   authLevel: "anonymous",
   route: "auth/google/start",
-  handler: async () => {
-    const state = randomUUID();
-    const url = googleAuthorizationUrl(googleClient(), state);
-    return {
-      status: 302,
-      headers: {
-        location: url,
-        "set-cookie": `${cookieName("oauth_state")}=${state}; Path=/; HttpOnly${getEnv("APP_ORIGIN").startsWith("https://") ? "; Secure" : ""}; SameSite=Lax; Max-Age=600`,
-      },
-    };
+  handler: async (request) => {
+    try {
+      const persona = z
+        .enum(["candidate", "recruiter", "verifier"])
+        .parse(request.query.get("persona"));
+      const state = randomUUID();
+      const gmailScope = getEnv("GOOGLE_GMAIL_SCOPE", false);
+      const url = googleAuthorizationUrl(googleClient(), state, gmailScope ? [gmailScope] : []);
+      return {
+        status: 302,
+        headers: {
+          location: url,
+          "set-cookie": `${cookieName("oauth_state")}=${state}.${persona}; Path=/; HttpOnly${getEnv("APP_ORIGIN").startsWith("https://") ? "; Secure" : ""}; SameSite=Lax; Max-Age=600`,
+        },
+      };
+    } catch (error) {
+      return toError(error);
+    }
   },
 });
 app.http("google-callback", {
@@ -48,7 +57,9 @@ app.http("google-callback", {
         .map((x) => x.trim())
         .find((x) => x.startsWith(`${cookieName("oauth_state")}=`))
         ?.split("=")[1];
-      if (!cookieState || cookieState !== state)
+      const [storedState, requestedPersona] = cookieState?.split(".") ?? [];
+      const persona = z.enum(["candidate", "recruiter", "verifier"]).parse(requestedPersona);
+      if (!storedState || storedState !== state)
         return json(400, {
           ok: false,
           error: { code: "oauth_state", message: "Invalid OAuth state" },
@@ -61,6 +72,7 @@ app.http("google-callback", {
         displayName: result.profile.name ?? null,
         avatarUrl: result.profile.picture ?? null,
       });
+      const selectedIdentity = await identities.setPersona(identity.id, persona);
       const ownerEmail = process.env.OWNER_GOOGLE_EMAIL?.trim().toLowerCase();
       if (ownerEmail && ownerEmail === identity.normalizedEmail) {
         const prisma = getPrisma();
@@ -96,11 +108,22 @@ app.http("google-callback", {
           },
         });
       }
-      const session = await signSession({ identityId: identity.id, persona: identity.persona });
+      const session = await signSession({
+        identityId: selectedIdentity.id,
+        persona: selectedIdentity.persona,
+      });
+      let destination = persona === "candidate" ? "/candidate" : "/recruiter";
+      if (persona === "verifier") {
+        const verifierProfile = await getPrisma().verifierProfile.findUnique({
+          where: { identityId: selectedIdentity.id },
+          select: { id: true },
+        });
+        destination = verifierProfile ? "/verification" : "/onboarding?complete=verifier";
+      }
       return {
         status: 302,
         headers: {
-          location: `${getEnv("APP_ORIGIN")}/onboarding`,
+          location: `${getEnv("APP_ORIGIN")}${destination}`,
           "set-cookie": sessionCookie(session),
         },
       };

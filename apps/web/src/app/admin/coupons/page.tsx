@@ -259,7 +259,7 @@ export default function CouponsAdmin() {
             </label>
           </div>
           <div className="md:col-span-2">
-            <button type="button" disabled={saving} className="btn btn-primary">
+            <button type="submit" disabled={saving} className="btn btn-primary">
               {saving ? "Saving…" : "Create and sync with Dodo"}
             </button>
           </div>

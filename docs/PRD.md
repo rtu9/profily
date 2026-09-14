@@ -9,7 +9,7 @@
 **Status:** Build specification  
 **Prepared:** 10 September 2026  
 **Primary deployment target:** Microsoft Azure, optimized for ongoing free allowances and scale-to-zero services  
-**Primary repository/CI:** GitHub  
+**Repository/CI:** provider-neutral; source hosting is not an application dependency.  
 
 ---
 
@@ -21,7 +21,7 @@ The implementation should favor simple, maintained libraries and clear provider 
 
 Where this document specifies a user outcome but not a screen-level interaction, Astra should choose the conventional, lowest-friction UX used by modern SaaS products. Product behavior, authorization, pricing, entitlements, data access, and verification state must always be enforced server-side even if the UI also prevents invalid actions.
 
-The completed repository must include everything needed to run locally and deploy from a terminal. After required third-party credentials are supplied, infrastructure and application deployment must be executable from the CLI without manual Azure portal work. Azure CLI and GitHub CLI may be assumed to be authenticated. External providers such as Google and Dodo Payments still require their own issued credentials and approvals; deployment must fail fast with a useful message when those are absent.
+The completed repository must include everything needed to run locally and deploy from a terminal. After required third-party credentials are supplied, infrastructure and application deployment must be executable from the CLI without manual Azure portal work. Azure CLI may be assumed to be authenticated. CI/source-hosting provider authentication is optional and must not be part of application configuration. External providers such as Google and Dodo Payments still require their own issued credentials and approvals; deployment must fail fast with a useful message when those are absent.
 
 ---
 
@@ -1128,9 +1128,9 @@ Azure Functions Consumption currently includes a recurring free grant, but its r
 ### 22.9 Infrastructure and CI/CD
 
 - **Terraform** with AzureRM/AzAPI only where required
-- **GitHub Actions**
-- **GitHub Container Registry (GHCR)** for worker images to avoid depending on an Azure Container Registry that may fall outside ongoing free allowances
-- Azure/GitHub **OIDC federation** for CI where practical rather than long-lived Azure secrets
+- **Provider-neutral CI command (`npm run ci`)**, with provider adapters optional
+- **Provider-neutral OCI registry** for worker images; use an operator-supplied image target or CI-provided registry metadata rather than a hard-coded source-hosting registry
+- CI-to-Azure **OIDC/federated authentication** where practical rather than long-lived Azure secrets
 
 ---
 
@@ -1265,7 +1265,7 @@ Use **Azure Container Apps Jobs Consumption**. Current free grant covers the fir
 
 ### 27.5 Container images
 
-Use GHCR so the platform does not require Azure Container Registry for normal operation. Terraform/CI should configure Container Apps to pull the required image securely.
+Use a provider-neutral OCI image reference so the platform does not depend on any source-hosting provider. Manual deployment supplies `WORKER_IMAGE`; CI may compute the same provider-neutral value from its own metadata. Terraform/deployment tooling should configure Container Apps to pull the image securely when credentials are available.
 
 ### 27.6 Cost controls
 
@@ -1293,7 +1293,6 @@ The completed repository must include an idempotent deployment entry point such 
 The command may assume:
 
 - `az` is installed and authenticated;
-- `gh` is installed and authenticated;
 - Docker is installed for building/pushing worker images;
 - Terraform is installed or bootstrapped by the script;
 - required third-party credentials are available in environment variables or an ignored deployment env file.
@@ -1310,23 +1309,23 @@ The script should generate platform-owned cryptographic secrets when missing, ra
 
 From the repository root, the deployment command should:
 
-1. run preflight checks and display the active Azure subscription/GitHub repo;
+1. run preflight checks and display the active Azure subscription; include CI/source context only when the runtime exposes it;
 2. build/test or require a successful test flag according to documented mode;
 3. initialize/apply Terraform for the resource group and Azure resources;
 4. configure application settings/secrets;
-5. build the browser worker image and push it to GHCR;
+5. build the browser worker image and push it to the resolved OCI registry;
 6. deploy/configure Container Apps Jobs with the image;
 7. build/deploy the static Next.js frontend;
 8. deploy Azure Functions;
 9. run database migrations;
 10. configure Dodo webhook endpoint information where API-supported or print the single external configuration action that cannot be programmatically completed;
-11. configure GitHub Actions environment/secrets or OIDC federation needed for future deploys;
+11. leave CI-provider setup external to the application, documenting the provider-neutral commands and required Azure authentication;
 12. run smoke tests against the deployed endpoints;
 13. print the production URL and health summary.
 
 ### 28.3 Subsequent deployment
 
-Subsequent runs should be idempotent and perform only required changes. GitHub Actions should run tests on pull requests and deploy from the designated production branch after successful checks.
+Subsequent runs should be idempotent and perform only required changes. Any CI provider may run the same provider-neutral quality commands and deploy after successful checks.
 
 ### 28.4 Terraform state
 
@@ -1338,7 +1337,7 @@ No CLI can automatically create/approve Google restricted-scope OAuth verificati
 
 ---
 
-## 29. GitHub Actions expectations
+## 29. CI expectations (provider-neutral)
 
 CI should include:
 
@@ -1353,7 +1352,7 @@ CI should include:
 - worker container build
 - secret/log leakage checks where practical
 
-Deployment workflow should use GitHub-to-Azure OIDC federation where possible. Production deploys should be serialized so two infrastructure/application releases cannot race.
+A CI provider should use short-lived/federated Azure authentication where practical. Production deploys should be serialized so two infrastructure/application releases cannot race. CI-provider-specific repository identifiers must not be application environment variables.
 
 ---
 
@@ -1557,7 +1556,7 @@ the platform is complete for v1 when all of the following are true:
 19. Demo mode works without external auth/services using synthetic data and the real UI.
 20. Unit, integration, and Playwright E2E suites pass locally in Docker Compose test mode.
 21. Terraform validates; floci-az is used for supported Azure local parity; the worker image runs locally as the equivalent one-shot job.
-22. GitHub Actions runs quality/test/build checks and can deploy through Azure OIDC.
+22. Provider-neutral CI commands run quality/test/build checks and can deploy through short-lived Azure authentication.
 23. One documented CLI deployment entry point provisions/deploys Azure resources, Functions, Static Web App, SQL migrations, and worker jobs from an authenticated terminal after external provider credentials are supplied.
 24. A production smoke test verifies web health, API health, database connectivity, payment webhook endpoint, and worker start/finish path.
 25. The repository contains clear README/operator documentation for local run, testing, environment variables, deployment, rollback, data migration, and external approval prerequisites.
@@ -1638,4 +1637,4 @@ These references were checked while converting the source notes into this PRD. A
 
 Implement the entire v1 as a production-quality small-team codebase. Preserve the product invariants and modular boundaries in this PRD. Make reasonable UX decisions without adding unnecessary services. Keep the provided global CSS unchanged. Use maintained libraries instead of rebuilding solved primitives. Optimize for deterministic behavior, token reduction, low idle cost, isolated failures, and future provider replacement.
 
-The final output is not complete merely because the UI exists. Delivery includes working local Docker Compose Watch, deterministic demo/test modes, migrations, seeded tests, Playwright end-to-end coverage, Terraform, GitHub Actions, external integration adapters, production deployment scripts, and a successful CLI-driven Azure smoke deployment path.
+The final output is not complete merely because the UI exists. Delivery includes working local Docker Compose Watch, deterministic demo/test modes, migrations, seeded tests, Playwright end-to-end coverage, Terraform, provider-neutral CI, external integration adapters, production deployment scripts, and a successful CLI-driven Azure smoke deployment path.

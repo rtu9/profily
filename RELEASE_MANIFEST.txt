@@ -1,0 +1,32 @@
+Release candidate prepared: 2026-09-14
+
+Purpose
+- Repaired code-level blockers identified by the 20-pass production-readiness audit.
+- Includes authoritative agent continuation prompts at repository root.
+
+Included handoff prompts
+- AGENT_PROMPT_INIT.md
+- AGENT_PROMPT.md
+- AGENT_PROMPT_SHORT.md
+
+Verified in this environment
+- Node v22.16.0 / npm 10.9.2 available.
+- 84 authored TypeScript/TSX files parse with TypeScript 5.8.3: 0 syntax errors.
+- Repository contract passes.
+- 28 JSON and 3 YAML files parse successfully.
+- No legacy operator/product brand literal found by the release scan.
+- No obvious committed private-key/live-key pattern found by the release scan.
+- No node_modules, Next build output, dist output, Terraform state, or tsbuildinfo is included.
+
+Not certified here
+- npm ci could not reach registry.npmjs.org (EAI_AGAIN), so dependency-backed lint/typecheck/unit/build/E2E gates still need execution.
+- Real SQL Server migration, Terraform/Azure, Google OAuth/Gmail approval and Dodo sandbox/provider gates still require external environments/accounts.
+- Dodo third-party verifier disbursement remains capability-gated until a documented provider interface is available.
+
+See docs/VALIDATION.md and docs/PRODUCTION-READINESS.md for exact status.
+
+Provider-neutral CI/deployment cleanup (2026-09-14):
+- Removed source-host repository identifier variables from application/deployment configuration.
+- Removed bundled source-host-specific CI workflow directory.
+- Deployment no longer requires a source-host CLI.
+- CI uses provider-neutral `npm run ci`; worker publishing uses generic `WORKER_IMAGE` and caller Docker authentication.

@@ -1,17 +1,38 @@
 import { expect, test } from "@playwright/test";
 
-test.describe("Platform Smoke Tests", () => {
-  test("home page loads with hero content and navigation links", async ({ page }) => {
+test.describe("Platform smoke tests", () => {
+  test("home exposes primary navigation and footer", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("h1")).toBeVisible();
     await expect(page.getByRole("link", { name: /create profile/i })).toBeVisible();
+    await expect(page.getByRole("navigation", { name: /primary navigation/i })).toBeVisible();
+    await expect(page.locator("footer")).toBeVisible();
   });
-  test("onboarding page loads correctly", async ({ page }) => {
+
+  test("onboarding role selection creates a Google OAuth link", async ({ page }) => {
     await page.goto("/onboarding");
-    await expect(page.locator("body")).toBeVisible();
+    await page.getByRole("button", { name: /candidate/i }).click();
+    const link = page.getByRole("link", { name: /continue with google/i });
+    await expect(link).toHaveAttribute("href", /auth\/google\/start\?persona=candidate/);
   });
-  test("recruiter page loads correctly", async ({ page }) => {
+
+  test("candidate demo dashboard loads application data", async ({ page }) => {
+    await page.goto("/candidate");
+    await expect(page.getByRole("heading", { name: /candidate dashboard/i })).toBeVisible();
+    await expect(page.getByText(/automation controls/i)).toBeVisible();
+  });
+
+  test("recruiter demo search is interactive", async ({ page }) => {
     await page.goto("/recruiter");
-    await expect(page.locator("body")).toBeVisible();
+    await expect(page.getByRole("heading", { name: /recruiter search/i })).toBeVisible();
+    await page.getByLabel(/search candidates/i).fill("React");
+    await expect(page.getByText(/TypeScript, React/i)).toBeVisible();
+  });
+
+  test("theme selector can switch themes", async ({ page }) => {
+    await page.goto("/");
+    const select = page.getByLabel("Theme").first();
+    await select.selectOption("light");
+    await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   });
 });

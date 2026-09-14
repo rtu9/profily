@@ -1,6 +1,8 @@
 import Link from "next/link";
 import { branding } from "@/lib/branding";
 
+const demoMode = process.env.NEXT_PUBLIC_APP_MODE === "demo";
+
 export default function Home() {
   return (
     <div>
@@ -10,7 +12,7 @@ export default function Home() {
             <div className="badge badge-primary badge-outline mb-5">
               Hiring without the apply button
             </div>
-            <h1 className="text-5xl md:text-7xl font-bold">{branding.tagline}</h1>
+            <h1 className="text-5xl md:text-7xl font-bold">{branding.tagline || branding.name}</h1>
             <p className="py-6 text-lg opacity-80">
               Candidates maintain one structured profile. Recruiters discover eligible people
               through explicit filters. Automated application workers handle eligible jobs
@@ -21,7 +23,7 @@ export default function Home() {
                 Create profile
               </Link>
               <Link href="/recruiter" className="btn btn-outline">
-                Explore recruiter demo
+                {demoMode ? "Explore recruiter demo" : "Recruiter search"}
               </Link>
             </div>
           </div>

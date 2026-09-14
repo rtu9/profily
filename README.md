@@ -30,7 +30,7 @@ The application must never invent an undocumented Dodo endpoint, repurpose the o
 
 ## Stack
 
-Next.js static export + React, Tailwind CSS v4 + DaisyUI, Azure Functions, Azure SQL, Azure Queue Storage, Azure Container Apps Jobs for bounded Playwright workers, Prisma for SQL Server, AgentOrbit as the only AI gateway, Dodo Payments, Google Identity/Gmail API, Playwright, Biome, Terraform, GitHub Actions, and Floci-AZ for local Azure-compatible infrastructure where supported.
+Next.js static export + React, Tailwind CSS v4 + DaisyUI, Azure Functions, Azure SQL, Azure Queue Storage, Azure Container Apps Jobs for bounded Playwright workers, Prisma for SQL Server, AgentOrbit as the only AI gateway, Dodo Payments, Google Identity/Gmail API, Playwright, Biome, Terraform, provider-neutral CI commands, and Floci-AZ for local Azure-compatible infrastructure where supported.
 
 Use Node 22+ and npm workspaces. Local development uses Docker Compose Watch; no Nix/flake workflow is part of the contract.
 
@@ -46,6 +46,6 @@ Run `npm run contract`, `npm run lint`, `npm run typecheck`, `npm test`, `npm ru
 
 ## Deployment
 
-The production orchestrator is `npm run deploy:azure -- --environment production`. Azure and GitHub CLI sessions are expected to already be authenticated. It runs quality gates/builds, Terraform plan/apply, SQL migration, GHCR worker publication, Container Apps Job configuration, Static Web Apps deployment, and a health check. It deliberately fails if no reviewed Prisma `migration.sql` exists. This creator environment could not install dependencies or run Terraform/Azure/Docker, so treat `docs/HANDOFF.md` as the exact verification record and complete those gates before a real deployment.
+The production orchestrator is `npm run deploy:azure -- --environment production`. Azure CLI is expected to already be authenticated. It runs quality gates/builds, Terraform plan/apply, SQL migration, OCI worker publication, Container Apps Job configuration, Static Web Apps deployment, and a health check. The worker registry is selected from `WORKER_IMAGE` or CI-provided registry metadata; no source-hosting provider is required. It deliberately fails if no reviewed Prisma `migration.sql` exists. This creator environment could not install dependencies or run Terraform/Azure/Docker, so treat `docs/HANDOFF.md` as the exact verification record and complete those gates before a real deployment.
 
 Read first: `docs/PRD.md`, `docs/PRODUCT-AUDIT.md`, `docs/JOB-FEED-AUTOMATION-DECISION.md`, `docs/CONFIGURATION.md`, `docs/ARCHITECTURE.md`, `docs/SECURITY-PRIVACY.md`, `docs/PAYMENTS.md`, `docs/AGENT-AUTOMATION.md`, `docs/DEPLOYMENT.md`, and `docs/HANDOFF.md`.

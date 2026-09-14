@@ -27,7 +27,10 @@ export function appName(): string {
 }
 
 export function appTagline(): string {
-  return optionalEnv("APP_TAGLINE") || "Structured hiring without repetitive applications.";
+  const value = optionalEnv("APP_TAGLINE");
+  const mode = optionalEnv("APP_MODE") || process.env.NODE_ENV || "development";
+  if (!value && mode === "production") throw new Error("APP_TAGLINE_required_in_production");
+  return value;
 }
 
 export function appSlug(): string {

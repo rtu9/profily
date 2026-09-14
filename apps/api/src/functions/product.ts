@@ -1,0 +1,134 @@
+import { getPrisma } from "@app/db";
+import { app } from "@azure/functions";
+import { z } from "zod";
+import { requireSession } from "../auth";
+import { parseBody, success, toError } from "../http";
+
+const CandidateSettings = z.object({
+  recruiterDiscoverable: z.boolean().optional(),
+  autoApplyEnabled: z.boolean().optional(),
+});
+
+app.http("candidate-dashboard", {
+  methods: ["GET", "PATCH"],
+  authLevel: "anonymous",
+  route: "candidate/dashboard",
+  handler: async (request) => {
+    try {
+      const session = await requireSession(request);
+      if (session.persona !== "candidate") throw new Error("forbidden");
+      const prisma = getPrisma();
+      let profile = await prisma.candidateProfile.findUnique({
+        where: { identityId: session.identityId },
+        include: { fieldValues: true },
+      });
+      if (!profile) throw new Error("forbidden");
+      if (request.method === "PATCH") {
+        const body = await parseBody(request, CandidateSettings);
+        profile = await prisma.candidateProfile.update({
+          where: { id: profile.id },
+          data: body,
+          include: { fieldValues: true },
+        });
+      }
+      const [enabledFields, ledger, attestations] = await Promise.all([
+        prisma.profileFieldDefinition.count({ where: { NOT: { state: "disabled" }, visibility: { not: "protected" } } }),
+        prisma.applicationLedger.findMany({
+          where: { candidateId: profile.id },
+          include: { jobSnapshot: true },
+          orderBy: { createdAt: "desc" },
+          take: 100,
+        }),
+        prisma.verificationAttestation.findMany({ where: { candidateId: profile.id, staleAt: null } }),
+      ]);
+      const now = Date.now();
+      const currentAttestations = attestations.filter((a) => a.verifiedAt.getTime() + a.freshnessDays * 86_400_000 > now).length;
+      const completed = new Set(profile.fieldValues.filter((v) => v.valueText.trim()).map((v) => v.fieldDefinitionId)).size;
+      return success({
+        recruiterDiscoverable: profile.recruiterDiscoverable,
+        autoApplyEnabled: profile.autoApplyEnabled,
+        profileCompletion: enabledFields ? Math.min(100, Math.round((completed / enabledFields) * 100)) : 0,
+        currentAttestations,
+        applications: ledger.map((row) => ({
+          id: row.id,
+          company: row.jobSnapshot.employerName,
+          title: row.jobSnapshot.title,
+          status: row.status,
+          appliedAt: (row.submittedAt ?? row.attemptedAt ?? row.createdAt).toISOString(),
+        })),
+      });
+    } catch (error) {
+      return toError(error);
+    }
+  },
+});
+
+app.http("recruiter-search", {
+  methods: ["GET"],
+  authLevel: "anonymous",
+  route: "recruiter/candidates",
+  handler: async (request) => {
+    try {
+      const session = await requireSession(request);
+      if (session.persona !== "recruiter") throw new Error("forbidden");
+      const prisma = getPrisma();
+      const recruiter = await prisma.recruiterProfile.findUnique({ where: { identityId: session.identityId } });
+      if (!recruiter || recruiter.approvalStatus !== "approved") throw new Error("forbidden");
+      const q = (request.query.get("q") ?? "").trim().toLowerCase().slice(0, 200);
+      const verifiedOnly = request.query.get("verified") === "true";
+      const candidates = await prisma.candidateProfile.findMany({
+        where: { recruiterDiscoverable: true, blacklistedBy: { none: { recruiterId: recruiter.id } } },
+        include: {
+          identity: { select: { displayName: true } },
+          employments: { orderBy: { startDate: "desc" }, take: 1 },
+          fieldValues: {
+            where: { fieldDefinition: { visibility: { in: ["recruiter_visible", "recruiter_searchable"] } } },
+            include: { fieldDefinition: true },
+          },
+          attestations: { where: { staleAt: null }, orderBy: { verifiedAt: "desc" } },
+        },
+        take: 100,
+      });
+      const now = Date.now();
+      const rows = candidates.map((candidate) => {
+        const fields = new Map(candidate.fieldValues.map((v) => [v.fieldDefinition.key, v.valueText]));
+        const verified = candidate.attestations.some((a) => a.verifiedAt.getTime() + a.freshnessDays * 86_400_000 > now);
+        return {
+          id: candidate.id,
+          name: candidate.identity.displayName || fields.get("identity.full_name") || "Candidate",
+          title: candidate.employments[0]?.roleTitle || "",
+          location: fields.get("location.current") || candidate.employments[0]?.locationText || "",
+          skills: fields.get("skills.primary") || "",
+          verified,
+        };
+      }).filter((row) => (!verifiedOnly || row.verified) && (!q || `${row.name} ${row.title} ${row.location} ${row.skills}`.toLowerCase().includes(q)));
+      return success(rows);
+    } catch (error) {
+      return toError(error);
+    }
+  },
+});
+
+app.http("recruiter-hide-candidate", {
+  methods: ["POST"],
+  authLevel: "anonymous",
+  route: "recruiter/candidates/{id}/hide",
+  handler: async (request) => {
+    try {
+      const session = await requireSession(request);
+      if (session.persona !== "recruiter") throw new Error("forbidden");
+      const candidateId = z.string().min(1).parse(request.params.id);
+      const prisma = getPrisma();
+      const recruiter = await prisma.recruiterProfile.findUnique({ where: { identityId: session.identityId } });
+      if (!recruiter || recruiter.approvalStatus !== "approved") throw new Error("forbidden");
+      await prisma.recruiterCandidateBlacklist.upsert({
+        where: { recruiterId_candidateId: { recruiterId: recruiter.id, candidateId } },
+        update: {},
+        create: { recruiterId: recruiter.id, candidateId },
+      });
+      return success({ hidden: true });
+    } catch (error) {
+      return toError(error);
+    }
+  },
+});

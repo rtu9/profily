@@ -24,8 +24,8 @@ const publicForbiddenNames = new Set([
 ]);
 const failures: string[] = [];
 const forbiddenBrandLiterals = [
-  new RegExp("\bpro" + "fily\b", "i"),
-  new RegExp("\bpro" + "filey\b", "i"),
+  new RegExp("\\bpro" + "fily\\b", "i"),
+  new RegExp("\\bpro" + "filey\\b", "i"),
 ];
 function walk(directory: string, visitor: (absolute: string) => void): void {
   for (const name of readdirSync(directory)) {
@@ -69,6 +69,46 @@ walk(root, (absolute) => {
     }
   }
 });
+
+function requireText(path: string, fragments: string[]): void {
+  const text = readFileSync(join(root, path), "utf8");
+  for (const fragment of fragments) {
+    if (!text.includes(fragment)) failures.push(`${path} is missing required contract fragment: ${fragment}`);
+  }
+}
+
+requireText(".env.example", [
+  "NEXT_PUBLIC_CONTACT_EMAIL=",
+  "NEXT_PUBLIC_X_URL=",
+  "NEXT_PUBLIC_LINKEDIN_URL=",
+  "NEXT_PUBLIC_DEFAULT_THEME=",
+]);
+
+const envExample = readFileSync(join(root, ".env.example"), "utf8");
+for (const line of envExample.split(/\r?\n/)) {
+  const key = line.match(/^([A-Z][A-Z0-9_]*)=/)?.[1];
+  const sourceHostPrefixes = [["GITHUB", "_"].join(""), ["GH", "_"].join("")];
+  if (key && sourceHostPrefixes.some((prefix) => key.startsWith(prefix))) {
+    failures.push(`Source-hosting/CI-specific variable is forbidden in .env.example: ${key}`);
+  }
+}
+const deployScript = readFileSync(join(root, "scripts/deploy-azure.ts"), "utf8");
+const forbiddenRepositoryVariable = ["GITHUB", "_", "REPOSITORY"].join("");
+if (deployScript.includes(forbiddenRepositoryVariable)) {
+  failures.push("scripts/deploy-azure.ts must not depend on a source-host repository identifier variable");
+}
+if (/capture\(\s*["']gh["']|run\(\s*["']gh["']/.test(deployScript)) {
+  failures.push("scripts/deploy-azure.ts must not require a source-hosting CLI");
+}
+requireText("apps/web/src/components/nav.tsx", ["<nav", "aria-label=\"Primary navigation\"", "ThemeSelect"]);
+requireText("apps/web/src/components/footer.tsx", ["<footer", "FeedbackActions"]);
+requireText("apps/web/src/components/feedback-actions.tsx", [
+  "https://x.com/intent/post",
+  "https://www.linkedin.com/sharing/share-offsite/",
+]);
+requireText("apps/web/src/app/candidate/page.tsx", ["NEXT_PUBLIC_APP_MODE", "candidate/dashboard"]);
+requireText("apps/web/src/app/recruiter/page.tsx", ["NEXT_PUBLIC_APP_MODE", "recruiter/candidates"]);
+
 const expectedCss = `@import "tailwindcss";
 @import "katex/dist/katex.min.css";
 @plugin "daisyui" {

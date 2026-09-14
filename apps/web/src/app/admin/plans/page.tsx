@@ -341,7 +341,7 @@ export default function PlansAdmin() {
             <textarea name="description" className="textarea textarea-bordered" maxLength={1200} />
           </label>
           <div className="md:col-span-2">
-            <button type="button" disabled={saving} className="btn btn-primary">
+            <button type="submit" disabled={saving} className="btn btn-primary">
               {saving ? "Saving…" : "Create plan"}
             </button>
           </div>
@@ -368,7 +368,7 @@ export default function PlansAdmin() {
             </label>
             <BillingFields />
             <div className="md:col-span-2">
-              <button type="button" disabled={saving} className="btn btn-primary">
+              <button type="submit" disabled={saving} className="btn btn-primary">
                 {saving ? "Saving…" : "Create new version and sync"}
               </button>
             </div>

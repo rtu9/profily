@@ -1,83 +1,27 @@
-# Validation Report
+# Validation report
 
-This report records only checks that were actually executed in the constrained handoff environment. It intentionally distinguishes structural/offline validation from dependency-backed builds and cloud deployment validation.
+This report records checks actually executed against the repaired release candidate on 14 September 2026.
 
-## Executed successfully
+## Passed here
 
-The following checks were executed against the repository immediately before packaging:
+- Node.js `v22.16.0` and npm `10.9.2` are present.
+- All 84 TypeScript/TSX files parse with the installed TypeScript compiler API with zero syntax diagnostics.
+- The repository contract passes with `node --experimental-strip-types scripts/verify-repo-contract.ts`.
+- The repository contains a committed SQL Server migration at `packages/db/prisma/migrations/20260914000000_init/migration.sql`.
+- Static relative-import inspection found no unexpected missing hand-written local source module. Generated Next.js and Prisma paths are expected to appear during build/generation.
+- The previously broken API entrypoint imports are repaired.
+- Admin form submit wiring, production/demo page wiring and CI environment variable spellings were statically rechecked after patching.
 
-- Node.js runtime present: `v22.16.0`.
-- npm present: `10.9.2`.
-- Global TypeScript compiler present: `5.8.3`.
-- All 75 `.ts` / `.tsx` source files parsed with the TypeScript compiler API with zero syntax diagnostics.
-- All 27 JSON files parsed successfully.
-- All 3 YAML files parsed successfully.
-- Repository contract executed with Node's TypeScript stripping and passed.
-- No `.js`, `.mjs`, or `.cjs` source/configuration files were found outside ignored generated/dependency directories.
-- `apps/web/public/` contains no JavaScript, package-manager metadata, package archives, vendored packages, or `node_modules`.
-- The required `apps/web/src/app/globals.css` contract matches exactly.
-- Repository naming checks found no legacy hard-coded product-name literals covered by the repository contract.
-- Four Terraform files passed an offline structural sanity check for balanced delimiters and known stale constructs removed during this handoff (including `regexreplace(` and Nix/flake assumptions).
+## Attempted but blocked by this environment
 
-The repository contract command used was:
+`npm ci --ignore-scripts --no-audit --no-fund` was attempted from a clean dependency state and failed because this execution environment could not resolve the npm registry (`EAI_AGAIN`, `getaddrinfo registry.npmjs.org`) while fetching `azure-functions-core-tools`. No partial `node_modules` tree is retained. Therefore this environment does **not** claim passing dependency-backed lint, typecheck, unit tests, build or Playwright execution.
 
-```bash
-node --experimental-strip-types scripts/verify-repo-contract.ts
-```
+## Required next execution
 
-Result:
-
-```text
-Repository contracts passed.
-```
-
-## Implemented but not dependency/runtime verified here
-
-The repository includes implementation for:
-
-- Next.js static-export frontend in TypeScript.
-- Azure Functions API in TypeScript.
-- Prisma relational model targeting Azure SQL / SQL Server.
-- Playwright application worker.
-- Provider-neutral job-feed integration with FreeHire as the configurable default provider.
-- Dodo Payments checkout/webhook integration.
-- Candidate-level Dodo background-verification partial-refund execution using authoritative provider line items and webhook reconciliation.
-- Dodo Distribution provider-disbursement adapter boundary, intentionally capability-gated until the owner account has a supported Distribution recipient/send interface.
-- Owner-managed versioned plans, coupons, commission policies, arbitrary supported billing periods, one-time entitlement duration, and commercial feature flags.
-- Candidate-level background-verification consent, completion, refund, payable, and payout accounting.
-- Terraform Azure infrastructure definitions.
-- GitHub Actions workflows.
-- Docker Compose Watch / Floci-AZ development configuration.
-- Azure CLI deployment orchestrator skeleton/implementation present in the repository.
-
-These items still require dependency-backed and/or external-system verification before production deployment.
-
-## Checks that could not be completed in this environment
-
-The following were **not** claimed as passing:
-
-- `npm install` / lockfile generation: dependency installation previously exceeded the available network execution window.
-- Full TypeScript type checking against installed workspace dependencies.
-- Prisma client generation.
-- Generation and review of the initial SQL Server migration.
-- Next.js/Azure Functions/worker production builds.
-- Unit/integration test execution requiring installed dependencies.
-- Playwright end-to-end execution.
-- Docker Compose Watch / Floci-AZ execution: Docker is not installed in this environment.
-- `terraform fmt`, `terraform init`, `terraform validate`, or `terraform plan`: Terraform CLI is not installed and a temporary download attempt was blocked by container DNS/network restrictions.
-- Azure CLI deployment checks: Azure CLI is not installed in this environment.
-- GitHub CLI/GHCR deployment checks: GitHub CLI is not installed in this environment.
-- Live Google OAuth/Gmail restricted-scope verification.
-- Live Dodo checkout/webhook/refund sandbox testing.
-- Dodo Distribution third-party verifier-disbursement execution because a public Distribution recipient/send SDK/API contract was not verified in the available public developer surface.
-- Actual Azure deployment.
-
-## Required continuation gates
-
-Before production deployment, Astra or the next implementation agent must run the dependency and cloud gates documented in `docs/ASTRA-CONTINUATION-PROMPT.md` and `docs/HANDOFF.md`. At minimum:
+Run, in order:
 
 ```bash
-npm install
+npm ci
 npm run contract
 npm run lint
 npm run typecheck
@@ -86,6 +30,12 @@ npm run build
 npm run test:e2e
 ```
 
-Then generate/review the Prisma SQL Server migration, validate Terraform with the real Terraform CLI, exercise Docker Compose Watch + Floci-AZ to the extent supported, and run the authenticated Azure deployment workflow.
+Then execute SQL Server migration validation, Terraform validation/plan, provider sandbox tests and Azure deployment checks described in `docs/PRODUCTION-READINESS.md` and the agent prompts at repository root.
 
-Do not reinterpret this structural validation report as a compiled, integration-tested, or production-certified release.
+## Provider-neutral CI/deployment check — 2026-09-14
+
+- No source-host repository owner/name variables are present in `.env` examples, deployment scripts or IaC.
+- No bundled source-host-specific workflow directory is required.
+- Deployment preflight requires Azure/Docker/Terraform tooling, not a source-host CLI.
+- `WORKER_IMAGE` is the generic OCI image input; CI may compute it from its own context.
+- Repository contract, JSON/YAML parsing and static repository-identifier scan passed after this cleanup.

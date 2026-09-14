@@ -49,9 +49,6 @@ resource "azurerm_static_web_app" "web" {
   preview_environments_enabled = false
   tags                         = local.common_tags
 
-  lifecycle {
-    ignore_changes = [repository_branch, repository_url]
-  }
 }
 
 resource "azurerm_storage_account" "main" {

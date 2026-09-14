@@ -14,6 +14,102 @@ async function setting(key: string): Promise<string | null> {
   return (await getPrisma().appSetting.findUnique({ where: { key } }))?.valueText ?? null;
 }
 
+app.http("verification-offerings", {
+  methods: ["GET"],
+  authLevel: "anonymous",
+  route: "verifications/offerings",
+  handler: async (request) => {
+    try {
+      await requireSession(request);
+      const offerings = await getPrisma().verifierOffering.findMany({
+        where: { active: true, verifier: { approvalStatus: "approved" } },
+        include: {
+          verifier: {
+            select: {
+              id: true,
+              organizationName: true,
+              supportedLocationsText: true,
+              supportedCategoriesText: true,
+            },
+          },
+        },
+        orderBy: [{ currency: "asc" }, { unitPriceMinor: "asc" }, { displayName: "asc" }],
+        take: 100,
+      });
+      return success(offerings);
+    } catch (error) {
+      return toError(error);
+    }
+  },
+});
+
+app.http("verification-me", {
+  methods: ["GET"],
+  authLevel: "anonymous",
+  route: "verifications/me",
+  handler: async (request) => {
+    try {
+      const session = await requireSession(request);
+      const prisma = getPrisma();
+      const [candidate, verifier, requested] = await Promise.all([
+        prisma.candidateProfile.findUnique({ where: { identityId: session.identityId } }),
+        prisma.verifierProfile.findUnique({ where: { identityId: session.identityId } }),
+        prisma.verificationTicket.findMany({
+          where: { requesterIdentityId: session.identityId },
+          include: {
+            verifier: { select: { organizationName: true } },
+            candidates: {
+              select: {
+                id: true,
+                candidateId: true,
+                consentStatus: true,
+                verificationStatus: true,
+                financialStatus: true,
+              },
+            },
+          },
+          orderBy: { createdAt: "desc" },
+          take: 100,
+        }),
+      ]);
+
+      const candidateItems = candidate
+        ? await prisma.verificationTicketCandidate.findMany({
+            where: { candidateId: candidate.id },
+            include: {
+              ticket: {
+                include: { verifier: { select: { organizationName: true } } },
+              },
+            },
+            orderBy: { ticket: { createdAt: "desc" } },
+            take: 100,
+          })
+        : [];
+
+      const verifierItems = verifier
+        ? await prisma.verificationTicketCandidate.findMany({
+            where: { ticket: { verifierId: verifier.id } },
+            include: {
+              candidate: { include: { identity: { select: { displayName: true } } } },
+              ticket: true,
+            },
+            orderBy: { ticket: { createdAt: "desc" } },
+            take: 100,
+          })
+        : [];
+
+      return success({
+        persona: session.persona,
+        requested,
+        candidateItems,
+        verifierItems,
+      });
+    } catch (error) {
+      return toError(error);
+    }
+  },
+});
+
 const Create = z.object({
   offeringId: z.string().min(1),
   candidateIds: z
@@ -35,8 +131,13 @@ app.http("verification-ticket-create", {
   handler: async (request) => {
     try {
       const session = await requireSession(request);
+      if (session.persona !== "recruiter") throw new Error("forbidden");
       const input = await parseBody(request, Create);
       const prisma = getPrisma();
+      const recruiter = await prisma.recruiterProfile.findUniqueOrThrow({
+        where: { identityId: session.identityId },
+      });
+      if (recruiter.approvalStatus !== "approved") throw new Error("recruiter_not_approved");
       const offering = await prisma.verifierOffering.findUniqueOrThrow({
         where: { id: input.offeringId },
         include: { verifier: true },
@@ -146,11 +247,13 @@ app.http("verification-ticket-checkout", {
   handler: async (request) => {
     try {
       const session = await requireSession(request);
+      if (session.persona !== "recruiter") throw new Error("forbidden");
       const ticketId = z.string().min(1).parse(request.params.ticketId);
       const prisma = getPrisma();
-      const [ticket, identity, approval, productId, minRaw, maxRaw] = await Promise.all([
+      const [ticket, identity, recruiter, approval, productId, minRaw, maxRaw] = await Promise.all([
         prisma.verificationTicket.findUniqueOrThrow({ where: { id: ticketId } }),
         prisma.identity.findUniqueOrThrow({ where: { id: session.identityId } }),
+        prisma.recruiterProfile.findUniqueOrThrow({ where: { identityId: session.identityId } }),
         prisma.paymentCapabilityApproval.findUnique({
           where: {
             provider_capability: {
@@ -164,6 +267,7 @@ app.http("verification-ticket-checkout", {
         setting("payments.dodo.verification.maxAmountMinor"),
       ]);
       if (ticket.requesterIdentityId !== session.identityId) throw new Error("forbidden");
+      if (recruiter.approvalStatus !== "approved") throw new Error("recruiter_not_approved");
       if (approval?.status !== "approved") throw new Error("verification_billing_not_approved");
       if (!productId) throw new Error("verification_billing_product_missing");
       if (!ticket.totalBeforeTaxMinor || !ticket.quotedCurrency)
@@ -324,6 +428,7 @@ app.http("verification-ticket-candidate-complete", {
       const verifier = await prisma.verifierProfile.findUniqueOrThrow({
         where: { identityId: session.identityId },
       });
+      if (verifier.approvalStatus !== "approved") throw new Error("forbidden");
       const item = await prisma.verificationTicketCandidate.findUniqueOrThrow({
         where: { id: ticketCandidateId },
         include: { ticket: true },

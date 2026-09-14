@@ -6,6 +6,6 @@ export default defineConfig({
   datasource: {
     url:
       process.env.DATABASE_URL ??
-      "sqlserver://localhost:1433;database=profily;encrypt=true;trustServerCertificate=true",
+      "sqlserver://localhost:1433;database=app;encrypt=true;trustServerCertificate=true",
   },
 });

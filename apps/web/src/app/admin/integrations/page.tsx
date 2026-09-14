@@ -149,7 +149,7 @@ export default function IntegrationsAdmin() {
               </select>
             </label>
             <div className="flex items-end">
-              <button type="button" className="btn btn-primary">
+              <button type="submit" className="btn btn-primary">
                 Save encrypted credentials
               </button>
             </div>
@@ -259,7 +259,7 @@ export default function IntegrationsAdmin() {
               />
             </label>
             <div className="md:col-span-2">
-              <button type="button" className="btn btn-primary">
+              <button type="submit" className="btn btn-primary">
                 Save BGV capability settings
               </button>
             </div>
