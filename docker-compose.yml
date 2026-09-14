@@ -1,0 +1,91 @@
+name: ${COMPOSE_PROJECT_NAME:?Set COMPOSE_PROJECT_NAME in .env}
+
+services:
+  floci-az:
+    image: ${FLOCI_AZ_IMAGE:?Set FLOCI_AZ_IMAGE in .env}
+    ports:
+      - "4577:4577"
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock
+      - ./floci-data:/app/data
+    environment:
+      FLOCI_AZ_STORAGE_MODE: hybrid
+      FLOCI_AZ_TLS_ENABLED: "true"
+      FLOCI_AZ_HOSTNAME: floci-az
+      FLOCI_AZ_SERVICES_FUNCTIONS_ENABLED: "true"
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://localhost:4577/health"]
+      interval: 3s
+      timeout: 2s
+      retries: 30
+
+  web:
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    command: npm run dev -w @app/web -- --hostname 0.0.0.0
+    ports:
+      - "3000:3000"
+    environment:
+      NEXT_PUBLIC_APP_MODE: ${NEXT_PUBLIC_APP_MODE:-demo}
+      NEXT_PUBLIC_APP_NAME: ${NEXT_PUBLIC_APP_NAME:?Set NEXT_PUBLIC_APP_NAME in .env}
+      NEXT_PUBLIC_APP_TAGLINE: ${NEXT_PUBLIC_APP_TAGLINE:?Set NEXT_PUBLIC_APP_TAGLINE in .env}
+      NEXT_PUBLIC_APP_SLUG: ${NEXT_PUBLIC_APP_SLUG:?Set NEXT_PUBLIC_APP_SLUG in .env}
+      NEXT_PUBLIC_API_BASE_URL: ${NEXT_PUBLIC_API_BASE_URL:-http://localhost:7071/api}
+    develop:
+      watch:
+        - action: sync
+          path: ./apps/web/src
+          target: /workspace/apps/web/src
+        - action: sync
+          path: ./packages
+          target: /workspace/packages
+        - action: rebuild
+          path: ./apps/web/package.json
+        - action: rebuild
+          path: ./package.json
+
+  api:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    command: npm run dev -w @app/api
+    ports:
+      - "7071:7071"
+    env_file:
+      - path: .env.floci
+        required: false
+    environment:
+      APP_MODE: ${APP_MODE:-test}
+      APP_ORIGIN: http://localhost:3000
+      AZURE_STORAGE_CONNECTION_STRING: ${AZURE_STORAGE_CONNECTION_STRING:-DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMh0==;BlobEndpoint=http://floci-az:4577/devstoreaccount1;QueueEndpoint=http://floci-az:4577/devstoreaccount1-queue;TableEndpoint=http://floci-az:4577/devstoreaccount1-table;}
+    depends_on:
+      floci-az:
+        condition: service_healthy
+    develop:
+      watch:
+        - action: sync
+          path: ./apps/api/src
+          target: /workspace/apps/api/src
+        - action: sync
+          path: ./packages
+          target: /workspace/packages
+        - action: rebuild
+          path: ./apps/api/package.json
+        - action: rebuild
+          path: ./package.json
+
+  worker:
+    build:
+      context: .
+      dockerfile: apps/worker/Dockerfile
+    profiles: ["worker"]
+    env_file:
+      - path: .env.floci
+        required: false
+    environment:
+      APP_MODE: ${APP_MODE:-test}
+      AZURE_STORAGE_CONNECTION_STRING: ${AZURE_STORAGE_CONNECTION_STRING:-DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMh0==;BlobEndpoint=http://floci-az:4577/devstoreaccount1;QueueEndpoint=http://floci-az:4577/devstoreaccount1-queue;TableEndpoint=http://floci-az:4577/devstoreaccount1-table;}
+    depends_on:
+      floci-az:
+        condition: service_healthy

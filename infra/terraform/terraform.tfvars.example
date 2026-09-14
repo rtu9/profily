@@ -1,0 +1,4 @@
+resource_prefix = "replace-me"
+environment     = "production"
+location        = "replace-with-azure-region"
+sql_admin_login = "replace-with-sql-admin-login"

@@ -1,0 +1,999 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "sqlserver"
+}
+
+model Identity {
+  id                 String   @id @default(cuid())
+  googleSubject      String   @unique @db.NVarChar(255)
+  normalizedEmail    String   @unique @db.NVarChar(320)
+  displayEmail       String   @db.NVarChar(320)
+  displayName        String?  @db.NVarChar(200)
+  avatarUrl          String?  @db.NVarChar(1200)
+  normalizedMobile   String?  @unique @db.NVarChar(32)
+  persona            String?  @db.NVarChar(32)
+  status             String   @default("active") @db.NVarChar(32)
+  deletionRequestedAt DateTime?
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+
+  oauthCredential OAuthCredential?
+  sessions        Session[]
+  candidate       CandidateProfile?
+  recruiter       RecruiterProfile?
+  verifier        VerifierProfile?
+  adminMemberships AdminMembership[]
+  reportsFiled    Report[] @relation("ReportReporter")
+  reportsAgainst  Report[] @relation("ReportSubject")
+  entitlementGrants EntitlementGrant[]
+}
+
+model OAuthCredential {
+  id                    String   @id @default(cuid())
+  identityId            String   @unique
+  provider              String   @default("google") @db.NVarChar(32)
+  encryptedRefreshToken String   @db.NVarChar(Max)
+  grantedScopes         String   @db.NVarChar(2000)
+  tokenVersion          Int      @default(1)
+  revokedAt             DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  identity              Identity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+}
+
+model Session {
+  id          String   @id @default(cuid())
+  identityId  String
+  tokenHash   String   @unique @db.NVarChar(128)
+  expiresAt   DateTime
+  createdAt   DateTime @default(now())
+  lastSeenAt  DateTime @default(now())
+  revokedAt   DateTime?
+  identity    Identity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+  @@index([identityId, expiresAt])
+}
+
+model AdminRole {
+  id              String   @id @default(cuid())
+  name            String   @unique @db.NVarChar(100)
+  permissionsText String   @db.NVarChar(Max)
+  systemOwner     Boolean  @default(false)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  memberships     AdminMembership[]
+}
+
+model AdminMembership {
+  id         String    @id @default(cuid())
+  identityId String
+  roleId     String
+  createdAt  DateTime  @default(now())
+  identity   Identity  @relation(fields: [identityId], references: [id], onDelete: Cascade)
+  role       AdminRole @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  @@unique([identityId, roleId])
+}
+
+model AuditLog {
+  id            String   @id @default(cuid())
+  actorIdentityId String? @db.NVarChar(191)
+  action        String   @db.NVarChar(160)
+  entityType    String   @db.NVarChar(80)
+  entityId      String?  @db.NVarChar(191)
+  metadataText  String?  @db.NVarChar(Max)
+  requestId     String?  @db.NVarChar(120)
+  createdAt     DateTime @default(now())
+  @@index([actorIdentityId, createdAt])
+  @@index([entityType, entityId, createdAt])
+}
+
+model ProfileFieldDefinition {
+  id                    String   @id @default(cuid())
+  key                   String   @unique @db.NVarChar(160)
+  label                 String   @db.NVarChar(120)
+  description           String?  @db.NVarChar(600)
+  state                 String   @db.NVarChar(20)
+  type                  String   @db.NVarChar(32)
+  visibility            String   @db.NVarChar(40)
+  maxLength             Int?
+  minNumber             Float?
+  maxNumber             Float?
+  pattern               String?  @db.NVarChar(300)
+  optionsText           String?  @db.NVarChar(Max)
+  verificationCategory  String?  @db.NVarChar(80)
+  allowRecruiterFilter  Boolean  @default(false)
+  allowJobMatching      Boolean  @default(false)
+  sortOrder             Int      @default(0)
+  schemaVersion         Int      @default(1)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  values                CandidateFieldValue[]
+  attestations          VerificationAttestation[]
+}
+
+model CandidateProfile {
+  id                    String   @id @default(cuid())
+  identityId            String   @unique
+  headline              String?  @db.NVarChar(240)
+  summary               String?  @db.NVarChar(4000)
+  resumePdfUrl          String?  @db.NVarChar(1600)
+  recruiterDiscoverable Boolean  @default(true)
+  autoApplyEnabled      Boolean  @default(false)
+  profileVersion        Int      @default(1)
+  lastApplicationAt     DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  identity              Identity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+  fieldValues           CandidateFieldValue[]
+  employments           CandidateEmployment[]
+  educations            CandidateEducation[]
+  documents             CandidateDocumentLink[]
+  preferences           CandidatePreference?
+  applicationLedger     ApplicationLedger[]
+  queueItems            ApplicationQueueItem[]
+  portalCredentials     PortalCredential[]
+  verificationCandidates VerificationTicketCandidate[]
+  attestations          VerificationAttestation[]
+  recruiterContacts     RecruiterContact[]
+  blacklistedBy         RecruiterCandidateBlacklist[]
+}
+
+model CandidateFieldValue {
+  id             String                 @id @default(cuid())
+  candidateId    String
+  fieldDefinitionId String
+  valueText      String                 @db.NVarChar(Max)
+  valueHash      String                 @db.NVarChar(128)
+  version        Int                    @default(1)
+  updatedAt      DateTime               @updatedAt
+  candidate      CandidateProfile       @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  fieldDefinition ProfileFieldDefinition @relation(fields: [fieldDefinitionId], references: [id], onDelete: Cascade)
+  @@unique([candidateId, fieldDefinitionId])
+  @@index([fieldDefinitionId, candidateId])
+}
+
+model CandidateEmployment {
+  id            String   @id @default(cuid())
+  candidateId   String
+  organization  String   @db.NVarChar(300)
+  organizationDomain String? @db.NVarChar(255)
+  roleTitle     String   @db.NVarChar(240)
+  employmentType String? @db.NVarChar(80)
+  locationText  String?  @db.NVarChar(300)
+  startDate     DateTime
+  endDate       DateTime?
+  isCurrent     Boolean  @default(false)
+  bulletsText   String?  @db.NVarChar(Max)
+  technologiesText String? @db.NVarChar(Max)
+  evidencePdfUrl String? @db.NVarChar(1600)
+  version       Int      @default(1)
+  candidate     CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  @@index([candidateId, startDate])
+}
+
+model CandidateEducation {
+  id             String   @id @default(cuid())
+  candidateId    String
+  institution    String   @db.NVarChar(300)
+  qualification  String   @db.NVarChar(240)
+  fieldOfStudy   String?  @db.NVarChar(240)
+  startDate      DateTime?
+  endDate        DateTime?
+  scoreText      String?  @db.NVarChar(100)
+  locationText   String?  @db.NVarChar(300)
+  evidenceLinksText String? @db.NVarChar(Max)
+  version        Int      @default(1)
+  candidate      CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  @@index([candidateId])
+}
+
+model CandidateDocumentLink {
+  id            String   @id @default(cuid())
+  candidateId   String
+  category      String   @db.NVarChar(80)
+  label         String   @db.NVarChar(160)
+  pdfUrl        String   @db.NVarChar(1600)
+  validatedAt   DateTime?
+  validationStatus String @default("pending") @db.NVarChar(40)
+  sha256        String?  @db.NVarChar(128)
+  byteLength    Int?
+  version       Int      @default(1)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+  candidate     CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  @@index([candidateId, category])
+}
+
+model CandidatePreference {
+  id                      String   @id @default(cuid())
+  candidateId             String   @unique
+  excludedEmployerDomainsText String? @db.NVarChar(Max)
+  excludedEmployersText   String?  @db.NVarChar(Max)
+  excludedRoleTermsText   String?  @db.NVarChar(Max)
+  targetRoleFamiliesText  String?  @db.NVarChar(Max)
+  allowedEmploymentTypesText String? @db.NVarChar(Max)
+  preferredLocationsText  String?  @db.NVarChar(Max)
+  preferredModesText      String?  @db.NVarChar(Max)
+  minimumSalaryUsd        Decimal? @db.Decimal(18, 2)
+  willingToRelocate       Boolean?
+  noticeDays              Int?
+  voluntaryDemographicDefault String @default("decline") @db.NVarChar(24)
+  updatedAt               DateTime @updatedAt
+  candidate               CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+}
+
+model RecruiterProfile {
+  id                String   @id @default(cuid())
+  identityId        String   @unique
+  organizationName  String?  @db.NVarChar(300)
+  organizationDomain String? @db.NVarChar(255)
+  websiteUrl        String?  @db.NVarChar(1200)
+  approvalStatus    String   @default("pending") @db.NVarChar(24)
+  approvalNotes     String?  @db.NVarChar(2000)
+  approvedAt        DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  identity          Identity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+  contacts          RecruiterContact[]
+  blacklists        RecruiterCandidateBlacklist[]
+}
+
+model RecruiterContact {
+  id            String   @id @default(cuid())
+  recruiterId   String
+  candidateId   String
+  gmailThreadId String?  @db.NVarChar(255)
+  gmailMessageId String? @db.NVarChar(255)
+  subject       String?  @db.NVarChar(500)
+  createdAt     DateTime @default(now())
+  recruiter     RecruiterProfile @relation(fields: [recruiterId], references: [id], onDelete: Cascade)
+  candidate     CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  @@index([recruiterId, createdAt])
+  @@index([candidateId, createdAt])
+}
+
+model RecruiterCandidateBlacklist {
+  id          String   @id @default(cuid())
+  recruiterId String
+  candidateId String
+  reason      String?  @db.NVarChar(600)
+  createdAt   DateTime @default(now())
+  recruiter   RecruiterProfile @relation(fields: [recruiterId], references: [id], onDelete: Cascade)
+  candidate   CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  @@unique([recruiterId, candidateId])
+}
+
+model VerifierProfile {
+  id                String   @id @default(cuid())
+  identityId        String   @unique
+  organizationName  String   @db.NVarChar(300)
+  supportedLocationsText String @db.NVarChar(Max)
+  supportedCategoriesText String @db.NVarChar(Max)
+  approvalStatus    String   @default("pending") @db.NVarChar(24)
+  payoutProvider    String   @default("dodo") @db.NVarChar(24)
+  externalPayoutRecipientId String? @db.NVarChar(255)
+  payoutRecipientStatus String @default("not_configured") @db.NVarChar(32)
+  payoutCountry     String?  @db.NVarChar(2)
+  payoutCurrency    String?  @db.NVarChar(8)
+  payoutRecipientUpdatedAt DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  identity          Identity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+  tickets           VerificationTicket[]
+  attestations      VerificationAttestation[]
+  offerings         VerifierOffering[]
+  payouts           VerifierPayout[]
+  balanceAdjustments VerifierBalanceAdjustment[]
+}
+
+model VerifierOffering {
+  id                      String   @id @default(cuid())
+  verifierId              String
+  key                     String   @db.NVarChar(100)
+  displayName             String   @db.NVarChar(200)
+  description             String?  @db.NVarChar(1200)
+  supportedLocationsText  String   @db.NVarChar(Max)
+  supportedCategoriesText String   @db.NVarChar(Max)
+  unitPriceMinor          Int
+  currency                String   @db.NVarChar(8)
+  slaHours                Int?
+  active                  Boolean  @default(true)
+  createdAt               DateTime @default(now())
+  updatedAt               DateTime @updatedAt
+  verifier                VerifierProfile @relation(fields: [verifierId], references: [id], onDelete: Cascade)
+  @@unique([verifierId, key])
+  @@index([active, currency])
+}
+
+model VerificationCommissionPolicy {
+  id                String   @id @default(cuid())
+  key               String   @unique @db.NVarChar(100)
+  percentageBps     Int      @default(0)
+  fixedMinor        Int      @default(0)
+  minimumMinor      Int?
+  maximumMinor      Int?
+  currency          String?  @db.NVarChar(8)
+  effectiveFrom     DateTime @default(now())
+  effectiveUntil    DateTime?
+  enabled           Boolean  @default(true)
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+}
+
+model VerificationTicket {
+  id              String   @id @default(cuid())
+  requesterIdentityId String @db.NVarChar(191)
+  verifierId      String
+  status          String   @default("draft") @db.NVarChar(40)
+  categoriesText  String   @db.NVarChar(Max)
+  quotedUnitAmountMinor Int?
+  quotedQuantity  Int?
+  verifierSubtotalMinor Int?
+  commissionBps   Int?
+  commissionFixedMinor Int?
+  commissionAmountMinor Int?
+  verifierPayableMinor Int?
+  totalBeforeTaxMinor Int?
+  quotedCurrency  String?  @db.NVarChar(8)
+  quoteExpiresAt  DateTime?
+  commissionPolicyId String? @db.NVarChar(191)
+  offeringId      String? @db.NVarChar(191)
+  deadlineAt      DateTime?
+  consentedAt     DateTime?
+  closedAt        DateTime?
+  accessRevokedAt DateTime?
+  paymentReferenceId String? @db.NVarChar(191)
+  paymentStatus   String   @default("not_started") @db.NVarChar(40)
+  providerCheckoutSessionId String? @db.NVarChar(255)
+  providerPaymentId String? @db.NVarChar(255)
+  grossCollectedMinor Int?
+  providerTaxMinor Int?
+  providerFeeMinor Int?
+  netReceivedMinor Int?
+  verifierPayableStatus String @default("not_earned") @db.NVarChar(32)
+  verifierPayableEarnedAt DateTime?
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  verifier        VerifierProfile @relation(fields: [verifierId], references: [id])
+  candidates      VerificationTicketCandidate[]
+  claims          VerificationClaim[]
+  attestations    VerificationAttestation[]
+  payoutLines     VerifierPayoutLine[]
+  @@index([verifierId, status])
+  @@index([requesterIdentityId, createdAt])
+}
+
+model VerificationTicketCandidate {
+  id                       String   @id @default(cuid())
+  ticketId                 String
+  candidateId              String
+  consentStatus            String   @default("pending") @db.NVarChar(24)
+  consentedAt              DateTime?
+  consentWithdrawnAt       DateTime?
+  verificationStatus       String   @default("pending") @db.NVarChar(32)
+  outcomeReason            String?  @db.NVarChar(2000)
+  completedAt              DateTime?
+  baseAmountMinor          Int?
+  commissionAmountMinor    Int?
+  verifierPayableMinor     Int?
+  refundAmountMinor        Int      @default(0)
+  financialStatus          String   @default("quoted") @db.NVarChar(32)
+  verifierPayableStatus    String   @default("not_earned") @db.NVarChar(32)
+  verifierPayableEarnedAt  DateTime?
+  ticket                   VerificationTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  candidate                CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  payoutLine               VerifierPayoutLine?
+  refundRequests           VerificationRefundRequest[]
+  @@unique([ticketId, candidateId])
+  @@index([ticketId, verificationStatus])
+  @@index([verifierPayableStatus, verifierPayableEarnedAt])
+}
+
+model VerificationClaim {
+  id             String   @id @default(cuid())
+  ticketId       String
+  candidateId    String   @db.NVarChar(191)
+  category       String   @db.NVarChar(80)
+  sourceEntityType String @db.NVarChar(80)
+  sourceEntityId String   @db.NVarChar(191)
+  fieldKey       String?  @db.NVarChar(160)
+  expectedValueHash String? @db.NVarChar(128)
+  evidenceUrl    String?  @db.NVarChar(1600)
+  status         String   @default("pending") @db.NVarChar(40)
+  outcomeReason  String?  @db.NVarChar(2000)
+  sourceMethod   String?  @db.NVarChar(500)
+  updatedAt      DateTime @updatedAt
+  ticket         VerificationTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+  @@index([ticketId, candidateId])
+}
+
+model VerificationAttestation {
+  id               String   @id @default(cuid())
+  ticketId         String
+  candidateId      String
+  verifierId       String
+  fieldDefinitionId String?
+  fieldKey         String   @db.NVarChar(160)
+  verifiedValueHash String  @db.NVarChar(128)
+  verifiedValueSnapshot String @db.NVarChar(Max)
+  outcome          String   @db.NVarChar(40)
+  reason           String?  @db.NVarChar(2000)
+  sourceMethod     String?  @db.NVarChar(500)
+  verifiedAt       DateTime @default(now())
+  freshnessDays    Int
+  staleAt          DateTime?
+  ticket           VerificationTicket @relation(fields: [ticketId], references: [id])
+  candidate        CandidateProfile @relation(fields: [candidateId], references: [id])
+  verifier         VerifierProfile @relation(fields: [verifierId], references: [id])
+  fieldDefinition  ProfileFieldDefinition? @relation(fields: [fieldDefinitionId], references: [id])
+  @@index([candidateId, fieldKey, verifiedAt])
+}
+
+model Portal {
+  id                  String   @id @default(cuid())
+  domain              String   @unique @db.NVarChar(255)
+  displayName         String   @db.NVarChar(160)
+  healthStatus        String   @default("unknown") @db.NVarChar(24)
+  automationCapabilitiesText String? @db.NVarChar(Max)
+  policyNotes         String?  @db.NVarChar(Max)
+  policyReviewedAt    DateTime?
+  enabled             Boolean  @default(false)
+  circuitOpenedAt     DateTime?
+  consecutiveFailures Int      @default(0)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+  jobs                JobSnapshot[]
+  blueprints          ApplicationBlueprint[]
+  credentials         PortalCredential[]
+  queueItems          ApplicationQueueItem[]
+}
+
+
+model DiscoveryCycle {
+  id          String   @id @default(cuid())
+  status      String   @default("created") @db.NVarChar(32)
+  startedAt   DateTime @default(now())
+  frozenAt    DateTime?
+  completedAt DateTime?
+  statsText   String?  @db.NVarChar(Max)
+  jobs        JobSnapshot[]
+}
+
+model JobSnapshot {
+  id               String   @id @default(cuid())
+  cycleId          String
+  portalId         String
+  externalId       String?  @db.NVarChar(500)
+  canonicalUrl     String   @db.NVarChar(1600)
+  employerName     String   @db.NVarChar(300)
+  employerDomain   String?  @db.NVarChar(255)
+  title            String   @db.NVarChar(300)
+  locationText     String?  @db.NVarChar(500)
+  descriptionText  String   @db.NVarChar(Max)
+  status           String   @default("active") @db.NVarChar(24)
+  fingerprint      String   @db.NVarChar(128)
+  discoveredAt     DateTime @default(now())
+  cycle            DiscoveryCycle @relation(fields: [cycleId], references: [id], onDelete: Cascade)
+  portal           Portal @relation(fields: [portalId], references: [id])
+  requirements     JobRequirement[]
+  blueprints       ApplicationBlueprint[]
+  ledger           ApplicationLedger[]
+  queueItems       ApplicationQueueItem[]
+  @@unique([cycleId, fingerprint])
+  @@index([portalId, status])
+}
+
+model JobRequirement {
+  id           String   @id @default(cuid())
+  jobSnapshotId String
+  fieldKey     String   @db.NVarChar(160)
+  operator     String   @db.NVarChar(24)
+  valueText    String   @db.NVarChar(Max)
+  sourceText   String   @db.NVarChar(500)
+  confidence   Float
+  extractor    String   @db.NVarChar(24)
+  jobSnapshot  JobSnapshot @relation(fields: [jobSnapshotId], references: [id], onDelete: Cascade)
+  @@index([jobSnapshotId, fieldKey])
+}
+
+model ApplicationBlueprint {
+  id                 String   @id @default(cuid())
+  portalId           String
+  jobSnapshotId      String
+  schemaFingerprint  String   @db.NVarChar(128)
+  version            Int      @default(1)
+  status             String   @default("active") @db.NVarChar(24)
+  discoveredAt       DateTime @default(now())
+  lastSuccessAt      DateTime?
+  blockedByCaptchaAt DateTime?
+  flowText           String   @db.NVarChar(Max)
+  portal             Portal @relation(fields: [portalId], references: [id])
+  jobSnapshot        JobSnapshot @relation(fields: [jobSnapshotId], references: [id], onDelete: Cascade)
+  fields             BlueprintField[]
+  questions          BlueprintQuestion[]
+  queueItems         ApplicationQueueItem[]
+  @@unique([jobSnapshotId, version])
+  @@index([portalId, status])
+}
+
+model BlueprintField {
+  id           String   @id @default(cuid())
+  blueprintId  String
+  pageIndex    Int
+  targetKey    String   @db.NVarChar(300)
+  selectorText String?  @db.NVarChar(1000)
+  semanticText String?  @db.NVarChar(1000)
+  inputKind    String   @db.NVarChar(40)
+  profileFieldKey String? @db.NVarChar(160)
+  required     Boolean @default(false)
+  optionsText  String? @db.NVarChar(Max)
+  conditionalText String? @db.NVarChar(Max)
+  blueprint    ApplicationBlueprint @relation(fields: [blueprintId], references: [id], onDelete: Cascade)
+  @@index([blueprintId, pageIndex])
+}
+
+model BlueprintQuestion {
+  id              String   @id @default(cuid())
+  blueprintId     String
+  questionKey     String   @db.NVarChar(300)
+  promptText      String   @db.NVarChar(4000)
+  maxLength       Int?
+  answerPolicy    String   @db.NVarChar(40)
+  legalAttestation Boolean @default(false)
+  blueprint       ApplicationBlueprint @relation(fields: [blueprintId], references: [id], onDelete: Cascade)
+  answers         GeneratedAnswer[]
+  @@unique([blueprintId, questionKey])
+}
+
+model AnswerSet {
+  id             String   @id @default(cuid())
+  candidateId    String?  @db.NVarChar(191)
+  jobSnapshotId  String   @db.NVarChar(191)
+  answerMode     String   @db.NVarChar(32)
+  modelName      String?  @db.NVarChar(200)
+  createdAt      DateTime @default(now())
+  answers        GeneratedAnswer[]
+  queueItems     ApplicationQueueItem[]
+  @@index([jobSnapshotId, candidateId])
+}
+
+model GeneratedAnswer {
+  id          String   @id @default(cuid())
+  answerSetId String
+  questionId  String
+  text        String   @db.NVarChar(Max)
+  source      String   @db.NVarChar(32)
+  createdAt   DateTime @default(now())
+  answerSet   AnswerSet @relation(fields: [answerSetId], references: [id], onDelete: Cascade)
+  question    BlueprintQuestion @relation(fields: [questionId], references: [id])
+  @@unique([answerSetId, questionId])
+}
+
+model ApplicationLedger {
+  id              String   @id @default(cuid())
+  candidateId     String
+  jobSnapshotId   String
+  idempotencyKey  String   @unique @db.NVarChar(400)
+  status          String   @db.NVarChar(40)
+  answerMode      String?  @db.NVarChar(24)
+  attemptCount    Int      @default(0)
+  attemptedAt     DateTime?
+  submittedAt     DateTime?
+  failureCode     String?  @db.NVarChar(100)
+  failureDetail   String?  @db.NVarChar(1500)
+  externalConfirmationId String? @db.NVarChar(500)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  candidate       CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  jobSnapshot     JobSnapshot @relation(fields: [jobSnapshotId], references: [id])
+  @@index([candidateId, createdAt])
+  @@index([jobSnapshotId, status])
+}
+
+model ApplicationQueueItem {
+  id             String   @id @default(cuid())
+  candidateId    String
+  jobSnapshotId  String
+  portalId       String
+  blueprintId    String?
+  answerSetId    String?
+  queueMode      String   @db.NVarChar(24)
+  idempotencyKey String   @unique @db.NVarChar(400)
+  priority       Int      @default(100)
+  status         String   @default("queued") @db.NVarChar(40)
+  attempt        Int      @default(0)
+  notBefore      DateTime @default(now())
+  deadlineMs     Int      @default(120000)
+  leaseId        String?  @db.NVarChar(191)
+  leaseExpiresAt DateTime?
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  candidate      CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  jobSnapshot    JobSnapshot @relation(fields: [jobSnapshotId], references: [id])
+  portal         Portal @relation(fields: [portalId], references: [id])
+  blueprint      ApplicationBlueprint? @relation(fields: [blueprintId], references: [id])
+  answerSet      AnswerSet? @relation(fields: [answerSetId], references: [id])
+  @@index([queueMode, status, notBefore, priority])
+  @@index([candidateId, status])
+}
+
+model PortalCredential {
+  id                   String   @id @default(cuid())
+  candidateId          String
+  portalId             String
+  loginEmail           String   @db.NVarChar(320)
+  encryptedPassword    String?  @db.NVarChar(Max)
+  credentialVersion    Int      @default(1)
+  lastSuccessfulLoginAt DateTime?
+  disabledAt           DateTime?
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  candidate            CandidateProfile @relation(fields: [candidateId], references: [id], onDelete: Cascade)
+  portal               Portal @relation(fields: [portalId], references: [id], onDelete: Cascade)
+  @@unique([candidateId, portalId])
+}
+
+model PlanDefinition {
+  id              String   @id @default(cuid())
+  key             String   @unique @db.NVarChar(80)
+  audience        String   @db.NVarChar(40)
+  displayName     String   @db.NVarChar(160)
+  description     String?  @db.NVarChar(1200)
+  state           String   @default("disabled") @db.NVarChar(24)
+  isDefault       Boolean  @default(false)
+  sortOrder       Int      @default(0)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  versions        PlanVersion[]
+  @@index([audience, state, sortOrder])
+}
+
+model PlanVersion {
+  id                 String   @id @default(cuid())
+  planId             String
+  version            Int
+  billingMode        String   @db.NVarChar(24)
+  amountMinor        Int
+  currency           String   @db.NVarChar(8)
+  intervalUnit       String?  @db.NVarChar(16)
+  intervalCount      Int?
+  trialPeriodDays    Int      @default(0)
+  accessDurationDays Int?
+  entitlementsText   String   @db.NVarChar(Max)
+  provider           String   @default("dodo") @db.NVarChar(24)
+  externalProductId  String?  @db.NVarChar(255)
+  providerSyncStatus String   @default("not_required") @db.NVarChar(32)
+  providerSyncError  String?  @db.NVarChar(1200)
+  purchasableAt      DateTime?
+  retiredAt          DateTime?
+  createdAt          DateTime @default(now())
+  plan               PlanDefinition @relation(fields: [planId], references: [id], onDelete: Cascade)
+  subscriptions      SubscriptionRecord[]
+  payments           PaymentRecord[]
+  grants             EntitlementGrant[]
+  @@unique([planId, version])
+  @@index([externalProductId])
+}
+
+model EntitlementGrant {
+  id              String   @id @default(cuid())
+  identityId      String
+  planVersionId   String
+  source          String   @db.NVarChar(32)
+  sourceReference String?  @db.NVarChar(191)
+  dedupeKey       String   @unique @db.NVarChar(400)
+  startsAt        DateTime @default(now())
+  endsAt          DateTime?
+  revokedAt       DateTime?
+  createdAt       DateTime @default(now())
+  identity        Identity @relation(fields: [identityId], references: [id], onDelete: Cascade)
+  planVersion     PlanVersion @relation(fields: [planVersionId], references: [id])
+  @@index([identityId, startsAt, endsAt])
+}
+
+model PaymentCapabilityApproval {
+  id              String   @id @default(cuid())
+  provider        String   @default("dodo") @db.NVarChar(24)
+  capability      String   @db.NVarChar(80)
+  status          String   @default("not_requested") @db.NVarChar(24)
+  evidenceReference String? @db.NVarChar(1200)
+  approvedAt      DateTime?
+  updatedByIdentityId String? @db.NVarChar(191)
+  updatedAt       DateTime @updatedAt
+  @@unique([provider, capability])
+}
+
+model PaymentCustomer {
+  id               String   @id @default(cuid())
+  identityId       String   @unique @db.NVarChar(191)
+  provider         String   @default("dodo") @db.NVarChar(24)
+  externalCustomerId String @unique @db.NVarChar(255)
+  createdAt        DateTime @default(now())
+}
+
+model PaymentRecord {
+  id                     String   @id @default(cuid())
+  identityId             String   @db.NVarChar(191)
+  provider               String   @default("dodo") @db.NVarChar(24)
+  externalPaymentId      String   @unique @db.NVarChar(255)
+  externalCheckoutSessionId String? @db.NVarChar(255)
+  purpose                String   @db.NVarChar(60)
+  purposeReferenceId     String?  @db.NVarChar(191)
+  planVersionId          String?  @db.NVarChar(191)
+  externalSubscriptionId String?  @db.NVarChar(255)
+  amountMinor            Int
+  currency               String   @db.NVarChar(8)
+  taxMinor               Int?
+  settlementAmountMinor  Int?
+  settlementCurrency     String?  @db.NVarChar(8)
+  status                 String   @db.NVarChar(40)
+  succeededAt            DateTime?
+  refundedAmountMinor    Int      @default(0)
+  disputed               Boolean  @default(false)
+  providerUpdatedAt      DateTime?
+  metadataText           String?  @db.NVarChar(Max)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+  planVersion            PlanVersion? @relation(fields: [planVersionId], references: [id])
+  refunds                RefundRecord[]
+  disputes               DisputeRecord[]
+  couponRedemptions      CouponRedemption[]
+  @@index([identityId, createdAt])
+  @@index([externalSubscriptionId, status])
+  @@index([purpose, purposeReferenceId])
+  @@index([externalCheckoutSessionId])
+}
+
+model RefundRecord {
+  id                String   @id @default(cuid())
+  provider          String   @default("dodo") @db.NVarChar(24)
+  externalRefundId  String   @unique @db.NVarChar(255)
+  paymentRecordId   String?
+  externalPaymentId String   @db.NVarChar(255)
+  amountMinor       Int
+  currency          String   @db.NVarChar(8)
+  status            String   @db.NVarChar(32)
+  succeededAt       DateTime?
+  reason            String?  @db.NVarChar(2000)
+  providerUpdatedAt DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  payment           PaymentRecord? @relation(fields: [paymentRecordId], references: [id], onDelete: Cascade)
+  @@index([paymentRecordId, status])
+}
+
+model VerificationRefundRequest {
+  id                     String   @id @default(cuid())
+  ticketCandidateId      String
+  provider               String   @default("dodo") @db.NVarChar(24)
+  externalPaymentId      String   @db.NVarChar(255)
+  providerLineItemId     String?  @db.NVarChar(255)
+  requestedAmountMinor   Int
+  currency               String   @db.NVarChar(8)
+  status                 String   @default("pending") @db.NVarChar(40)
+  providerRefundId       String?  @unique @db.NVarChar(255)
+  providerStatus         String?  @db.NVarChar(40)
+  providerFailureCode    String?  @db.NVarChar(120)
+  providerFailureReason  String?  @db.NVarChar(1200)
+  reason                 String   @db.NVarChar(2000)
+  localIdempotencyKey    String   @unique @db.NVarChar(191)
+  requestedByIdentityId  String?  @db.NVarChar(191)
+  requestedAt            DateTime @default(now())
+  submittedAt            DateTime?
+  completedAt            DateTime?
+  providerUpdatedAt      DateTime?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+  ticketCandidate        VerificationTicketCandidate @relation(fields: [ticketCandidateId], references: [id], onDelete: Cascade)
+  @@index([ticketCandidateId, status])
+  @@index([status, requestedAt])
+  @@index([externalPaymentId, status])
+}
+
+model DisputeRecord {
+  id                String   @id @default(cuid())
+  provider          String   @default("dodo") @db.NVarChar(24)
+  externalDisputeId String   @unique @db.NVarChar(255)
+  paymentRecordId   String?
+  externalPaymentId String   @db.NVarChar(255)
+  amountText        String   @db.NVarChar(80)
+  currency          String   @db.NVarChar(8)
+  stage             String?  @db.NVarChar(40)
+  status            String   @db.NVarChar(60)
+  remarks           String?  @db.NVarChar(2000)
+  providerUpdatedAt DateTime?
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  payment           PaymentRecord? @relation(fields: [paymentRecordId], references: [id], onDelete: Cascade)
+  @@index([paymentRecordId, status])
+}
+
+model SubscriptionRecord {
+  id                    String   @id @default(cuid())
+  identityId            String   @db.NVarChar(191)
+  provider              String   @default("dodo") @db.NVarChar(24)
+  externalSubscriptionId String @unique @db.NVarChar(255)
+  planVersionId         String   @db.NVarChar(191)
+  status                String   @db.NVarChar(40)
+  currentPeriodEnd      DateTime?
+  cancelAtPeriodEnd     Boolean  @default(false)
+  providerUpdatedAt     DateTime?
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+  planVersion           PlanVersion @relation(fields: [planVersionId], references: [id])
+  @@index([identityId, status])
+}
+
+model CouponDefinition {
+  id                   String   @id @default(cuid())
+  code                 String   @unique @db.NVarChar(80)
+  audience             String   @db.NVarChar(40)
+  planId               String?  @db.NVarChar(191)
+  planVersionId        String?  @db.NVarChar(191)
+  effectType           String   @db.NVarChar(40)
+  effectValueText      String   @db.NVarChar(200)
+  validFrom            DateTime?
+  validUntil           DateTime?
+  maxRedemptions       Int?
+  perIdentityLimit     Int      @default(1)
+  subscriptionCycles   Int?
+  preserveOnPlanChange Boolean  @default(false)
+  redemptionCount      Int      @default(0)
+  providerDiscountId   String?  @db.NVarChar(255)
+  providerSyncStatus   String   @default("pending") @db.NVarChar(32)
+  providerSyncError    String?  @db.NVarChar(1200)
+  enabled              Boolean  @default(true)
+  createdAt            DateTime @default(now())
+  updatedAt            DateTime @updatedAt
+  redemptions          CouponRedemption[]
+  reservations         CouponReservation[]
+}
+
+model CouponReservation {
+  id                String   @id @default(cuid())
+  couponId          String
+  identityId        String   @db.NVarChar(191)
+  slot              Int
+  reservationKey    String   @unique @db.NVarChar(400)
+  planVersionId     String   @db.NVarChar(191)
+  status            String   @default("reserved") @db.NVarChar(24)
+  checkoutSessionId String?  @db.NVarChar(255)
+  expiresAt         DateTime
+  createdAt         DateTime @default(now())
+  updatedAt         DateTime @updatedAt
+  coupon             CouponDefinition @relation(fields: [couponId], references: [id], onDelete: Cascade)
+  redemption         CouponRedemption?
+  @@index([couponId, identityId, status, expiresAt])
+  @@index([checkoutSessionId])
+}
+
+model CouponRedemption {
+  id                String   @id @default(cuid())
+  couponId          String
+  identityId        String   @db.NVarChar(191)
+  reservationId     String?  @unique
+  paymentRecordId   String?  @db.NVarChar(191)
+  externalPaymentId String?  @unique @db.NVarChar(255)
+  redeemedAt        DateTime @default(now())
+  effectEndsAt      DateTime?
+  coupon            CouponDefinition @relation(fields: [couponId], references: [id])
+  reservation       CouponReservation? @relation(fields: [reservationId], references: [id])
+  payment           PaymentRecord? @relation(fields: [paymentRecordId], references: [id])
+  @@index([couponId, identityId])
+}
+
+model WebhookReceipt {
+  id                  String   @id @default(cuid())
+  provider            String   @db.NVarChar(24)
+  externalEventId     String   @db.NVarChar(255)
+  eventType           String   @db.NVarChar(120)
+  payloadHash         String   @db.NVarChar(128)
+  status              String   @default("pending") @db.NVarChar(24)
+  processingStartedAt DateTime?
+  processedAt         DateTime?
+  providerTimestamp   DateTime?
+  lastError           String?  @db.NVarChar(1200)
+  createdAt           DateTime @default(now())
+  @@unique([provider, externalEventId])
+  @@index([status, processingStartedAt])
+}
+
+model Report {
+  id                String   @id @default(cuid())
+  reporterIdentityId String
+  subjectIdentityId String
+  category          String   @db.NVarChar(80)
+  details           String   @db.NVarChar(2000)
+  status            String   @default("open") @db.NVarChar(32)
+  resolution        String?  @db.NVarChar(1200)
+  createdAt         DateTime @default(now())
+  resolvedAt        DateTime?
+  reporter          Identity @relation("ReportReporter", fields: [reporterIdentityId], references: [id])
+  subject           Identity @relation("ReportSubject", fields: [subjectIdentityId], references: [id])
+  @@index([subjectIdentityId, status])
+}
+
+model VerifierPayout {
+  id                    String   @id @default(cuid())
+  verifierId            String
+  currency              String   @db.NVarChar(8)
+  amountMinor           Int
+  status                String   @default("draft") @db.NVarChar(32)
+  provider              String   @default("dodo") @db.NVarChar(24)
+  recipientReferenceSnapshot String? @db.NVarChar(255)
+  providerIdempotencyKey String @unique @db.NVarChar(191)
+  providerPayoutId       String? @unique @db.NVarChar(255)
+  providerStatus         String   @default("not_submitted") @db.NVarChar(40)
+  providerFailureCode    String?  @db.NVarChar(120)
+  providerFailureReason  String?  @db.NVarChar(1200)
+  providerMetadataText   String?  @db.NVarChar(Max)
+  requestedByIdentityId  String?  @db.NVarChar(191)
+  requestedAt            DateTime?
+  settledAt              DateTime?
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
+  verifier               VerifierProfile @relation(fields: [verifierId], references: [id])
+  lines                  VerifierPayoutLine[]
+  adjustments            VerifierBalanceAdjustment[]
+  @@index([verifierId, status, createdAt])
+  @@index([provider, providerStatus, requestedAt])
+}
+
+model VerifierPayoutLine {
+  id                   String   @id @default(cuid())
+  payoutId             String
+  ticketId             String
+  ticketCandidateId    String   @unique
+  verifierAmountMinor  Int
+  adjustmentMinor      Int      @default(0)
+  adjustmentReason     String?  @db.NVarChar(1200)
+  createdAt            DateTime @default(now())
+  payout               VerifierPayout @relation(fields: [payoutId], references: [id], onDelete: Cascade)
+  ticket               VerificationTicket @relation(fields: [ticketId], references: [id])
+  ticketCandidate      VerificationTicketCandidate @relation(fields: [ticketCandidateId], references: [id])
+  @@index([payoutId])
+  @@index([ticketId])
+}
+
+model VerifierBalanceAdjustment {
+  id               String   @id @default(cuid())
+  dedupeKey        String   @unique @db.NVarChar(400)
+  verifierId       String
+  currency         String   @db.NVarChar(8)
+  amountMinor      Int
+  reason           String   @db.NVarChar(1200)
+  ticketId         String?  @db.NVarChar(191)
+  status           String   @default("open") @db.NVarChar(24)
+  settledPayoutId  String?
+  createdByIdentityId String? @db.NVarChar(191)
+  createdAt        DateTime @default(now())
+  settledAt        DateTime?
+  verifier         VerifierProfile @relation(fields: [verifierId], references: [id])
+  settledPayout    VerifierPayout? @relation(fields: [settledPayoutId], references: [id])
+  @@index([verifierId, currency, status])
+}
+
+model IntegrationCredential {
+  id                    String   @id @default(cuid())
+  provider              String   @unique @db.NVarChar(40)
+  encryptedSecretsText  String   @db.NVarChar(Max)
+  settingsText          String   @db.NVarChar(Max)
+  enabled               Boolean  @default(false)
+  status                String   @default("unverified") @db.NVarChar(32)
+  lastValidatedAt       DateTime?
+  lastValidationError   String?  @db.NVarChar(1200)
+  updatedByIdentityId   String?  @db.NVarChar(191)
+  createdAt             DateTime @default(now())
+  updatedAt             DateTime @updatedAt
+}
+
+model AppSetting {
+  key         String   @id @db.NVarChar(160)
+  valueText   String   @db.NVarChar(Max)
+  valueType   String   @db.NVarChar(32)
+  updatedByIdentityId String? @db.NVarChar(191)
+  updatedAt   DateTime @updatedAt
+}

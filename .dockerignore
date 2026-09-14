@@ -1,0 +1,11 @@
+.git
+node_modules
+**/node_modules
+**/.next
+**/out
+**/dist
+.terraform
+*.tfstate*
+playwright-report
+test-results
+.env*

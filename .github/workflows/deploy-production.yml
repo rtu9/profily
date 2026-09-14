@@ -1,0 +1,56 @@
+name: Deploy production
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  id-token: write
+  packages: write
+
+env:
+  APP_NAME: ${{ vars.APP_NAME }}
+  APP_TAGLINE: ${{ vars.APP_TAGLINE }}
+  APP_SLUG: ${{ vars.APP_SLUG }}
+  RESOURCE_PREFIX: ${{ vars.RESOURCE_PREFIX }}
+  APP_COOKIE_PREFIX: ${{ vars.APP_COOKIE_PREFIX }}
+  NEXT_PUBLIC_APP_NAME: ${{ vars.APP_NAME }}
+  NEXT_PUBLIC_APP_TAGLINE: ${{ vars.APP_TAGLINE }}
+  NEXT_PUBLIC_APP_SLUG: ${{ vars.APP_SLUG }}
+  AZURE_LOCATION: ${{ vars.AZURE_LOCATION }}
+  AZURE_SQL_ADMIN_LOGIN: ${{ vars.AZURE_SQL_ADMIN_LOGIN }}
+  OWNER_GOOGLE_EMAIL: ${{ vars.OWNER_GOOGLE_EMAIL }}
+  SESSION_SECRET: ${{ secrets.SESSION_SECRET }}
+  DATA_ENCRYPTION_KEY: ${{ secrets.DATA_ENCRYPTION_KEY }}
+  GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+  GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+  AGENTORBIT_BASE_URL: ${{ vars.AGENTORBIT_BASE_URL }}
+  AGENTORBIT_API_KEY: ${{ secrets.AGENTORBIT_API_KEY }}
+  AGENTORBIT_MODEL: ${{ vars.AGENTORBIT_MODEL }}
+  AGENTORBIT_MODEL_STANDARD: ${{ vars.AGENTORBIT_MODEL_STANDARD }}
+  AGENTORBIT_MODEL_PREMIUM: ${{ vars.AGENTORBIT_MODEL_PREMIUM }}
+  GITHUB_REPOSITORY: ${{ github.repository }}
+  GH_TOKEN: ${{ github.token }}
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: production
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - uses: hashicorp/setup-terraform@v3
+      - uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+      - run: npm install
+      - run: npm run contract
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run deploy:azure -- --environment production --skip-quality-gates

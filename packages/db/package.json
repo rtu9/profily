@@ -1,0 +1,27 @@
+{
+  "name": "@app/db",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "db:generate": "prisma generate",
+    "db:migrate": "prisma migrate deploy",
+    "db:seed": "tsx prisma/seed.ts",
+    "typecheck": "prisma generate && tsc -p tsconfig.json --noEmit",
+    "build": "prisma generate && tsc -p tsconfig.build.json"
+  },
+  "dependencies": {
+    "@prisma/adapter-mssql": "7.10.0",
+    "@prisma/client": "7.10.0",
+    "dotenv": "17.2.2"
+  },
+  "devDependencies": {
+    "@types/mssql": "9.1.8",
+    "prisma": "7.10.0",
+    "tsx": "4.20.5",
+    "typescript": "5.9.3"
+  }
+}

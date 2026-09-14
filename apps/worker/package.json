@@ -1,0 +1,21 @@
+{
+  "name": "@app/worker",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.build.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "start": "tsx src/main.ts",
+    "test": "tsx --test src/**/*.test.ts"
+  },
+  "dependencies": {
+    "@app/db": "0.1.0",
+    "@app/domain": "0.1.0",
+    "@app/integrations": "0.1.0",
+    "@app/shared": "0.1.0",
+    "playwright": "1.55.0",
+    "tsx": "4.20.5",
+    "zod": "4.1.5"
+  }
+}
