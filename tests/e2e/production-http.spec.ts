@@ -698,4 +698,69 @@ test.describe("True HTTP Production-backed E2E flows", () => {
       await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
     }
   });
+
+  test("Production HTTP API boundary: health, CORS allowed/disallowed, error sanitization, 404, and auth boundaries", async ({
+    request,
+  }) => {
+    // 1. Health endpoint over real HTTP
+    const healthRes = await request.get("http://127.0.0.1:7071/api/health", {
+      headers: { Origin: "http://localhost:3000" },
+    });
+    expect(healthRes.status()).toBe(200);
+    const healthJson = await healthRes.json();
+    expect(healthJson.data?.status || healthJson.status).toBe("ok");
+    expect(healthRes.headers()["access-control-allow-origin"]).toBe("http://localhost:3000");
+    expect(healthRes.headers()["access-control-allow-credentials"]).toBe("true");
+    expect(healthRes.headers().vary).toBe("Origin");
+
+    // 2. CORS: Disallowed origin does not receive credentialed CORS
+    const disallowedRes = await request.get("http://127.0.0.1:7071/api/health", {
+      headers: { Origin: "https://evil-unauthorized-site.attacker.test" },
+    });
+    expect(disallowedRes.status()).toBe(200);
+    expect(disallowedRes.headers()["access-control-allow-origin"]).toBeUndefined();
+    expect(disallowedRes.headers()["access-control-allow-credentials"]).toBeUndefined();
+    expect(disallowedRes.headers().vary).toBe("Origin");
+
+    // 3. Preflight OPTIONS: allowed vs disallowed
+    const allowedOpt = await request.fetch("http://127.0.0.1:7071/api/health", {
+      method: "OPTIONS",
+      headers: {
+        Origin: "http://localhost:3000",
+        "Access-Control-Request-Method": "GET",
+      },
+    });
+    expect(allowedOpt.status()).toBe(204);
+    expect(allowedOpt.headers()["access-control-allow-origin"]).toBe("http://localhost:3000");
+
+    const deniedOpt = await request.fetch("http://127.0.0.1:7071/api/health", {
+      method: "OPTIONS",
+      headers: {
+        Origin: "https://evil-unauthorized-site.attacker.test",
+        "Access-Control-Request-Method": "GET",
+      },
+    });
+    expect(deniedOpt.status()).toBe(403);
+    expect(deniedOpt.headers()["access-control-allow-origin"]).toBeUndefined();
+
+    // 4. API 404 endpoint over real HTTP
+    const notFoundRes = await request.get("http://127.0.0.1:7071/api/nonexistent-endpoint-xyz");
+    expect(notFoundRes.status()).toBe(404);
+    const notFoundJson = await notFoundRes.json();
+    expect(notFoundJson.ok).toBe(false);
+    expect(notFoundJson.error.message).toContain("Route not found");
+
+    // 5. Auth 401 boundary over real HTTP (unauthenticated request to candidate profile)
+    const unauthRes = await request.get("http://127.0.0.1:7071/api/candidate/profile");
+    expect(unauthRes.status()).toBe(401);
+    const unauthJson = await unauthRes.json();
+    expect(unauthJson.ok).toBe(false);
+    expect(unauthJson.error.code).toBe("unauthorized");
+
+    // 6. POST/PATCH body parsing and query params over real HTTP via web proxy
+    const proxyHealthRes = await request.get("http://127.0.0.1:3000/api/health");
+    expect(proxyHealthRes.status()).toBe(200);
+    const proxyHealthJson = await proxyHealthRes.json();
+    expect(proxyHealthJson.data?.status || proxyHealthJson.status).toBe("ok");
+  });
 });

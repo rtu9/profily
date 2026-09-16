@@ -67,15 +67,21 @@ export function createWebServer(): http.Server {
         );
 
         proxyReq.on("error", (err) => {
+          console.error("[web-proxy] Gateway error:", err);
           res.writeHead(502, { "Content-Type": "application/json; charset=utf-8" });
-          res.end(JSON.stringify({ ok: false, error: { message: `Bad gateway: ${err.message}` } }));
+          const isDev = process.env.APP_MODE === "development";
+          const message = isDev ? `Bad gateway: ${err.message}` : "Bad gateway";
+          res.end(JSON.stringify({ ok: false, error: { message } }));
         });
 
         req.pipe(proxyReq);
         return;
       } catch (err) {
+        console.error("[web-proxy] Internal proxy exception:", err);
         res.writeHead(500, { "Content-Type": "application/json; charset=utf-8" });
-        res.end(JSON.stringify({ ok: false, error: { message: String(err) } }));
+        const isDev = process.env.APP_MODE === "development";
+        const message = isDev ? String(err) : "Internal server error";
+        res.end(JSON.stringify({ ok: false, error: { message } }));
         return;
       }
     }

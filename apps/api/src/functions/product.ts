@@ -101,6 +101,7 @@ export async function recruiterSearch(request: HttpRequest) {
         recruiterDiscoverable: true,
         blacklistedBy: { none: { recruiterId: recruiter.id } },
       },
+      orderBy: { createdAt: "desc" },
       include: {
         identity: { select: { displayName: true } },
         employments: { orderBy: { startDate: "desc" }, take: 1 },
@@ -114,7 +115,7 @@ export async function recruiterSearch(request: HttpRequest) {
         },
         attestations: { where: { staleAt: null }, orderBy: { verifiedAt: "desc" } },
       },
-      take: 100,
+      take: 250,
     });
     const now = Date.now();
     const rows = candidates

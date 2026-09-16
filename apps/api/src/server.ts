@@ -74,19 +74,84 @@ const originalHttp = (app as Record<string, unknown>).http as
 // Import all functions to populate routes
 await import("./index.js");
 
+export function getAllowedOrigins(): string[] {
+  const envOrigins = process.env.CORS_ALLOWED_ORIGINS;
+  if (!envOrigins) return [];
+  return envOrigins
+    .split(",")
+    .map((o) => o.trim())
+    .filter(Boolean);
+}
+
+export function isOriginAllowed(origin: string | undefined): boolean {
+  if (!origin) return false;
+
+  const allowed = getAllowedOrigins();
+  if (allowed.includes(origin)) {
+    return true;
+  }
+
+  // Retain practical localhost/127.0.0.1 support only in development or test modes
+  const mode = process.env.APP_MODE || process.env.NODE_ENV || "development";
+  if (mode !== "production") {
+    try {
+      const parsed = new URL(origin);
+      if (
+        (parsed.hostname === "localhost" || parsed.hostname === "127.0.0.1") &&
+        (parsed.protocol === "http:" || parsed.protocol === "https:")
+      ) {
+        return true;
+      }
+    } catch {
+      return false;
+    }
+  }
+
+  return false;
+}
+
+export function getCorsHeaders(
+  origin: string | undefined,
+  extraHeaders: Record<string, string | string[]> = {},
+): Record<string, string | string[]> {
+  const headers: Record<string, string | string[]> = {
+    Vary: "Origin",
+    ...extraHeaders,
+  };
+
+  if (origin && isOriginAllowed(origin)) {
+    headers["Access-Control-Allow-Origin"] = origin;
+    headers["Access-Control-Allow-Credentials"] = "true";
+  }
+
+  return headers;
+}
+
 export function createApiServer(): http.Server {
   return http.createServer(async (req, res) => {
-    const origin = req.headers.origin || "*";
+    const origin = req.headers.origin;
 
     // Handle CORS preflight
     if (req.method === "OPTIONS") {
-      res.writeHead(204, {
-        "Access-Control-Allow-Origin": origin,
-        "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
-        "Access-Control-Allow-Headers": "Content-Type, Authorization, Cookie, X-Requested-With",
-        "Access-Control-Allow-Credentials": "true",
-        "Access-Control-Max-Age": "86400",
-      });
+      if (!origin || !isOriginAllowed(origin)) {
+        res.writeHead(
+          403,
+          getCorsHeaders(origin, {
+            "Content-Type": "application/json; charset=utf-8",
+          }),
+        );
+        res.end(JSON.stringify({ ok: false, error: { message: "CORS origin not allowed" } }));
+        return;
+      }
+
+      res.writeHead(
+        204,
+        getCorsHeaders(origin, {
+          "Access-Control-Allow-Methods": "GET,POST,PUT,PATCH,DELETE,OPTIONS",
+          "Access-Control-Allow-Headers": "Content-Type, Authorization, Cookie, X-Requested-With",
+          "Access-Control-Max-Age": "86400",
+        }),
+      );
       res.end();
       return;
     }
@@ -110,15 +175,30 @@ export function createApiServer(): http.Server {
             | HandlerResponse
             | null
             | undefined;
-          res.writeHead(response?.status || 200, {
-            "Content-Type": "application/json; charset=utf-8",
-            "Access-Control-Allow-Origin": origin,
-            "Access-Control-Allow-Credentials": "true",
-          });
+          res.writeHead(
+            response?.status || 200,
+            getCorsHeaders(origin, {
+              "Content-Type": "application/json; charset=utf-8",
+            }),
+          );
           res.end(JSON.stringify(response?.jsonBody || { status: "ok" }));
           return;
-        } catch {
-          // fall through
+        } catch (err) {
+          console.error("[api-server] Health check error:", err);
+          const isDev = process.env.APP_MODE === "development";
+          res.writeHead(
+            500,
+            getCorsHeaders(origin, {
+              "Content-Type": "application/json; charset=utf-8",
+            }),
+          );
+          res.end(
+            JSON.stringify({
+              ok: false,
+              error: { message: isDev ? String(err) : "Internal server error" },
+            }),
+          );
+          return;
         }
       }
     }
@@ -167,37 +247,42 @@ export function createApiServer(): http.Server {
             | null
             | undefined;
           const status = response?.status || 200;
-          const headers: Record<string, string | string[]> = {
-            "Access-Control-Allow-Origin": origin,
-            "Access-Control-Allow-Credentials": "true",
+          const responseHeaders: Record<string, string | string[]> = {
             "Content-Type": "application/json; charset=utf-8",
           };
 
           if (response?.headers) {
             for (const [hk, hv] of Object.entries(response.headers)) {
-              headers[hk.toLowerCase()] = hv as string;
+              responseHeaders[hk.toLowerCase()] = hv as string;
             }
           }
 
           let responseBody = "";
           if (response?.jsonBody !== undefined) {
             responseBody = JSON.stringify(response.jsonBody);
-            headers["content-type"] = "application/json; charset=utf-8";
+            responseHeaders["content-type"] = "application/json; charset=utf-8";
           } else if (response?.body !== undefined) {
             responseBody =
               typeof response.body === "string" ? response.body : String(response.body);
           }
 
-          res.writeHead(status, headers);
+          res.writeHead(status, getCorsHeaders(origin, responseHeaders));
           res.end(responseBody);
           return;
         } catch (handlerErr) {
-          const message = handlerErr instanceof Error ? handlerErr.message : String(handlerErr);
-          res.writeHead(500, {
-            "Content-Type": "application/json; charset=utf-8",
-            "Access-Control-Allow-Origin": origin,
-            "Access-Control-Allow-Credentials": "true",
-          });
+          console.error("[api-server] Handler execution error:", handlerErr);
+          const isDev = process.env.APP_MODE === "development";
+          const message = isDev
+            ? handlerErr instanceof Error
+              ? handlerErr.message
+              : String(handlerErr)
+            : "Internal server error";
+          res.writeHead(
+            500,
+            getCorsHeaders(origin, {
+              "Content-Type": "application/json; charset=utf-8",
+            }),
+          );
           res.end(JSON.stringify({ ok: false, error: { message } }));
           return;
         }
@@ -205,31 +290,40 @@ export function createApiServer(): http.Server {
     }
 
     // No route matched
-    res.writeHead(404, {
-      "Content-Type": "application/json; charset=utf-8",
-      "Access-Control-Allow-Origin": origin,
-      "Access-Control-Allow-Credentials": "true",
-    });
+    res.writeHead(
+      404,
+      getCorsHeaders(origin, {
+        "Content-Type": "application/json; charset=utf-8",
+      }),
+    );
     res.end(
       JSON.stringify({ ok: false, error: { message: `Route not found: ${method} /${pathname}` } }),
     );
   });
 }
 
-// Start server if directly executed
-const port = Number(process.env.PORT || process.env.API_PORT || 7071);
-const server = createApiServer();
+// Start server if directly executed as a script (not when imported in tests)
+const isDirectExecution =
+  process.argv[1] &&
+  (process.argv[1].endsWith("/server.ts") ||
+    process.argv[1].endsWith("/server.js") ||
+    process.argv[1].endsWith("/server.mjs"));
 
-server.listen(port, "0.0.0.0", () => {
-  console.log(
-    `[api-server] Production API server listening on http://0.0.0.0:${port} (${routes.length} routes registered)`,
-  );
-});
+if (isDirectExecution) {
+  const port = Number(process.env.PORT || process.env.API_PORT || 7071);
+  const server = createApiServer();
 
-function shutdown() {
-  server.close(() => {
-    process.exit(0);
+  server.listen(port, "0.0.0.0", () => {
+    console.log(
+      `[api-server] Production API server listening on http://0.0.0.0:${port} (${routes.length} routes registered)`,
+    );
   });
+
+  const shutdown = () => {
+    server.close(() => {
+      process.exit(0);
+    });
+  };
+  process.on("SIGINT", shutdown);
+  process.on("SIGTERM", shutdown);
 }
-process.on("SIGINT", shutdown);
-process.on("SIGTERM", shutdown);
