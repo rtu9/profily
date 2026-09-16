@@ -21,7 +21,10 @@ export default function Recruiter() {
   const [isProductionMode] = useState(
     () => typeof window !== "undefined" && window.location.search.includes("mode=production"),
   );
-  const isDemo = demoMode && !isProductionMode;
+  const [isExplicitDemo] = useState(
+    () => typeof window !== "undefined" && window.location.search.includes("mode=demo"),
+  );
+  const isDemo = isExplicitDemo || (demoMode && !isProductionMode);
 
   const [rows, setRows] = useState<Candidate[]>([]);
   const [q, setQ] = useState("");

@@ -1,21 +1,22 @@
 const supportedThemes = ["dracula", "cupcake", "retro", "coffee", "light", "dark"] as const;
 export type SupportedTheme = (typeof supportedThemes)[number];
 
-function requiredPublicIdentity(
-  name: "NEXT_PUBLIC_APP_NAME" | "NEXT_PUBLIC_APP_SLUG",
-  fallback: string,
-): string {
-  const value = process.env[name]?.trim();
-  const mode = process.env.NEXT_PUBLIC_APP_MODE?.trim() || process.env.NODE_ENV || "development";
-  if (!value && mode === "production") throw new Error(`${name}_required_in_production`);
-  return value || fallback;
+const rawName = process.env.NEXT_PUBLIC_APP_NAME?.trim();
+const rawTagline = process.env.NEXT_PUBLIC_APP_TAGLINE?.trim();
+const rawSlug = process.env.NEXT_PUBLIC_APP_SLUG?.trim();
+const mode = process.env.NEXT_PUBLIC_APP_MODE?.trim() || process.env.NODE_ENV || "development";
+
+if (mode === "production") {
+  if (!rawName) throw new Error("NEXT_PUBLIC_APP_NAME_required_in_production");
+  if (!rawTagline) throw new Error("NEXT_PUBLIC_APP_TAGLINE_required_in_production");
+  if (!rawSlug) throw new Error("NEXT_PUBLIC_APP_SLUG_required_in_production");
 }
 
-function optionalUrl(name: string): string | null {
-  const raw = process.env[name]?.trim();
-  if (!raw) return null;
+function parseUrl(raw: string | undefined): string | null {
+  const trimmed = raw?.trim();
+  if (!trimmed) return null;
   try {
-    const url = new URL(raw);
+    const url = new URL(trimmed);
     if (url.protocol !== "https:") return null;
     return url.toString();
   } catch {
@@ -29,18 +30,12 @@ function configuredTheme(): SupportedTheme {
 }
 
 export const branding = {
-  name: requiredPublicIdentity("NEXT_PUBLIC_APP_NAME", "Application"),
-  tagline: (() => {
-    const value = process.env.NEXT_PUBLIC_APP_TAGLINE?.trim() || "";
-    const mode = process.env.NEXT_PUBLIC_APP_MODE?.trim() || process.env.NODE_ENV || "development";
-    if (!value && mode === "production")
-      throw new Error("NEXT_PUBLIC_APP_TAGLINE_required_in_production");
-    return value;
-  })(),
-  slug: requiredPublicIdentity("NEXT_PUBLIC_APP_SLUG", "app"),
+  name: rawName || "Application",
+  tagline: rawTagline || "",
+  slug: rawSlug || "app",
   contactEmail: process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || null,
-  xUrl: optionalUrl("NEXT_PUBLIC_X_URL"),
-  linkedinUrl: optionalUrl("NEXT_PUBLIC_LINKEDIN_URL"),
+  xUrl: parseUrl(process.env.NEXT_PUBLIC_X_URL),
+  linkedinUrl: parseUrl(process.env.NEXT_PUBLIC_LINKEDIN_URL),
   defaultTheme: configuredTheme(),
   supportedThemes,
 };

@@ -1,6 +1,6 @@
 import { appSlug } from "@app/shared";
 import { app } from "@azure/functions";
-import { success } from "../http";
+import { success } from "../http.js";
 
 app.http("health", {
   methods: ["GET"],

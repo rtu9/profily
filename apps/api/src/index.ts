@@ -1,16 +1,16 @@
-import "./functions/health";
-import "./functions/auth";
-import "./functions/profile";
-import "./functions/product";
-import "./functions/billing";
-import "./functions/verifications";
+import "./functions/health.js";
+import "./functions/auth.js";
+import "./functions/profile.js";
+import "./functions/product.js";
+import "./functions/billing.js";
+import "./functions/verifications.js";
 
-import "./functions/admin-commercial";
-import "./functions/admin-verifier-payouts";
+import "./functions/admin-commercial.js";
+import "./functions/admin-verifier-payouts.js";
 
-import "./functions/admin-verification-commercial";
+import "./functions/admin-verification-commercial.js";
 
-import "./functions/admin-verification-refunds";
+import "./functions/admin-verification-refunds.js";
 
-import "./functions/admin-moderation";
-import "./functions/admin-schema";
+import "./functions/admin-moderation.js";
+import "./functions/admin-schema.js";

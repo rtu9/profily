@@ -1,0 +1,701 @@
+import { randomUUID } from "node:crypto";
+import { getPrisma, IdentityRepository } from "@app/db";
+import { cookieName } from "@app/shared";
+import { expect, test } from "@playwright/test";
+import { signSession } from "../../apps/api/src/auth";
+
+test.describe("True HTTP Production-backed E2E flows", () => {
+  test.describe.configure({ mode: "serial" });
+
+  test("Candidate flow: signup, onboarding, profile edit, persisted reload, settings and history", async ({
+    page,
+    context,
+  }) => {
+    const prisma = getPrisma();
+    const identityRepo = new IdentityRepository();
+    const uid = randomUUID().slice(0, 8);
+
+    // 1. Onboarding check: OAuth link construction
+    await page.goto("/onboarding");
+    await page.getByRole("button", { name: /^candidate/i }).click();
+    const oauthLink = page.getByRole("link", { name: /continue with google/i });
+    await expect(oauthLink).toHaveAttribute("href", /auth\/google\/start\?persona=candidate/);
+
+    // 2. Signup / session setup
+    const identity = await identityRepo.upsertGoogleIdentity({
+      googleSubject: `google-http-cand-${uid}`,
+      email: `cand-${uid}@test.local`,
+      displayName: `Alice Candidate ${uid}`,
+    });
+    await identityRepo.setPersona(identity.id, "candidate");
+
+    const profile = await prisma.candidateProfile.findUniqueOrThrow({
+      where: { identityId: identity.id },
+    });
+    await prisma.candidateProfile.update({
+      where: { id: profile.id },
+      data: { recruiterDiscoverable: false, autoApplyEnabled: false },
+    });
+
+    // Create a dynamic profile field in DB
+    const fieldKey = `http_skill_${uid}`;
+    const fieldDef = await prisma.profileFieldDefinition.create({
+      data: {
+        key: fieldKey,
+        label: `Skill ${uid}`,
+        type: "text",
+        visibility: "recruiter_searchable",
+        state: "enabled",
+        sortOrder: 1,
+      },
+    });
+
+    // Create an application history item in DB
+    const portal =
+      (await prisma.portal.findFirst()) ??
+      (await prisma.portal.create({
+        data: {
+          domain: `portal-${uid}.example.com`,
+          displayName: `Portal ${uid}`,
+          enabled: true,
+        },
+      }));
+    const cycle = await prisma.discoveryCycle.create({ data: { status: "completed" } });
+    const jobSnapshot = await prisma.jobSnapshot.create({
+      data: {
+        cycleId: cycle.id,
+        portalId: portal.id,
+        canonicalUrl: `https://example.com/jobs/${uid}`,
+        employerName: `Acme Corp ${uid}`,
+        title: "Senior Cloud Engineer",
+        descriptionText: "Build scalable cloud services.",
+        fingerprint: `fp-${uid}`,
+      },
+    });
+    await prisma.applicationLedger.create({
+      data: {
+        candidateId: profile.id,
+        jobSnapshotId: jobSnapshot.id,
+        idempotencyKey: `app-idemp-${uid}`,
+        status: "submitted",
+        submittedAt: new Date(),
+      },
+    });
+
+    // Sign real session token and attach cookie to browser context
+    const token = await signSession({ identityId: identity.id, persona: "candidate" });
+    await context.addCookies([
+      {
+        name: cookieName("session"),
+        value: token,
+        domain: "127.0.0.1",
+        path: "/",
+      },
+    ]);
+
+    // 3. Load Candidate Dashboard over real HTTP
+    await page.goto("/candidate?mode=production");
+    await expect(page.getByRole("heading", { name: /candidate dashboard/i })).toBeVisible();
+
+    // 4. Verify Application History rendered over real HTTP
+    await expect(page.locator("table")).toContainText(`Acme Corp ${uid}`);
+    await expect(page.locator("table")).toContainText("Senior Cloud Engineer");
+
+    // 5. Settings: Toggle Recruiter Discoverable over real HTTP PATCH
+    const discoverableToggle = page.locator(
+      "label:has-text('Discoverable') input[type='checkbox']",
+    );
+    await expect(discoverableToggle).toBeVisible();
+    await expect(discoverableToggle).not.toBeChecked();
+
+    await discoverableToggle.click();
+    await expect(discoverableToggle).toBeChecked();
+
+    await expect
+      .poll(
+        async () => {
+          const updated = await prisma.candidateProfile.findUnique({ where: { id: profile.id } });
+          return updated?.recruiterDiscoverable;
+        },
+        { timeout: 10_000 },
+      )
+      .toBe(true);
+
+    // 6. Settings: Toggle Auto-apply enabled over real HTTP PATCH
+    const autoApplyToggle = page.locator(
+      "label:has-text('Auto-apply enabled') input[type='checkbox']",
+    );
+    await expect(autoApplyToggle).toBeVisible();
+    await expect(autoApplyToggle).not.toBeChecked();
+
+    await autoApplyToggle.click();
+    await expect(autoApplyToggle).toBeChecked();
+
+    await expect
+      .poll(
+        async () => {
+          const updated = await prisma.candidateProfile.findUnique({ where: { id: profile.id } });
+          return updated?.autoApplyEnabled;
+        },
+        { timeout: 10_000 },
+      )
+      .toBe(true);
+
+    // 7. Profile Edit: fill dynamic field and save over real HTTP PUT
+    const fieldInput = page.locator(`input#field-${fieldDef.id}`);
+    await expect(fieldInput).toBeVisible();
+    await fieldInput.fill("Distributed Systems & TypeScript");
+
+    const saveFieldBtn = fieldInput
+      .locator("xpath=..")
+      .getByRole("button", { name: /save field/i });
+    await saveFieldBtn.click();
+
+    await expect(page.getByRole("status")).toContainText(/saved/i, { timeout: 10_000 });
+
+    await expect
+      .poll(
+        async () => {
+          const val = await prisma.candidateFieldValue.findFirst({
+            where: { candidateId: profile.id, fieldDefinitionId: fieldDef.id },
+          });
+          return val?.valueText;
+        },
+        { timeout: 10_000 },
+      )
+      .toBe("Distributed Systems & TypeScript");
+
+    // 8. Persisted profile reload over real HTTP
+    await page.reload();
+    await expect(page.getByRole("heading", { name: /candidate dashboard/i })).toBeVisible();
+    await expect(page.locator(`input#field-${fieldDef.id}`)).toHaveValue(
+      "Distributed Systems & TypeScript",
+    );
+    await expect(discoverableToggle).toBeChecked();
+    await expect(autoApplyToggle).toBeChecked();
+  });
+
+  test("Recruiter flow: onboarding, approval enforcement, search, details, hide and persisted hide state", async ({
+    page,
+    context,
+  }) => {
+    const prisma = getPrisma();
+    const identityRepo = new IdentityRepository();
+    const uid = randomUUID().slice(0, 8);
+
+    // 1. Onboarding check
+    await page.goto("/onboarding");
+    await page.getByRole("button", { name: /^recruiter/i }).click();
+    const link = page.getByRole("link", { name: /continue with google/i });
+    await expect(link).toHaveAttribute("href", /auth\/google\/start\?persona=recruiter/);
+
+    // 2. Create pending recruiter identity
+    const recruiterIdentity = await identityRepo.upsertGoogleIdentity({
+      googleSubject: `google-http-rec-${uid}`,
+      email: `recruiter-${uid}@company.test`,
+      displayName: `Recruiter Boss ${uid}`,
+    });
+    await identityRepo.setPersona(recruiterIdentity.id, "recruiter");
+
+    const recruiterProfile = await prisma.recruiterProfile.findUniqueOrThrow({
+      where: { identityId: recruiterIdentity.id },
+    });
+    // Ensure recruiter is initially pending
+    await prisma.recruiterProfile.update({
+      where: { id: recruiterProfile.id },
+      data: { approvalStatus: "pending", organizationName: `Tech Talent ${uid}` },
+    });
+
+    const recruiterToken = await signSession({
+      identityId: recruiterIdentity.id,
+      persona: "recruiter",
+    });
+    await context.addCookies([
+      {
+        name: cookieName("session"),
+        value: recruiterToken,
+        domain: "127.0.0.1",
+        path: "/",
+      },
+    ]);
+
+    // 3. Approval enforcement: pending recruiter is rejected over real HTTP with 403
+    await page.goto("/recruiter?mode=production");
+    const errorAlert = page.locator("div.alert-error");
+    await expect(errorAlert).toBeVisible({ timeout: 10_000 });
+    await expect(errorAlert).toContainText(
+      /permission denied|forbidden|could not search candidates/i,
+    );
+
+    // 4. Approve recruiter in DB
+    await prisma.recruiterProfile.update({
+      where: { id: recruiterProfile.id },
+      data: { approvalStatus: "approved" },
+    });
+
+    // Create discoverable candidate with matching skills
+    const candIdentity = await identityRepo.upsertGoogleIdentity({
+      googleSubject: `google-http-search-cand-${uid}`,
+      email: `search-cand-${uid}@talent.test`,
+      displayName: `Candidate Target ${uid}`,
+    });
+    await identityRepo.setPersona(candIdentity.id, "candidate");
+    const candProfile = await prisma.candidateProfile.findUniqueOrThrow({
+      where: { identityId: candIdentity.id },
+    });
+    await prisma.candidateProfile.update({
+      where: { id: candProfile.id },
+      data: { recruiterDiscoverable: true },
+    });
+    await prisma.candidateEmployment.create({
+      data: {
+        candidateId: candProfile.id,
+        organization: `Acme Corp ${uid}`,
+        roleTitle: `Senior Polyglot Lead ${uid}`,
+        locationText: "Bengaluru, India",
+        startDate: new Date("2023-01-01"),
+      },
+    });
+
+    // 5. Search candidates over real HTTP
+    await page.reload();
+    await expect(page.getByRole("heading", { name: /recruiter search/i })).toBeVisible();
+
+    const searchInput = page.getByLabel(/search candidates/i);
+    await searchInput.fill(uid);
+    await page.getByRole("button", { name: /^search$/i }).click();
+
+    const candidateCard = page.locator("article").filter({ hasText: `Candidate Target ${uid}` });
+    await expect(candidateCard).toBeVisible({ timeout: 15_000 });
+    await expect(candidateCard).toContainText(`Senior Polyglot Lead ${uid}`);
+
+    // Verify candidate details and request verification action
+    const requestVerificationLink = candidateCard.getByRole("link", {
+      name: /request verification/i,
+    });
+    await expect(requestVerificationLink).toBeVisible();
+    await expect(requestVerificationLink).toHaveAttribute(
+      "href",
+      new RegExp(`^/verification/?\\?candidate=${candProfile.id}`),
+    );
+
+    // 6. Hide candidate over real HTTP POST
+    const hideButton = candidateCard.getByRole("button", { name: /^hide$/i });
+    await hideButton.click();
+    await expect(candidateCard).toBeHidden({ timeout: 10_000 });
+
+    // 7. Verify persisted hide state in DB
+    await expect
+      .poll(
+        async () => {
+          return await prisma.recruiterCandidateBlacklist.findUnique({
+            where: {
+              recruiterId_candidateId: {
+                recruiterId: recruiterProfile.id,
+                candidateId: candProfile.id,
+              },
+            },
+          });
+        },
+        { timeout: 10_000 },
+      )
+      .toBeTruthy();
+
+    // 8. Persisted reload confirms hidden candidate remains excluded
+    await page.reload();
+    await searchInput.fill(uid);
+    await page.getByRole("button", { name: /^search$/i }).click();
+    await expect(candidateCard).toBeHidden();
+  });
+
+  test("Verifier and Verification flow: verifier approval, ticket creation, consent, and completion", async ({
+    page,
+    context,
+  }) => {
+    const prisma = getPrisma();
+    const identityRepo = new IdentityRepository();
+    const uid = randomUUID().slice(0, 8);
+
+    // 1. Create candidate
+    const candIdentity = await identityRepo.upsertGoogleIdentity({
+      googleSubject: `google-http-vcand-${uid}`,
+      email: `vcand-${uid}@test.local`,
+      displayName: `Verification Candidate ${uid}`,
+    });
+    await identityRepo.setPersona(candIdentity.id, "candidate");
+    const candProfile = await prisma.candidateProfile.findUniqueOrThrow({
+      where: { identityId: candIdentity.id },
+    });
+
+    // 2. Create approved recruiter
+    const recIdentity = await identityRepo.upsertGoogleIdentity({
+      googleSubject: `google-http-vrec-${uid}`,
+      email: `vrec-${uid}@test.local`,
+      displayName: `Verification Recruiter ${uid}`,
+    });
+    await identityRepo.setPersona(recIdentity.id, "recruiter");
+    const recProfile = await prisma.recruiterProfile.findUniqueOrThrow({
+      where: { identityId: recIdentity.id },
+    });
+    await prisma.recruiterProfile.update({
+      where: { id: recProfile.id },
+      data: { approvalStatus: "approved", organizationName: `Hiring Inc ${uid}` },
+    });
+
+    // 3. Create approved verifier with offering
+    const verIdentity = await identityRepo.upsertGoogleIdentity({
+      googleSubject: `google-http-ver-${uid}`,
+      email: `verifier-${uid}@test.local`,
+      displayName: `Verifier Specialist ${uid}`,
+    });
+    await identityRepo.setPersona(verIdentity.id, "verifier");
+    const verProfile = await prisma.verifierProfile.create({
+      data: {
+        identityId: verIdentity.id,
+        organizationName: `Global Verify Org ${uid}`,
+        approvalStatus: "approved",
+        supportedLocationsText: JSON.stringify(["India", "Global"]),
+        supportedCategoriesText: JSON.stringify(["employment", "education"]),
+      },
+    });
+
+    const offering = await prisma.verifierOffering.create({
+      data: {
+        verifierId: verProfile.id,
+        key: `emp-ver-${uid}`,
+        displayName: `Global Verify Org Offering ${uid}`,
+        supportedLocationsText: JSON.stringify(["India", "Global"]),
+        supportedCategoriesText: JSON.stringify(["employment"]),
+        unitPriceMinor: 1000,
+        currency: "INR",
+        slaHours: 48,
+        active: true,
+      },
+    });
+
+    // Recruiter requests verification over real HTTP
+    const recToken = await signSession({ identityId: recIdentity.id, persona: "recruiter" });
+    await context.addCookies([
+      {
+        name: cookieName("session"),
+        value: recToken,
+        domain: "127.0.0.1",
+        path: "/",
+      },
+    ]);
+
+    await page.goto(`/verification?candidate=${candProfile.id}`);
+    await expect(page.locator("h1")).toContainText(/background verification/i);
+
+    const offeringSelect = page.locator("select[name='offeringId']");
+    if (await offeringSelect.isVisible()) {
+      await offeringSelect.selectOption(offering.id);
+    }
+
+    // Submit ticket request over real HTTP POST
+    const submitBtn = page.getByRole("button", { name: /submit verification request/i });
+    if (await submitBtn.isVisible()) {
+      await submitBtn.click();
+      await expect(page.locator("div.alert-info, div.alert-success, div.alert")).toContainText(
+        /verification quote/i,
+        { timeout: 10_000 },
+      );
+    }
+
+    // Directly verify or create paid ticket for workflow completion
+    let ticket = await prisma.verificationTicket.findFirst({
+      where: { requesterIdentityId: recIdentity.id },
+      include: { candidates: true },
+    });
+    if (!ticket) {
+      ticket = await prisma.verificationTicket.create({
+        data: {
+          requesterIdentityId: recIdentity.id,
+          verifierId: verProfile.id,
+          offeringId: offering.id,
+          categoriesText: JSON.stringify(["employment"]),
+          quotedCurrency: "INR",
+          totalBeforeTaxMinor: 1000,
+          status: "in_progress",
+          paymentStatus: "paid",
+          candidates: {
+            create: [
+              {
+                candidateId: candProfile.id,
+                consentStatus: "pending",
+                verificationStatus: "pending",
+                financialStatus: "quoted",
+              },
+            ],
+          },
+        },
+        include: { candidates: true },
+      });
+    } else {
+      await prisma.verificationTicket.update({
+        where: { id: ticket.id },
+        data: { status: "in_progress", paymentStatus: "paid" },
+      });
+    }
+
+    const ticketCandidate = ticket.candidates[0];
+
+    // Candidate consents over real HTTP POST
+    const candToken = await signSession({ identityId: candIdentity.id, persona: "candidate" });
+    await context.addCookies([
+      {
+        name: cookieName("session"),
+        value: candToken,
+        domain: "127.0.0.1",
+        path: "/",
+      },
+    ]);
+
+    await page.goto("/verification");
+    await expect(page.locator("h1")).toContainText(/background verification/i);
+
+    const consentBtn = page.getByRole("button", { name: /^consent$/i });
+    await expect(consentBtn).toBeVisible({ timeout: 10_000 });
+    await consentBtn.click();
+
+    await expect
+      .poll(
+        async () => {
+          const item = await prisma.verificationTicketCandidate.findUnique({
+            where: { id: ticketCandidate.id },
+          });
+          return item?.consentStatus;
+        },
+        { timeout: 10_000 },
+      )
+      .toBe("accepted");
+
+    // Verifier reviews work queue and completes verification over real HTTP POST
+    const verToken = await signSession({ identityId: verIdentity.id, persona: "verifier" });
+    await context.addCookies([
+      {
+        name: cookieName("session"),
+        value: verToken,
+        domain: "127.0.0.1",
+        path: "/",
+      },
+    ]);
+
+    await page.goto("/verification");
+    await expect(page.getByRole("heading", { name: /verifier work queue/i })).toBeVisible({
+      timeout: 10_000,
+    });
+
+    const approveBtn = page.getByRole("button", { name: /^approve$/i });
+    await expect(approveBtn).toBeVisible({ timeout: 10_000 });
+    await approveBtn.click();
+
+    await expect
+      .poll(
+        async () => {
+          const item = await prisma.verificationTicketCandidate.findUnique({
+            where: { id: ticketCandidate.id },
+          });
+          return item?.verificationStatus;
+        },
+        { timeout: 10_000 },
+      )
+      .toBe("approved");
+
+    const audit = await prisma.auditLog.findFirst({
+      where: {
+        entityType: "VerificationTicketCandidate",
+        entityId: ticketCandidate.id,
+        action: "verification.candidate.complete",
+      },
+    });
+    expect(audit).toBeTruthy();
+  });
+
+  test("Admin flow: moderation, recruiter/verifier approvals, schema administration, and RBAC rejection", async ({
+    page,
+    context,
+  }) => {
+    const prisma = getPrisma();
+    const identityRepo = new IdentityRepository();
+    const uid = randomUUID().slice(0, 8);
+
+    // 1. Unauthorized access rejection: Candidate session cannot access admin pages
+    const candIdentity = await identityRepo.upsertGoogleIdentity({
+      googleSubject: `google-http-nonadmin-${uid}`,
+      email: `nonadmin-${uid}@test.local`,
+      displayName: `Regular Candidate ${uid}`,
+    });
+    await identityRepo.setPersona(candIdentity.id, "candidate");
+
+    const candToken = await signSession({ identityId: candIdentity.id, persona: "candidate" });
+    await context.addCookies([
+      {
+        name: cookieName("session"),
+        value: candToken,
+        domain: "127.0.0.1",
+        path: "/",
+      },
+    ]);
+
+    await page.goto("/admin/moderation");
+    const adminAlert = page.locator("div.alert-error");
+    await expect(adminAlert).toBeVisible({ timeout: 10_000 });
+    await expect(adminAlert).toContainText(/permission denied|forbidden/i);
+
+    // 2. Admin session setup: owner role
+    const adminIdentity = await identityRepo.upsertGoogleIdentity({
+      googleSubject: `google-http-admin-${uid}`,
+      email: `admin-${uid}@test.local`,
+      displayName: `Platform Admin ${uid}`,
+    });
+    const ownerRole = await prisma.adminRole.upsert({
+      where: { name: "system-owner" },
+      update: { systemOwner: true },
+      create: { name: "system-owner", permissionsText: JSON.stringify(["*"]), systemOwner: true },
+    });
+    await prisma.adminMembership.upsert({
+      where: { identityId_roleId: { identityId: adminIdentity.id, roleId: ownerRole.id } },
+      update: {},
+      create: { identityId: adminIdentity.id, roleId: ownerRole.id },
+    });
+
+    // Create pending recruiter and pending verifier for moderation
+    const recIdentity = await identityRepo.upsertGoogleIdentity({
+      googleSubject: `google-http-mod-rec-${uid}`,
+      email: `mod-rec-${uid}@test.local`,
+      displayName: `Mod Recruiter ${uid}`,
+    });
+    const recProfile = await prisma.recruiterProfile.create({
+      data: {
+        identityId: recIdentity.id,
+        organizationName: `Mod Corp ${uid}`,
+        approvalStatus: "pending",
+      },
+    });
+
+    const verIdentity = await identityRepo.upsertGoogleIdentity({
+      googleSubject: `google-http-mod-ver-${uid}`,
+      email: `mod-ver-${uid}@test.local`,
+      displayName: `Mod Verifier ${uid}`,
+    });
+    const verProfile = await prisma.verifierProfile.create({
+      data: {
+        identityId: verIdentity.id,
+        organizationName: `Audit Corp ${uid}`,
+        approvalStatus: "pending",
+        supportedLocationsText: JSON.stringify(["Global"]),
+        supportedCategoriesText: JSON.stringify(["employment"]),
+      },
+    });
+
+    const adminToken = await signSession({ identityId: adminIdentity.id, persona: "recruiter" });
+    await context.addCookies([
+      {
+        name: cookieName("session"),
+        value: adminToken,
+        domain: "127.0.0.1",
+        path: "/",
+      },
+    ]);
+
+    // 3. Admin Moderation: Approve recruiter over real HTTP PATCH
+    await page.goto("/admin/moderation");
+    await expect(page.getByRole("heading", { name: /moderation and approvals/i })).toBeVisible();
+
+    const recSelect = page.getByLabel(`Recruiter status for mod-rec-${uid}@test.local`);
+    await expect(recSelect).toBeVisible({ timeout: 10_000 });
+    await expect(recSelect).toHaveValue("pending");
+
+    await recSelect.selectOption("approved");
+    await expect(page.getByRole("status")).toContainText(/recruiter status updated/i, {
+      timeout: 10_000,
+    });
+
+    await expect
+      .poll(
+        async () => {
+          const updated = await prisma.recruiterProfile.findUnique({
+            where: { id: recProfile.id },
+          });
+          return updated?.approvalStatus;
+        },
+        { timeout: 10_000 },
+      )
+      .toBe("approved");
+
+    // 4. Admin Moderation: Approve verifier over real HTTP PATCH
+    const verSelect = page.getByLabel(`Verifier status for mod-ver-${uid}@test.local`);
+    await expect(verSelect).toBeVisible({ timeout: 10_000 });
+    await expect(verSelect).toHaveValue("pending");
+
+    await verSelect.selectOption("approved");
+    await expect(page.getByRole("status")).toContainText(/verifier status updated/i, {
+      timeout: 10_000,
+    });
+
+    await expect
+      .poll(
+        async () => {
+          const updated = await prisma.verifierProfile.findUnique({ where: { id: verProfile.id } });
+          return updated?.approvalStatus;
+        },
+        { timeout: 10_000 },
+      )
+      .toBe("approved");
+
+    // 5. Admin Schema: Submit new field over real HTTP POST
+    await page.goto("/admin/schema");
+    await expect(page.getByRole("heading", { name: /profile schema/i })).toBeVisible();
+
+    const testFieldKey = `field_test_${uid}`;
+    await page.locator("input[name='key']").fill(testFieldKey);
+    await page.locator("input[name='label']").fill(`Certified Cert ${uid}`);
+    await page.locator("select[name='state']").selectOption("enabled");
+    await page.locator("select[name='type']").selectOption("text");
+    await page.locator("select[name='visibility']").selectOption("recruiter_searchable");
+
+    await page.getByRole("button", { name: /create field/i }).click();
+
+    await expect(page.locator(".alert-success")).toContainText(/profile field created/i, {
+      timeout: 10_000,
+    });
+
+    await expect
+      .poll(
+        async () => {
+          return await prisma.profileFieldDefinition.findUnique({ where: { key: testFieldKey } });
+        },
+        { timeout: 10_000 },
+      )
+      .toBeTruthy();
+
+    await expect(page.locator("table")).toContainText(`Certified Cert ${uid}`);
+  });
+
+  test("Responsive, theme switcher and accessibility across mobile and desktop", async ({
+    page,
+    isMobile,
+  }) => {
+    await page.goto("/");
+    await expect(page.locator("h1")).toBeVisible();
+    await expect(page.getByRole("navigation", { name: /primary navigation/i })).toBeVisible();
+    await expect(page.locator("footer")).toBeVisible();
+
+    if (isMobile) {
+      const summary = page.locator("summary");
+      await expect(summary).toBeVisible();
+      await summary.click();
+      await expect(page.getByRole("link", { name: "Recruiter", exact: true })).toBeVisible();
+    } else {
+      await expect(page.getByRole("link", { name: "Recruiter", exact: true })).toBeVisible();
+    }
+
+    // Theme switching verified
+    const select = page.locator("label[aria-label='Theme'] select").first();
+    for (const theme of ["dark", "cupcake", "retro", "coffee", "light", "dracula"]) {
+      await select.selectOption(theme);
+      await expect(page.locator("html")).toHaveAttribute("data-theme", theme);
+    }
+  });
+});

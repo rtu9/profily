@@ -2,9 +2,9 @@ import { randomUUID } from "node:crypto";
 import { getPrisma } from "@app/db";
 import { app } from "@azure/functions";
 import { z } from "zod";
-import { requireAdminPermission } from "../auth";
-import { success, toError } from "../http";
-import { dodo } from "../runtime";
+import { requireAdminPermission } from "../auth.js";
+import { success, toError } from "../http.js";
+import { dodo } from "../runtime.js";
 
 const IN_FLIGHT_REFUND_STATES = new Set([
   "pending",

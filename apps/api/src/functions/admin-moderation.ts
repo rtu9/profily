@@ -1,8 +1,8 @@
 import { getPrisma } from "@app/db";
 import { app, type HttpRequest } from "@azure/functions";
 import { z } from "zod";
-import { requireAdminPermission } from "../auth";
-import { parseBody, success, toError } from "../http";
+import { requireAdminPermission } from "../auth.js";
+import { parseBody, success, toError } from "../http.js";
 
 const ApprovalStatus = z.enum(["pending", "approved", "suspended", "rejected"]);
 const UpdateApproval = z.object({

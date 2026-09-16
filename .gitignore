@@ -23,3 +23,5 @@ apps/web/public/node_modules/
 packages/db/src/generated/
 
 *.tfplan
+*.tsbuildinfo
+local.settings.json

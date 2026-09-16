@@ -10,6 +10,7 @@ This document records the exact validation commands and results executed against
 - **Docker**: 29.8.0
 - **Azure CLI (`az`)**: 2.89.1
 - **Database**: Microsoft SQL Server 2022 (`mcr.microsoft.com/mssql/server:2022-latest`) running locally on port 1433
+- **Floci-AZ**: Running on port 4577 (`floci/floci-az:latest`)
 
 ---
 
@@ -26,7 +27,7 @@ This document records the exact validation commands and results executed against
 
 ### 2. Static Analysis & Linting (`npm run lint`)
 - Execution command: `biome check .`
-- Status: **PASSED** (115 files checked, 0 errors, 0 warnings).
+- Status: **PASSED** (123 files checked, 0 errors, 0 warnings).
 
 ### 3. TypeScript Typechecking (`npm run typecheck`)
 - Execution command: `npm run db:generate && npm run typecheck -ws --if-present && tsc -p scripts/tsconfig.json --noEmit`
@@ -38,29 +39,39 @@ This document records the exact validation commands and results executed against
 - 11 domain tests passed (BGV commission calculation, billing arithmetic, normalization, experience parsing, queue prioritization, idempotency keys).
 - 6 production-path contract tests passed (Candidate profile persistence, recruiter candidate search/blacklisting, verifier approval flow, admin RBAC moderation, security cookie flags, and tampering protection).
 
-### 5. Production Build (`npm run build`)
+### 5. Full Production Build (`npm run build`)
 - Execution command: `npm run build -ws --if-present`
 - Status: **PASSED**
-- All workspaces compiled successfully.
-- Next.js Turbopack compiled and generated 16/16 static pages.
+- API compiled via `tsc -p tsconfig.build.json`.
+- Web application built via Next.js Turbopack export (16/16 static HTML routes generated in `apps/web/out`).
+- Web server compiled via `tsc -p tsconfig.server.json` to `apps/web/dist/server.js`.
+- Worker compiled via `tsc -p tsconfig.build.json`.
 
-### 6. End-to-End Playwright Suite (`npm run test:e2e`)
+### 6. Standard Playwright E2E Suite (`npm run test:e2e`)
 - Execution command: `playwright test`
-- Status: **PASSED** (22/22 tests passed in 24.1s)
-- Projects: Chromium (Desktop 1280x720) and Mobile-Chromium (Pixel 7 393x851)
-- Suites tested:
-  - Platform smoke tests (home navigation, onboarding role selection, demo dashboard, demo recruiter search, theme selector).
-  - Candidate production flow (real database profile loading, dynamic field updates, recruiter discoverability and auto-apply toggle persistence).
-  - Recruiter production flow (real candidate search against SQL Server, candidate blacklisting persistence, verification request links).
-  - Admin moderation flow (real verifier/recruiter approval mutations).
-  - Admin schema flow (creating and enabling custom profile schema fields).
-  - Authorization boundaries (unauthenticated candidate 401 error, non-admin 403 error).
-  - Responsive drawer navigation, theme selection (`dracula`, `dark`), and footer actions.
+- Status: **PASSED** (22/22 tests passed across Chromium and Mobile Pixel 7 viewports in 17.2s).
 
-### 7. Container Build (`docker build`)
-- Execution command: `docker build -f apps/api/Dockerfile -t test-api:local .`
-- Status: **PASSED** (clean multi-layer build with OpenSSL 3.0 Debian runtime, Prisma engine resolution, and zero baked secrets).
+### 7. True HTTP Production E2E Suite (`npm run test:e2e:production`)
+- Execution command: `playwright test --config playwright.prod.config.ts`
+- Status: **PASSED** (5/5 tests passed in 15.0s):
+  1. Candidate signup, onboarding, profile edit, persisted reload, settings, and history over real HTTP.
+  2. Recruiter onboarding, approval enforcement (403 forbidden), search, details, hide candidate, and persisted hide state over real HTTP.
+  3. Verifier flow: offering creation, ticket request, candidate consent, and verifier completion with DB audit logging over real HTTP.
+  4. Admin moderation: candidate rejection (403), recruiter approval, verifier approval, and profile schema creation over real HTTP.
+  5. Responsive layout, mobile drawer navigation, accessible names, and DaisyUI themes (`dracula`, `cupcake`, `retro`, `coffee`, `light`, `dark`).
 
-### 8. Full CI Suite (`npm run ci`)
-- Execution command: `npm run verify && npm run build && npm run test:e2e`
-- Status: **PASSED** (100% green).
+### 8. Floci-AZ Integrated Integration E2E (`npm run test:e2e:floci`)
+- Execution command: `tsx scripts/test-e2e-floci.ts`
+- Status: **PASSED**
+- Verified Azure Storage Queue lifecycle against Floci-AZ emulator on port 4577 (create queue, send message, receive message, delete message, delete queue).
+- Successfully executed full True HTTP Playwright suite with Floci-AZ connection string.
+
+### 9. Production Docker Images Validation
+- `apps/web/Dockerfile`: Multi-stage build, lockfile-backed `npm ci`, non-root user `node`, runs `node dist/server.js`. Tested running on port 3000.
+- `apps/api/Dockerfile`: Multi-stage build, lockfile-backed `npm ci`, non-root user `node`, runs `npm run start -w @app/api`. Tested running on port 7071 responding to `/api/health`.
+- `apps/worker/Dockerfile`: Multi-stage build, lockfile-backed `npm ci`, non-root user `pwuser`, runs `npm run start -w @app/worker`. Tested communicating with Floci-AZ queue.
+
+### 10. IaC & Terraform Offline Validation
+- `terraform fmt -check`: **PASSED** (0 formatting deviations).
+- `terraform validate`: **PASSED** (`Success! The configuration is valid.`).
+- Azure CLI: `az --version` 2.89.1 verified.

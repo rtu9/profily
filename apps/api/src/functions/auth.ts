@@ -9,8 +9,8 @@ import {
 import { cookieName, getEnv } from "@app/shared";
 import { app } from "@azure/functions";
 import { z } from "zod";
-import { clearSessionCookie, sessionCookie, signSession } from "../auth";
-import { json, toError } from "../http";
+import { clearSessionCookie, sessionCookie, signSession } from "../auth.js";
+import { json, toError } from "../http.js";
 
 function googleClient() {
   return googleOAuthClient({

@@ -6,9 +6,9 @@ import {
 } from "@app/domain";
 import { app } from "@azure/functions";
 import { z } from "zod";
-import { requireSession } from "../auth";
-import { parseBody, success, toError } from "../http";
-import { dodo } from "../runtime";
+import { requireSession } from "../auth.js";
+import { parseBody, success, toError } from "../http.js";
+import { dodo } from "../runtime.js";
 
 async function setting(key: string): Promise<string | null> {
   return (await getPrisma().appSetting.findUnique({ where: { key } }))?.valueText ?? null;

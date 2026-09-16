@@ -31,7 +31,10 @@
     "db:migrate": "npm run db:migrate -w @app/db",
     "db:seed": "npm run db:seed -w @app/db",
     "postinstall": "npm run db:generate",
-    "ci": "npm run verify && npm run build && npm run test:e2e"
+    "ci": "npm run verify && npm run build && npm run test:e2e",
+    "start": "tsx scripts/start-production.ts",
+    "test:e2e:production": "playwright test --config playwright.prod.config.ts",
+    "test:e2e:floci": "tsx scripts/test-e2e-floci.ts"
   },
   "devDependencies": {
     "@azure/static-web-apps-cli": "2.0.10",

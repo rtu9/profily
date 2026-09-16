@@ -4,9 +4,9 @@ import { addBillingPeriod } from "@app/domain";
 import { getEnv } from "@app/shared";
 import { app } from "@azure/functions";
 import { z } from "zod";
-import { requireSession } from "../auth";
-import { parseBody, success, toError } from "../http";
-import { dodo } from "../runtime";
+import { requireSession } from "../auth.js";
+import { parseBody, success, toError } from "../http.js";
+import { dodo } from "../runtime.js";
 
 const PlanAudience = z.enum(["candidate", "recruiter"]);
 const Metadata = z.record(z.string(), z.unknown());

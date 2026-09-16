@@ -17,13 +17,13 @@ test.describe("Platform smoke tests", () => {
   });
 
   test("candidate demo dashboard loads application data", async ({ page }) => {
-    await page.goto("/candidate");
+    await page.goto("/candidate?mode=demo");
     await expect(page.getByRole("heading", { name: /candidate dashboard/i })).toBeVisible();
     await expect(page.getByText(/automation controls/i)).toBeVisible({ timeout: 15_000 });
   });
 
   test("recruiter demo search is interactive", async ({ page }) => {
-    await page.goto("/recruiter");
+    await page.goto("/recruiter?mode=demo");
     await expect(page.getByRole("heading", { name: /recruiter search/i })).toBeVisible();
     await page.getByLabel(/search candidates/i).fill("React");
     await expect(page.getByText(/TypeScript, React/i)).toBeVisible({ timeout: 15_000 });

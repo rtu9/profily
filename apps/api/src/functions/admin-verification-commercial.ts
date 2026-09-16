@@ -1,11 +1,11 @@
 import { getPrisma } from "@app/db";
-import { CommissionPolicySchema } from "@app/domain";
+import { CommissionPolicyBaseSchema } from "@app/domain";
 import { app } from "@azure/functions";
 import { z } from "zod";
-import { requireAdminPermission } from "../auth";
-import { parseBody, success, toError } from "../http";
+import { requireAdminPermission } from "../auth.js";
+import { parseBody, success, toError } from "../http.js";
 
-const PolicyCreate = CommissionPolicySchema.extend({
+const PolicyCreate = CommissionPolicyBaseSchema.extend({
   key: z
     .string()
     .trim()

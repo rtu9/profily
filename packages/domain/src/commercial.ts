@@ -69,25 +69,25 @@ export const PlanVersionInputSchema = z
   });
 export type PlanVersionInput = z.infer<typeof PlanVersionInputSchema>;
 
-export const CommissionPolicySchema = z
-  .object({
-    percentageBps: z.number().int().min(0).max(10000).default(0),
-    fixedMinor: z.number().int().nonnegative().default(0),
-    minimumMinor: z.number().int().nonnegative().nullable().default(null),
-    maximumMinor: z.number().int().nonnegative().nullable().default(null),
-  })
-  .superRefine((value, ctx) => {
-    if (
-      value.minimumMinor !== null &&
-      value.maximumMinor !== null &&
-      value.minimumMinor > value.maximumMinor
-    ) {
-      ctx.addIssue({
-        code: "custom",
-        message: "Minimum commission cannot exceed maximum commission",
-      });
-    }
-  });
+export const CommissionPolicyBaseSchema = z.object({
+  percentageBps: z.number().int().min(0).max(10000).default(0),
+  fixedMinor: z.number().int().nonnegative().default(0),
+  minimumMinor: z.number().int().nonnegative().nullable().default(null),
+  maximumMinor: z.number().int().nonnegative().nullable().default(null),
+});
+
+export const CommissionPolicySchema = CommissionPolicyBaseSchema.superRefine((value, ctx) => {
+  if (
+    value.minimumMinor !== null &&
+    value.maximumMinor !== null &&
+    value.minimumMinor > value.maximumMinor
+  ) {
+    ctx.addIssue({
+      code: "custom",
+      message: "Minimum commission cannot exceed maximum commission",
+    });
+  }
+});
 export type CommissionPolicy = z.infer<typeof CommissionPolicySchema>;
 
 export interface VerificationQuoteInput {

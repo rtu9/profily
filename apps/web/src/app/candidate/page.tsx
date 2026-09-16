@@ -41,7 +41,10 @@ export default function Candidate() {
   const [isProductionMode] = useState(
     () => typeof window !== "undefined" && window.location.search.includes("mode=production"),
   );
-  const isDemo = demoMode && !isProductionMode;
+  const [isExplicitDemo] = useState(
+    () => typeof window !== "undefined" && window.location.search.includes("mode=demo"),
+  );
+  const isDemo = isExplicitDemo || (demoMode && !isProductionMode);
 
   const [data, setData] = useState<Dashboard | null>(null);
   const [definitions, setDefinitions] = useState<FieldDefinition[]>([]);

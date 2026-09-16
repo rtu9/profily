@@ -1,0 +1,15 @@
+{
+  "IsEncrypted": false,
+  "Values": {
+    "AzureWebJobsStorage": "",
+    "FUNCTIONS_WORKER_RUNTIME": "node",
+    "APP_MODE": "production",
+    "DATABASE_URL": "sqlserver://localhost:1433;database=app;user=sa;password=Password123!;encrypt=true;trustServerCertificate=true",
+    "SESSION_SECRET": "test-session-secret-at-least-32-chars-long-12345",
+    "DATA_ENCRYPTION_KEY": "dGVzdC10ZXN0LXRlc3QtdGVzdC10ZXN0LXRlc3QtdGVzdC10ZXN0LXRlc3Q="
+  },
+  "Host": {
+    "LocalHttpPort": 7071,
+    "CORS": "*"
+  }
+}

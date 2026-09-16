@@ -13,6 +13,7 @@ const ignored = new Set([
   "coverage",
   "playwright-report",
   "test-results",
+  "floci-data",
 ]);
 const sourceExtensions = new Set([".js", ".mjs", ".cjs"]);
 const publicForbiddenNames = new Set([

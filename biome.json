@@ -11,7 +11,8 @@
       "!**/.terraform",
       "!**/apps/web/src/app/globals.css",
       "!**/test-results",
-      "!**/playwright-report"
+      "!**/playwright-report",
+      "!**/floci-data"
     ]
   },
   "formatter": {

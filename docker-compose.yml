@@ -23,7 +23,7 @@ services:
     build:
       context: .
       dockerfile: apps/web/Dockerfile
-    command: npm run dev -w @app/web -- --hostname 0.0.0.0
+    command: node dist/server.js
     ports:
       - "3000:3000"
     environment:
@@ -53,7 +53,7 @@ services:
     build:
       context: .
       dockerfile: apps/api/Dockerfile
-    command: npm run dev -w @app/api
+    command: npm run start -w @app/api
     ports:
       - "7071:7071"
     env_file:

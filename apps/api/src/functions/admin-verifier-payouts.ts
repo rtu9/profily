@@ -3,9 +3,9 @@ import { getPrisma } from "@app/db";
 import type { VerifierDisbursementResult } from "@app/integrations";
 import { app } from "@azure/functions";
 import { z } from "zod";
-import { requireAdminPermission } from "../auth";
-import { parseBody, success, toError } from "../http";
-import { dodoVerifierDisbursements } from "../runtime";
+import { requireAdminPermission } from "../auth.js";
+import { parseBody, success, toError } from "../http.js";
+import { dodoVerifierDisbursements } from "../runtime.js";
 
 const CreatePayout = z.object({
   verifierId: z.string().min(1),

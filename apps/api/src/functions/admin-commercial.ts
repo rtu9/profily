@@ -4,9 +4,9 @@ import { encryptSecret } from "@app/integrations";
 import { getEnv } from "@app/shared";
 import { app } from "@azure/functions";
 import { z } from "zod";
-import { requireAdminPermission } from "../auth";
-import { parseBody, success, toError } from "../http";
-import { dodo } from "../runtime";
+import { requireAdminPermission } from "../auth.js";
+import { parseBody, success, toError } from "../http.js";
+import { dodo } from "../runtime.js";
 
 const PlanState = z.enum(["enabled", "disabled", "coming_soon"]);
 const CreatePlan = z

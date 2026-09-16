@@ -1,8 +1,8 @@
 import { getPrisma } from "@app/db";
 import { app, type HttpRequest } from "@azure/functions";
 import { z } from "zod";
-import { requireSession } from "../auth";
-import { parseBody, success, toError } from "../http";
+import { requireSession } from "../auth.js";
+import { parseBody, success, toError } from "../http.js";
 
 const CandidateSettings = z.object({
   recruiterDiscoverable: z.boolean().optional(),

@@ -2,8 +2,8 @@ import { CandidateRepository, getPrisma, IdentityRepository, SchemaRepository } 
 import { PersonaSchema, VerificationCategorySchema } from "@app/domain";
 import { app, type HttpRequest } from "@azure/functions";
 import { z } from "zod";
-import { requireSession, sessionCookie, signSession } from "../auth";
-import { parseBody, success, toError } from "../http";
+import { requireSession, sessionCookie, signSession } from "../auth.js";
+import { parseBody, success, toError } from "../http.js";
 
 const FieldUpdate = z.object({
   fieldDefinitionId: z.string().min(1),
