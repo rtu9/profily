@@ -83,7 +83,9 @@ const categories = [
 
 function formatMinor(amountMinor: number | null, currency: string | null): string {
   if (amountMinor === null || !currency) return "—";
-  return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(amountMinor / 100);
+  return new Intl.NumberFormat(undefined, { style: "currency", currency }).format(
+    amountMinor / 100,
+  );
 }
 
 function categoriesLabel(value: string): string {
@@ -156,9 +158,12 @@ export default function Verification() {
     setBusy(ticketId);
     setError("");
     try {
-      const result = await api<{ checkoutUrl: string }>(`verifications/tickets/${ticketId}/checkout`, {
-        method: "POST",
-      });
+      const result = await api<{ checkoutUrl: string }>(
+        `verifications/tickets/${ticketId}/checkout`,
+        {
+          method: "POST",
+        },
+      );
       window.location.assign(result.checkoutUrl);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not start verification checkout");
@@ -399,7 +404,9 @@ export default function Verification() {
                       {actionable && (
                         <>
                           <label className="form-control">
-                            <span className="label-text">Rejection reason (required only to reject)</span>
+                            <span className="label-text">
+                              Rejection reason (required only to reject)
+                            </span>
                             <textarea
                               className="textarea textarea-bordered"
                               maxLength={2000}
@@ -454,8 +461,8 @@ export default function Verification() {
       <div className="alert alert-info">
         <span>
           Verifier disbursement remains capability-gated until the owner account has a documented
-          Dodo Distribution recipient/send interface. The application does not invent an
-          unsupported payout endpoint.
+          Dodo Distribution recipient/send interface. The application does not invent an unsupported
+          payout endpoint.
         </span>
       </div>
     </div>

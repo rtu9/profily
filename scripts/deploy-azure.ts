@@ -235,7 +235,7 @@ function configureStaticWebApp(outputs: TerraformOutputs): void {
 
 interface WorkerImageInfo {
   image: string;
-  registry?: { server: string; username: string; password: string };
+  registry?: { server: string; username: string; password: string } | undefined;
 }
 
 function registryServerForImage(image: string): string {
@@ -281,10 +281,7 @@ function buildAndPushWorker(): WorkerImageInfo {
   return { image, registry: dockerRegistryAuth(image) };
 }
 
-function configureWorkerJob(
-  outputs: TerraformOutputs,
-  imageInfo: WorkerImageInfo,
-): void {
+function configureWorkerJob(outputs: TerraformOutputs, imageInfo: WorkerImageInfo): void {
   const resourceGroup = output(outputs, "resource_group_name");
   const environment = output(outputs, "container_app_environment_name");
   const jobName = output(outputs, "worker_job_name");

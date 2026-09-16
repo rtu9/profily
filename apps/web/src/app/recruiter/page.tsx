@@ -18,6 +18,11 @@ type Candidate = {
 const demoMode = process.env.NEXT_PUBLIC_APP_MODE === "demo";
 
 export default function Recruiter() {
+  const [isProductionMode] = useState(
+    () => typeof window !== "undefined" && window.location.search.includes("mode=production"),
+  );
+  const isDemo = demoMode && !isProductionMode;
+
   const [rows, setRows] = useState<Candidate[]>([]);
   const [q, setQ] = useState("");
   const [verified, setVerified] = useState(false);
@@ -28,7 +33,7 @@ export default function Recruiter() {
     setLoading(true);
     setError("");
     try {
-      if (demoMode) {
+      if (isDemo) {
         const db = await demoDb();
         const result = await db.query<Candidate>("select * from candidate");
         const needle = q.toLowerCase();
@@ -53,7 +58,7 @@ export default function Recruiter() {
     } finally {
       setLoading(false);
     }
-  }, [q, verified]);
+  }, [q, verified, isDemo]);
 
   useEffect(() => {
     const id = setTimeout(() => void search(), 250);
@@ -63,7 +68,7 @@ export default function Recruiter() {
   async function hide(id: string) {
     setError("");
     try {
-      if (!demoMode) await api(`recruiter/candidates/${id}/hide`, { method: "POST" });
+      if (!isDemo) await api(`recruiter/candidates/${id}/hide`, { method: "POST" });
       setRows((current) => current.filter((candidate) => candidate.id !== id));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not hide candidate");
@@ -83,7 +88,10 @@ export default function Recruiter() {
 
       <div className="grid sm:grid-cols-3 gap-3 mb-6">
         <Stat title="Matching" value={String(rows.length)} />
-        <Stat title="Verified" value={String(rows.filter((candidate) => candidate.verified).length)} />
+        <Stat
+          title="Verified"
+          value={String(rows.filter((candidate) => candidate.verified).length)}
+        />
         <Stat title="Mode" value={verified ? "Verified only" : "All eligible"} />
       </div>
 
@@ -111,7 +119,7 @@ export default function Recruiter() {
       </label>
 
       {loading ? (
-        <span className="loading loading-spinner" aria-label="Searching" />
+        <span className="loading loading-spinner" role="status" aria-label="Searching" />
       ) : (
         <div className="grid gap-3">
           {rows.map((candidate) => (
@@ -128,7 +136,7 @@ export default function Recruiter() {
                   <p className="text-sm opacity-70">{candidate.skills}</p>
                 </div>
                 <div className="card-actions">
-                  {!demoMode && (
+                  {!isDemo && (
                     <Link
                       className="btn btn-primary btn-sm"
                       href={`/verification?candidate=${encodeURIComponent(candidate.id)}`}
@@ -147,7 +155,9 @@ export default function Recruiter() {
               </div>
             </article>
           ))}
-          {rows.length === 0 && <p className="text-center opacity-70 py-10">No matching candidates.</p>}
+          {rows.length === 0 && (
+            <p className="text-center opacity-70 py-10">No matching candidates.</p>
+          )}
         </div>
       )}
     </div>

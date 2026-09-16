@@ -722,7 +722,7 @@ model PaymentRecord {
   externalCheckoutSessionId String? @db.NVarChar(255)
   purpose                String   @db.NVarChar(60)
   purposeReferenceId     String?  @db.NVarChar(191)
-  planVersionId          String?  @db.NVarChar(191)
+  planVersionId          String?
   externalSubscriptionId String?  @db.NVarChar(255)
   amountMinor            Int
   currency               String   @db.NVarChar(8)
@@ -816,7 +816,7 @@ model SubscriptionRecord {
   identityId            String   @db.NVarChar(191)
   provider              String   @default("dodo") @db.NVarChar(24)
   externalSubscriptionId String @unique @db.NVarChar(255)
-  planVersionId         String   @db.NVarChar(191)
+  planVersionId         String
   status                String   @db.NVarChar(40)
   currentPeriodEnd      DateTime?
   cancelAtPeriodEnd     Boolean  @default(false)

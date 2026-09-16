@@ -31,7 +31,7 @@ export function FeedbackActions() {
   if (!branding.contactEmail && !branding.xUrl && !branding.linkedinUrl) return null;
 
   return (
-    <div className="flex flex-wrap items-center gap-2" aria-label="Feedback options">
+    <nav className="flex flex-wrap items-center gap-2" aria-label="Feedback">
       <span className="text-sm opacity-70">Feedback</span>
       {branding.contactEmail && (
         <a
@@ -61,6 +61,6 @@ export function FeedbackActions() {
           LinkedIn
         </a>
       )}
-    </div>
+    </nav>
   );
 }

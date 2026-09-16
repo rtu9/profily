@@ -9,7 +9,9 @@
       "!**/dist",
       "!**/src/generated",
       "!**/.terraform",
-      "!**/apps/web/src/app/globals.css"
+      "!**/apps/web/src/app/globals.css",
+      "!**/test-results",
+      "!**/playwright-report"
     ]
   },
   "formatter": {
@@ -21,7 +23,7 @@
   "linter": {
     "enabled": true,
     "rules": {
-      "recommended": true,
+      "preset": "recommended",
       "correctness": {
         "useExhaustiveDependencies": "off"
       }

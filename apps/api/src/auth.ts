@@ -29,12 +29,16 @@ export async function requireSession(
     .find((x) => x.startsWith(`${name}=`))
     ?.split("=")[1];
   if (!token) throw new Error("unauthorized");
-  const { payload } = await jwtVerify(token, jwtKey());
-  if (!payload.sub) throw new Error("unauthorized");
-  return {
-    identityId: payload.sub,
-    persona: typeof payload.persona === "string" ? payload.persona : null,
-  };
+  try {
+    const { payload } = await jwtVerify(token, jwtKey());
+    if (!payload.sub) throw new Error("unauthorized");
+    return {
+      identityId: payload.sub,
+      persona: typeof payload.persona === "string" ? payload.persona : null,
+    };
+  } catch {
+    throw new Error("unauthorized");
+  }
 }
 function secureCookieFlag(): string {
   return getEnv("APP_ORIGIN").startsWith("https://") ? "; Secure" : "";

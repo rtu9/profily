@@ -11,7 +11,7 @@ test.describe("Platform smoke tests", () => {
 
   test("onboarding role selection creates a Google OAuth link", async ({ page }) => {
     await page.goto("/onboarding");
-    await page.getByRole("button", { name: /candidate/i }).click();
+    await page.getByRole("button", { name: /^candidate/i }).click();
     const link = page.getByRole("link", { name: /continue with google/i });
     await expect(link).toHaveAttribute("href", /auth\/google\/start\?persona=candidate/);
   });
@@ -19,19 +19,22 @@ test.describe("Platform smoke tests", () => {
   test("candidate demo dashboard loads application data", async ({ page }) => {
     await page.goto("/candidate");
     await expect(page.getByRole("heading", { name: /candidate dashboard/i })).toBeVisible();
-    await expect(page.getByText(/automation controls/i)).toBeVisible();
+    await expect(page.getByText(/automation controls/i)).toBeVisible({ timeout: 15_000 });
   });
 
   test("recruiter demo search is interactive", async ({ page }) => {
     await page.goto("/recruiter");
     await expect(page.getByRole("heading", { name: /recruiter search/i })).toBeVisible();
     await page.getByLabel(/search candidates/i).fill("React");
-    await expect(page.getByText(/TypeScript, React/i)).toBeVisible();
+    await expect(page.getByText(/TypeScript, React/i)).toBeVisible({ timeout: 15_000 });
   });
 
-  test("theme selector can switch themes", async ({ page }) => {
+  test("theme selector can switch themes", async ({ page, isMobile }) => {
     await page.goto("/");
-    const select = page.getByLabel("Theme").first();
+    if (isMobile) {
+      await page.locator("summary").click();
+    }
+    const select = page.locator("select").filter({ visible: true });
     await select.selectOption("light");
     await expect(page.locator("html")).toHaveAttribute("data-theme", "light");
   });

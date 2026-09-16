@@ -33,7 +33,8 @@ export const branding = {
   tagline: (() => {
     const value = process.env.NEXT_PUBLIC_APP_TAGLINE?.trim() || "";
     const mode = process.env.NEXT_PUBLIC_APP_MODE?.trim() || process.env.NODE_ENV || "development";
-    if (!value && mode === "production") throw new Error("NEXT_PUBLIC_APP_TAGLINE_required_in_production");
+    if (!value && mode === "production")
+      throw new Error("NEXT_PUBLIC_APP_TAGLINE_required_in_production");
     return value;
   })(),
   slug: requiredPublicIdentity("NEXT_PUBLIC_APP_SLUG", "app"),

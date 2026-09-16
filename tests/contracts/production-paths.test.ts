@@ -1,0 +1,396 @@
+import "dotenv/config";
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import { test } from "node:test";
+import {
+  CandidateRepository,
+  disconnectPrisma,
+  getPrisma,
+  IdentityRepository,
+  SchemaRepository,
+} from "@app/db";
+import { cookieName } from "@app/shared";
+import { HttpRequest } from "@azure/functions";
+import { requireSession, sessionCookie, signSession } from "../../apps/api/src/auth";
+import {
+  adminModerationList,
+  adminModerationVerifier,
+} from "../../apps/api/src/functions/admin-moderation";
+import {
+  candidateDashboard,
+  recruiterHideCandidate,
+  recruiterSearch,
+} from "../../apps/api/src/functions/product";
+import { verifierProfileHandler } from "../../apps/api/src/functions/profile";
+
+interface TestResponse {
+  status?: number;
+  jsonBody?: {
+    ok?: boolean;
+    data?: Record<string, unknown> | Array<Record<string, unknown>> | boolean;
+    error?: { code?: string; message?: string };
+  };
+}
+
+function makeRequest(options: {
+  method: string;
+  url: string;
+  sessionToken?: string;
+  body?: unknown;
+  params?: Record<string, string>;
+  query?: Record<string, string>;
+}): HttpRequest {
+  const headers: Record<string, string> = {
+    "content-type": "application/json",
+  };
+  if (options.sessionToken) {
+    headers.cookie = `${cookieName("session")}=${options.sessionToken}`;
+  }
+  const urlObj = new URL(options.url);
+  if (options.query) {
+    for (const [k, v] of Object.entries(options.query)) {
+      urlObj.searchParams.set(k, v);
+    }
+  }
+  return new HttpRequest({
+    method: options.method,
+    url: urlObj.toString(),
+    headers,
+    params: options.params ?? {},
+    body: options.body !== undefined ? { string: JSON.stringify(options.body) } : undefined,
+  });
+}
+
+test("Production-backed candidate flow: persistence, dynamic fields, settings toggle", async () => {
+  const prisma = getPrisma();
+  const identityRepo = new IdentityRepository();
+  const candidateRepo = new CandidateRepository();
+
+  const uid = randomUUID().slice(0, 8);
+  const email = `candidate-${uid}@test.local`;
+  const identity = await identityRepo.upsertGoogleIdentity({
+    googleSubject: `google-cand-${uid}`,
+    email,
+    displayName: `Candidate ${uid}`,
+  });
+  await identityRepo.setPersona(identity.id, "candidate");
+
+  const profile = await prisma.candidateProfile.update({
+    where: { identityId: identity.id },
+    data: {
+      headline: "Senior Cloud Engineer",
+      summary: "Expert in Azure and distributed systems",
+      recruiterDiscoverable: true,
+    },
+  });
+
+  const skillsField = await prisma.profileFieldDefinition.findUnique({
+    where: { key: "skills.primary" },
+  });
+  assert.ok(skillsField, "skills.primary field must exist in database");
+  await candidateRepo.updateDynamicField(profile.id, skillsField.id, "TypeScript, Docker, Azure");
+
+  const sessionToken = await signSession({ identityId: identity.id, persona: "candidate" });
+
+  const getReq = makeRequest({
+    method: "GET",
+    url: "http://localhost:7071/api/candidate/dashboard",
+    sessionToken,
+  });
+  const getRes = (await candidateDashboard(getReq)) as TestResponse;
+  assert.equal(getRes.status, 200);
+  assert.equal(getRes.jsonBody?.ok, true);
+  const data = getRes.jsonBody?.data as Record<string, unknown>;
+  assert.equal(data.recruiterDiscoverable, true);
+  assert.ok(typeof data.profileCompletion === "number" && data.profileCompletion > 0);
+
+  const patchReq = makeRequest({
+    method: "PATCH",
+    url: "http://localhost:7071/api/candidate/dashboard",
+    sessionToken,
+    body: { recruiterDiscoverable: false },
+  });
+  const patchRes = (await candidateDashboard(patchReq)) as TestResponse;
+  assert.equal(patchRes.status, 200);
+  const patchData = patchRes.jsonBody?.data as Record<string, unknown>;
+  assert.equal(patchData.recruiterDiscoverable, false);
+
+  const dbProfile = await prisma.candidateProfile.findUnique({ where: { id: profile.id } });
+  assert.equal(dbProfile?.recruiterDiscoverable, false);
+
+  const reenableReq = makeRequest({
+    method: "PATCH",
+    url: "http://localhost:7071/api/candidate/dashboard",
+    sessionToken,
+    body: { recruiterDiscoverable: true },
+  });
+  await candidateDashboard(reenableReq);
+  const reenabledProfile = await prisma.candidateProfile.findUnique({ where: { id: profile.id } });
+  assert.equal(reenabledProfile?.recruiterDiscoverable, true);
+});
+
+test("Production-backed recruiter flow: unapproved restriction, candidate search, and candidate hide", async () => {
+  const prisma = getPrisma();
+  const identityRepo = new IdentityRepository();
+
+  const uid = randomUUID().slice(0, 8);
+  const recruiterIdentity = await identityRepo.upsertGoogleIdentity({
+    googleSubject: `google-rec-${uid}`,
+    email: `recruiter-${uid}@test.local`,
+    displayName: `Recruiter ${uid}`,
+  });
+  await identityRepo.setPersona(recruiterIdentity.id, "recruiter");
+
+  const recruiterProfile = await prisma.recruiterProfile.findUniqueOrThrow({
+    where: { identityId: recruiterIdentity.id },
+  });
+
+  const recruiterToken = await signSession({
+    identityId: recruiterIdentity.id,
+    persona: "recruiter",
+  });
+
+  const unapprovedReq = makeRequest({
+    method: "GET",
+    url: "http://localhost:7071/api/recruiter/candidates",
+    sessionToken: recruiterToken,
+  });
+  const unapprovedRes = (await recruiterSearch(unapprovedReq)) as TestResponse;
+  assert.equal(unapprovedRes.status, 403, "Unapproved recruiter must be rejected with 403");
+  assert.equal(unapprovedRes.jsonBody?.error?.code, "forbidden");
+
+  await prisma.recruiterProfile.update({
+    where: { id: recruiterProfile.id },
+    data: { approvalStatus: "approved", approvedAt: new Date() },
+  });
+
+  const candUid = randomUUID().slice(0, 8);
+  const candIdentity = await identityRepo.upsertGoogleIdentity({
+    googleSubject: `google-search-${candUid}`,
+    email: `search-cand-${candUid}@test.local`,
+    displayName: `Target Candidate ${candUid}`,
+  });
+  await identityRepo.setPersona(candIdentity.id, "candidate");
+  const candProfile = await prisma.candidateProfile.findUniqueOrThrow({
+    where: { identityId: candIdentity.id },
+  });
+
+  const searchReq = makeRequest({
+    method: "GET",
+    url: "http://localhost:7071/api/recruiter/candidates",
+    sessionToken: recruiterToken,
+    query: { q: candUid },
+  });
+  const searchRes = (await recruiterSearch(searchReq)) as TestResponse;
+  assert.equal(searchRes.status, 200);
+  assert.equal(searchRes.jsonBody?.ok, true);
+  const candidates = searchRes.jsonBody?.data as Array<Record<string, unknown>>;
+  const matching = candidates.find((c) => c.id === candProfile.id);
+  assert.ok(matching, "Candidate must appear in recruiter search");
+
+  const hideReq = makeRequest({
+    method: "POST",
+    url: `http://localhost:7071/api/recruiter/candidates/${candProfile.id}/hide`,
+    sessionToken: recruiterToken,
+    params: { id: candProfile.id },
+  });
+  const hideRes = (await recruiterHideCandidate(hideReq)) as TestResponse;
+  assert.equal(hideRes.status, 200);
+  const hideData = hideRes.jsonBody?.data as Record<string, unknown>;
+  assert.equal(hideData.hidden, true);
+
+  const blacklisted = await prisma.recruiterCandidateBlacklist.findUnique({
+    where: {
+      recruiterId_candidateId: {
+        recruiterId: recruiterProfile.id,
+        candidateId: candProfile.id,
+      },
+    },
+  });
+  assert.ok(blacklisted, "Blacklist entry must be persisted in SQL Server");
+
+  const searchAfterHideRes = (await recruiterSearch(searchReq)) as TestResponse;
+  const remainingCandidates = searchAfterHideRes.jsonBody?.data as Array<Record<string, unknown>>;
+  const stillFound = remainingCandidates.some((c) => c.id === candProfile.id);
+  assert.equal(stillFound, false, "Hidden candidate must be excluded from search");
+});
+
+test("Production-backed verifier flow: profile setup, approval requirement, and safe disbursement boundary", async () => {
+  const prisma = getPrisma();
+  const identityRepo = new IdentityRepository();
+
+  const uid = randomUUID().slice(0, 8);
+  const verifierIdentity = await identityRepo.upsertGoogleIdentity({
+    googleSubject: `google-ver-${uid}`,
+    email: `verifier-${uid}@test.local`,
+    displayName: `Verifier Org ${uid}`,
+  });
+  await identityRepo.setPersona(verifierIdentity.id, "verifier");
+
+  const verifierToken = await signSession({
+    identityId: verifierIdentity.id,
+    persona: "verifier",
+  });
+
+  const setupReq = makeRequest({
+    method: "PUT",
+    url: "http://localhost:7071/api/me/verifier-profile",
+    sessionToken: verifierToken,
+    body: {
+      organizationName: `Global Checks ${uid}`,
+      supportedLocations: ["India", "Remote"],
+      supportedCategories: ["employment", "education"],
+    },
+  });
+  const setupRes = (await verifierProfileHandler(setupReq)) as TestResponse;
+  assert.equal(setupRes.status, 200);
+  assert.equal(setupRes.jsonBody?.ok, true);
+  const setupData = setupRes.jsonBody?.data as Record<string, unknown>;
+  assert.equal(setupData.approvalStatus, "pending");
+
+  const adminIdentity = await identityRepo.upsertGoogleIdentity({
+    googleSubject: `google-admin-${uid}`,
+    email: `admin-${uid}@test.local`,
+    displayName: "Admin Owner",
+  });
+  const ownerRole = await prisma.adminRole.upsert({
+    where: { name: "system-owner" },
+    update: { systemOwner: true },
+    create: { name: "system-owner", permissionsText: JSON.stringify(["*"]), systemOwner: true },
+  });
+  await prisma.adminMembership.upsert({
+    where: { identityId_roleId: { identityId: adminIdentity.id, roleId: ownerRole.id } },
+    update: {},
+    create: { identityId: adminIdentity.id, roleId: ownerRole.id },
+  });
+  const adminToken = await signSession({
+    identityId: adminIdentity.id,
+    persona: "recruiter",
+  });
+
+  const approveVerifierReq = makeRequest({
+    method: "PATCH",
+    url: `http://localhost:7071/api/admin/moderation/verifiers/${setupData.id}`,
+    sessionToken: adminToken,
+    params: { id: String(setupData.id) },
+    body: { status: "approved" },
+  });
+  const approveVerifierRes = (await adminModerationVerifier(approveVerifierReq)) as TestResponse;
+  assert.equal(approveVerifierRes.status, 200);
+  const approvedData = approveVerifierRes.jsonBody?.data as Record<string, unknown>;
+  assert.equal(approvedData.approvalStatus, "approved");
+
+  const disbursementCapability = await prisma.paymentCapabilityApproval.findUnique({
+    where: {
+      provider_capability: {
+        provider: "dodo",
+        capability: "verification_provider_disbursement",
+      },
+    },
+  });
+  assert.ok(
+    disbursementCapability?.status !== "approved",
+    "Third-party Dodo Distribution disbursement must remain unapproved by default",
+  );
+});
+
+test("Production-backed admin flow: RBAC enforcement, moderation lists, and profile schema", async () => {
+  const prisma = getPrisma();
+  const identityRepo = new IdentityRepository();
+  const schemaRepo = new SchemaRepository();
+
+  const uid = randomUUID().slice(0, 8);
+  const unprivIdentity = await identityRepo.upsertGoogleIdentity({
+    googleSubject: `google-unpriv-${uid}`,
+    email: `unpriv-${uid}@test.local`,
+    displayName: "Unprivileged User",
+  });
+  const unprivToken = await signSession({
+    identityId: unprivIdentity.id,
+    persona: "candidate",
+  });
+
+  const unprivReq = makeRequest({
+    method: "GET",
+    url: "http://localhost:7071/api/admin/moderation",
+    sessionToken: unprivToken,
+  });
+  const unprivRes = (await adminModerationList(unprivReq)) as TestResponse;
+  assert.equal(unprivRes.status, 403, "Non-admin identity must be rejected with 403");
+
+  const adminIdentity = await identityRepo.upsertGoogleIdentity({
+    googleSubject: `google-sysadmin-${uid}`,
+    email: `sysadmin-${uid}@test.local`,
+    displayName: "System Admin",
+  });
+  const ownerRole = await prisma.adminRole.upsert({
+    where: { name: "system-owner" },
+    update: { systemOwner: true },
+    create: { name: "system-owner", permissionsText: JSON.stringify(["*"]), systemOwner: true },
+  });
+  await prisma.adminMembership.upsert({
+    where: { identityId_roleId: { identityId: adminIdentity.id, roleId: ownerRole.id } },
+    update: {},
+    create: { identityId: adminIdentity.id, roleId: ownerRole.id },
+  });
+  const adminToken = await signSession({
+    identityId: adminIdentity.id,
+    persona: "candidate",
+  });
+
+  const adminReq = makeRequest({
+    method: "GET",
+    url: "http://localhost:7071/api/admin/moderation",
+    sessionToken: adminToken,
+  });
+  const adminRes = (await adminModerationList(adminReq)) as TestResponse;
+  assert.equal(adminRes.status, 200);
+  const moderationData = adminRes.jsonBody?.data as Record<string, unknown>;
+  assert.ok(Array.isArray(moderationData.recruiters));
+  assert.ok(Array.isArray(moderationData.verifiers));
+
+  const customKey = `custom.skill_${uid}`;
+  const createdField = await prisma.profileFieldDefinition.create({
+    data: {
+      key: customKey,
+      label: `Custom Field ${uid}`,
+      type: "text",
+      visibility: "recruiter_searchable",
+      allowRecruiterFilter: true,
+      allowJobMatching: true,
+      state: "enabled",
+      sortOrder: 50,
+    },
+  });
+  assert.ok(createdField.id);
+
+  const enabledFields = await schemaRepo.listEnabled();
+  assert.ok(enabledFields.some((f) => f.key === customKey));
+});
+
+test("Security & session hardening: cookie attributes, expiration, and tampering protection", async () => {
+  const token = await signSession({ identityId: "test-user-id", persona: "candidate" });
+  const cookieHeader = sessionCookie(token);
+
+  assert.ok(cookieHeader.includes("HttpOnly"), "Session cookie must have HttpOnly flag");
+  assert.ok(cookieHeader.includes("SameSite=Lax"), "Session cookie must have SameSite=Lax flag");
+  assert.ok(cookieHeader.includes("Path=/"), "Session cookie must have Path=/ flag");
+
+  const tampered = `${token.slice(0, -5)}abcde`;
+  const tamperedReq = makeRequest({
+    method: "GET",
+    url: "http://localhost:7071/api/candidate/dashboard",
+    sessionToken: tampered,
+  });
+  await assert.rejects(
+    async () => {
+      await requireSession(tamperedReq);
+    },
+    (err: Error) => err.message === "unauthorized",
+    "Tampered token must be rejected as unauthorized",
+  );
+});
+
+test.after(async () => {
+  await disconnectPrisma();
+});

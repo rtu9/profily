@@ -81,15 +81,16 @@ export default function SchemaAdmin() {
 
   async function create(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    const form = event.currentTarget;
     setSaving(true);
     setError("");
     setMessage("");
     try {
       await api("admin/schema", {
         method: "POST",
-        body: JSON.stringify(toPayload(new FormData(event.currentTarget))),
+        body: JSON.stringify(toPayload(new FormData(form))),
       });
-      event.currentTarget.reset();
+      form.reset();
       setMessage("Profile field created.");
       await refresh();
     } catch (cause) {
@@ -194,7 +195,12 @@ export default function SchemaAdmin() {
           </label>
           <label className="form-control">
             <span className="label-text">Sort order</span>
-            <input name="sortOrder" type="number" defaultValue="0" className="input input-bordered" />
+            <input
+              name="sortOrder"
+              type="number"
+              defaultValue="0"
+              className="input input-bordered"
+            />
           </label>
           <label className="form-control md:col-span-2 lg:col-span-3">
             <span className="label-text">Description</span>

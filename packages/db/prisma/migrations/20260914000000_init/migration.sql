@@ -21,8 +21,7 @@ CREATE TABLE [dbo].[Identity] (
     [updatedAt] DATETIME2 NOT NULL,
     CONSTRAINT [Identity_pkey] PRIMARY KEY CLUSTERED ([id]),
     CONSTRAINT [Identity_googleSubject_key] UNIQUE NONCLUSTERED ([googleSubject]),
-    CONSTRAINT [Identity_normalizedEmail_key] UNIQUE NONCLUSTERED ([normalizedEmail]),
-    CONSTRAINT [Identity_normalizedMobile_key] UNIQUE NONCLUSTERED ([normalizedMobile])
+    CONSTRAINT [Identity_normalizedEmail_key] UNIQUE NONCLUSTERED ([normalizedEmail])
 );
 
 -- CreateTable
@@ -687,7 +686,7 @@ CREATE TABLE [dbo].[PaymentRecord] (
     [externalCheckoutSessionId] NVARCHAR(255),
     [purpose] NVARCHAR(60) NOT NULL,
     [purposeReferenceId] NVARCHAR(191),
-    [planVersionId] NVARCHAR(191),
+    [planVersionId] NVARCHAR(1000),
     [externalSubscriptionId] NVARCHAR(255),
     [amountMinor] INT NOT NULL,
     [currency] NVARCHAR(8) NOT NULL,
@@ -749,7 +748,6 @@ CREATE TABLE [dbo].[VerificationRefundRequest] (
     [createdAt] DATETIME2 NOT NULL CONSTRAINT [VerificationRefundRequest_createdAt_df] DEFAULT CURRENT_TIMESTAMP,
     [updatedAt] DATETIME2 NOT NULL,
     CONSTRAINT [VerificationRefundRequest_pkey] PRIMARY KEY CLUSTERED ([id]),
-    CONSTRAINT [VerificationRefundRequest_providerRefundId_key] UNIQUE NONCLUSTERED ([providerRefundId]),
     CONSTRAINT [VerificationRefundRequest_localIdempotencyKey_key] UNIQUE NONCLUSTERED ([localIdempotencyKey])
 );
 
@@ -778,7 +776,7 @@ CREATE TABLE [dbo].[SubscriptionRecord] (
     [identityId] NVARCHAR(191) NOT NULL,
     [provider] NVARCHAR(24) NOT NULL CONSTRAINT [SubscriptionRecord_provider_df] DEFAULT 'dodo',
     [externalSubscriptionId] NVARCHAR(255) NOT NULL,
-    [planVersionId] NVARCHAR(191) NOT NULL,
+    [planVersionId] NVARCHAR(1000) NOT NULL,
     [status] NVARCHAR(40) NOT NULL,
     [currentPeriodEnd] DATETIME2,
     [cancelAtPeriodEnd] BIT NOT NULL CONSTRAINT [SubscriptionRecord_cancelAtPeriodEnd_df] DEFAULT 0,
@@ -838,7 +836,7 @@ CREATE TABLE [dbo].[CouponRedemption] (
     [couponId] NVARCHAR(1000) NOT NULL,
     [identityId] NVARCHAR(191) NOT NULL,
     [reservationId] NVARCHAR(1000),
-    [paymentRecordId] NVARCHAR(191),
+    [paymentRecordId] NVARCHAR(1000),
     [externalPaymentId] NVARCHAR(255),
     [redeemedAt] DATETIME2 NOT NULL CONSTRAINT [CouponRedemption_redeemedAt_df] DEFAULT CURRENT_TIMESTAMP,
     [effectEndsAt] DATETIME2,
@@ -899,8 +897,7 @@ CREATE TABLE [dbo].[VerifierPayout] (
     [createdAt] DATETIME2 NOT NULL CONSTRAINT [VerifierPayout_createdAt_df] DEFAULT CURRENT_TIMESTAMP,
     [updatedAt] DATETIME2 NOT NULL,
     CONSTRAINT [VerifierPayout_pkey] PRIMARY KEY CLUSTERED ([id]),
-    CONSTRAINT [VerifierPayout_providerIdempotencyKey_key] UNIQUE NONCLUSTERED ([providerIdempotencyKey]),
-    CONSTRAINT [VerifierPayout_providerPayoutId_key] UNIQUE NONCLUSTERED ([providerPayoutId])
+    CONSTRAINT [VerifierPayout_providerIdempotencyKey_key] UNIQUE NONCLUSTERED ([providerIdempotencyKey])
 );
 
 -- CreateTable
@@ -1310,3 +1307,7 @@ END;
 THROW
 
 END CATCH
+
+CREATE UNIQUE NONCLUSTERED INDEX [Identity_normalizedMobile_key] ON [dbo].[Identity]([normalizedMobile]) WHERE [normalizedMobile] IS NOT NULL;
+CREATE UNIQUE NONCLUSTERED INDEX [VerificationRefundRequest_providerRefundId_key] ON [dbo].[VerificationRefundRequest]([providerRefundId]) WHERE [providerRefundId] IS NOT NULL;
+CREATE UNIQUE NONCLUSTERED INDEX [VerifierPayout_providerPayoutId_key] ON [dbo].[VerifierPayout]([providerPayoutId]) WHERE [providerPayoutId] IS NOT NULL;

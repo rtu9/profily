@@ -22,7 +22,8 @@ const modules: Module[] = [
   },
   {
     title: "Coupons",
-    description: "Create Dodo-backed promotions with validity, usage and subscription-cycle limits.",
+    description:
+      "Create Dodo-backed promotions with validity, usage and subscription-cycle limits.",
     href: "/admin/coupons",
   },
   {

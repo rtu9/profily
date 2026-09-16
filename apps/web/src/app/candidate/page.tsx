@@ -38,6 +38,11 @@ type CandidateProfile = {
 const demoMode = process.env.NEXT_PUBLIC_APP_MODE === "demo";
 
 export default function Candidate() {
+  const [isProductionMode] = useState(
+    () => typeof window !== "undefined" && window.location.search.includes("mode=production"),
+  );
+  const isDemo = demoMode && !isProductionMode;
+
   const [data, setData] = useState<Dashboard | null>(null);
   const [definitions, setDefinitions] = useState<FieldDefinition[]>([]);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -48,7 +53,7 @@ export default function Candidate() {
   const load = useCallback(async () => {
     setError("");
     try {
-      if (demoMode) {
+      if (isDemo) {
         const db = await demoDb();
         const result = await db.query<{
           id: string;
@@ -88,18 +93,15 @@ export default function Candidate() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load dashboard");
     }
-  }, []);
+  }, [isDemo]);
 
   useEffect(() => {
     void load();
   }, [load]);
 
-  async function updateSetting(
-    key: "recruiterDiscoverable" | "autoApplyEnabled",
-    value: boolean,
-  ) {
+  async function updateSetting(key: "recruiterDiscoverable" | "autoApplyEnabled", value: boolean) {
     setError("");
-    if (demoMode) {
+    if (isDemo) {
       setData((current) => (current ? { ...current, [key]: value } : current));
       return;
     }
@@ -116,7 +118,7 @@ export default function Candidate() {
   }
 
   async function saveField(field: FieldDefinition) {
-    if (demoMode) return;
+    if (isDemo) return;
     setSavingField(field.id);
     setError("");
     setMessage("");
@@ -178,7 +180,7 @@ export default function Candidate() {
       )}
 
       {!data ? (
-        <span className="loading loading-spinner" aria-label="Loading dashboard" />
+        <span className="loading loading-spinner" role="status" aria-label="Loading dashboard" />
       ) : (
         <>
           <div className="grid sm:grid-cols-3 gap-3">
@@ -218,7 +220,7 @@ export default function Candidate() {
             </div>
           </div>
 
-          {!demoMode && (
+          {!isDemo && (
             <details className="card bg-base-200 border border-base-300" open>
               <summary className="card-title cursor-pointer p-6">Structured profile</summary>
               <div className="card-body pt-0 grid md:grid-cols-2 gap-4">

@@ -73,7 +73,8 @@ walk(root, (absolute) => {
 function requireText(path: string, fragments: string[]): void {
   const text = readFileSync(join(root, path), "utf8");
   for (const fragment of fragments) {
-    if (!text.includes(fragment)) failures.push(`${path} is missing required contract fragment: ${fragment}`);
+    if (!text.includes(fragment))
+      failures.push(`${path} is missing required contract fragment: ${fragment}`);
   }
 }
 
@@ -95,19 +96,28 @@ for (const line of envExample.split(/\r?\n/)) {
 const deployScript = readFileSync(join(root, "scripts/deploy-azure.ts"), "utf8");
 const forbiddenRepositoryVariable = ["GITHUB", "_", "REPOSITORY"].join("");
 if (deployScript.includes(forbiddenRepositoryVariable)) {
-  failures.push("scripts/deploy-azure.ts must not depend on a source-host repository identifier variable");
+  failures.push(
+    "scripts/deploy-azure.ts must not depend on a source-host repository identifier variable",
+  );
 }
 if (/capture\(\s*["']gh["']|run\(\s*["']gh["']/.test(deployScript)) {
   failures.push("scripts/deploy-azure.ts must not require a source-hosting CLI");
 }
-requireText("apps/web/src/components/nav.tsx", ["<nav", "aria-label=\"Primary navigation\"", "ThemeSelect"]);
+requireText("apps/web/src/components/nav.tsx", [
+  "<nav",
+  'aria-label="Primary navigation"',
+  "ThemeSelect",
+]);
 requireText("apps/web/src/components/footer.tsx", ["<footer", "FeedbackActions"]);
 requireText("apps/web/src/components/feedback-actions.tsx", [
   "https://x.com/intent/post",
   "https://www.linkedin.com/sharing/share-offsite/",
 ]);
 requireText("apps/web/src/app/candidate/page.tsx", ["NEXT_PUBLIC_APP_MODE", "candidate/dashboard"]);
-requireText("apps/web/src/app/recruiter/page.tsx", ["NEXT_PUBLIC_APP_MODE", "recruiter/candidates"]);
+requireText("apps/web/src/app/recruiter/page.tsx", [
+  "NEXT_PUBLIC_APP_MODE",
+  "recruiter/candidates",
+]);
 
 const expectedCss = `@import "tailwindcss";
 @import "katex/dist/katex.min.css";

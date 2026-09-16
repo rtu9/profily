@@ -146,9 +146,7 @@ export default function Onboarding() {
       <a
         className={`btn btn-primary mt-6 ${!role ? "btn-disabled" : ""}`}
         aria-disabled={!role}
-        href={
-          role ? `${apiBase}/auth/google/start?persona=${encodeURIComponent(role)}` : undefined
-        }
+        href={role ? `${apiBase}/auth/google/start?persona=${encodeURIComponent(role)}` : undefined}
       >
         Continue with Google
       </a>

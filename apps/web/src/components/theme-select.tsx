@@ -24,7 +24,9 @@ export function ThemeSelect() {
         onChange={(event) => update(event.target.value as SupportedTheme)}
       >
         {branding.supportedThemes.map((item) => (
-          <option key={item} value={item}>{item}</option>
+          <option key={item} value={item}>
+            {item}
+          </option>
         ))}
       </select>
     </label>

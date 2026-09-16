@@ -1,13 +1,22 @@
 import { getPrisma } from "@app/db";
-import { FieldVisibilitySchema, ProfileFieldStateSchema, ProfileFieldTypeSchema } from "@app/domain";
-import { app } from "@azure/functions";
+import {
+  FieldVisibilitySchema,
+  ProfileFieldStateSchema,
+  ProfileFieldTypeSchema,
+} from "@app/domain";
+import { app, type HttpRequest } from "@azure/functions";
 import { z } from "zod";
 import { requireAdminPermission } from "../auth";
 import { parseBody, success, toError } from "../http";
 
 const FieldInput = z
   .object({
-    key: z.string().trim().min(1).max(160).regex(/^[a-z][a-z0-9_.-]*$/),
+    key: z
+      .string()
+      .trim()
+      .min(1)
+      .max(160)
+      .regex(/^[a-z][a-z0-9_.-]*$/),
     label: z.string().trim().min(1).max(120),
     description: z.string().trim().max(600).optional(),
     state: ProfileFieldStateSchema,
@@ -55,64 +64,68 @@ function data(input: z.infer<typeof FieldInput>) {
   };
 }
 
+export async function adminSchemaHandler(request: HttpRequest) {
+  try {
+    const admin = await requireAdminPermission(request, "schema.manage");
+    const prisma = getPrisma();
+    if (request.method === "GET") {
+      return success(
+        await prisma.profileFieldDefinition.findMany({
+          orderBy: [{ sortOrder: "asc" }, { key: "asc" }],
+        }),
+      );
+    }
+    const input = await parseBody(request, FieldInput);
+    const created = await prisma.profileFieldDefinition.create({ data: data(input) });
+    await prisma.auditLog.create({
+      data: {
+        actorIdentityId: admin.identityId,
+        action: "schema.field.create",
+        entityType: "ProfileFieldDefinition",
+        entityId: created.id,
+        metadataText: JSON.stringify({ key: created.key }),
+      },
+    });
+    return success(created, 201);
+  } catch (error) {
+    return toError(error);
+  }
+}
+
 app.http("admin-schema", {
   methods: ["GET", "POST"],
   authLevel: "anonymous",
   route: "admin/schema",
-  handler: async (request) => {
-    try {
-      const admin = await requireAdminPermission(request, "schema.manage");
-      const prisma = getPrisma();
-      if (request.method === "GET") {
-        return success(
-          await prisma.profileFieldDefinition.findMany({
-            orderBy: [{ sortOrder: "asc" }, { key: "asc" }],
-          }),
-        );
-      }
-      const input = await parseBody(request, FieldInput);
-      const created = await prisma.profileFieldDefinition.create({ data: data(input) });
-      await prisma.auditLog.create({
-        data: {
-          actorIdentityId: admin.identityId,
-          action: "schema.field.create",
-          entityType: "ProfileFieldDefinition",
-          entityId: created.id,
-          metadataText: JSON.stringify({ key: created.key }),
-        },
-      });
-      return success(created, 201);
-    } catch (error) {
-      return toError(error);
-    }
-  },
+  handler: adminSchemaHandler,
 });
+
+export async function adminSchemaFieldHandler(request: HttpRequest) {
+  try {
+    const admin = await requireAdminPermission(request, "schema.manage");
+    const id = z.string().min(1).parse(request.params.id);
+    const input = await parseBody(request, FieldInput);
+    const updated = await getPrisma().profileFieldDefinition.update({
+      where: { id },
+      data: { ...data(input), schemaVersion: { increment: 1 } },
+    });
+    await getPrisma().auditLog.create({
+      data: {
+        actorIdentityId: admin.identityId,
+        action: "schema.field.update",
+        entityType: "ProfileFieldDefinition",
+        entityId: updated.id,
+        metadataText: JSON.stringify({ key: updated.key, schemaVersion: updated.schemaVersion }),
+      },
+    });
+    return success(updated);
+  } catch (error) {
+    return toError(error);
+  }
+}
 
 app.http("admin-schema-field", {
   methods: ["PUT"],
   authLevel: "anonymous",
   route: "admin/schema/{id}",
-  handler: async (request) => {
-    try {
-      const admin = await requireAdminPermission(request, "schema.manage");
-      const id = z.string().min(1).parse(request.params.id);
-      const input = await parseBody(request, FieldInput);
-      const updated = await getPrisma().profileFieldDefinition.update({
-        where: { id },
-        data: { ...data(input), schemaVersion: { increment: 1 } },
-      });
-      await getPrisma().auditLog.create({
-        data: {
-          actorIdentityId: admin.identityId,
-          action: "schema.field.update",
-          entityType: "ProfileFieldDefinition",
-          entityId: updated.id,
-          metadataText: JSON.stringify({ key: updated.key, schemaVersion: updated.schemaVersion }),
-        },
-      });
-      return success(updated);
-    } catch (error) {
-      return toError(error);
-    }
-  },
+  handler: adminSchemaFieldHandler,
 });
