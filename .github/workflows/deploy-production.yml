@@ -1,0 +1,71 @@
+name: Deploy production
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: production-deployment
+  cancel-in-progress: false
+
+env:
+  CI: "true"
+  APP_MODE: production
+  NEXT_PUBLIC_APP_MODE: production
+  NEXT_PUBLIC_API_BASE_URL: /api
+
+jobs:
+  deploy:
+    name: Azure SWA production deployment
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    environment: production
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
+      - name: Verify protected deployment credentials are configured
+        shell: bash
+        env:
+          AZURE_STATIC_WEB_APPS_API_TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: |
+          set -euo pipefail
+          test -n "$AZURE_STATIC_WEB_APPS_API_TOKEN" || {
+            echo "AZURE_STATIC_WEB_APPS_API_TOKEN is not configured for the production environment."
+            exit 1
+          }
+          test -n "$DATABASE_URL" || {
+            echo "DATABASE_URL is not configured for the production environment."
+            exit 1
+          }
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Apply production Prisma migrations
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: npm run db:migrate
+
+      - name: Build production application
+        run: npm run build
+
+      - name: Deploy static web app and managed API
+        uses: Azure/static-web-apps-deploy@v1
+        with:
+          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+          repo_token: ${{ secrets.GITHUB_TOKEN }}
+          action: upload
+          app_location: apps/web/out
+          api_location: apps/api
+          output_location: ""
+          skip_app_build: true
