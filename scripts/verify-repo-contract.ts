@@ -93,7 +93,9 @@ if (!existsSync(ciWorkflowPath)) {
     "contents: read",
   ]) {
     if (!ciWorkflow.includes(fragment)) {
-      failures.push(`.github/workflows/ci.yml is missing required CI contract fragment: ${fragment}`);
+      failures.push(
+        `.github/workflows/ci.yml is missing required CI contract fragment: ${fragment}`,
+      );
     }
   }
   const retentionValues = [...ciWorkflow.matchAll(/retention-days:\s*(\d+)/g)].map((match) =>
