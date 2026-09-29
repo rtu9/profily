@@ -17,35 +17,39 @@ This checklist is the working acceptance record for the production hardening bra
 
 ## Phase 0 — baseline, repository contract, and reference audit
 
-- [ ] Record the starting commit and branch.
-- [ ] Inventory the full main repository tree and current architecture.
-- [ ] Review every Markdown file in the reference repository; classify historical/content-specific material separately from portable engineering guidance.
-- [ ] Port applicable agent instructions, configuration hygiene, architecture, security, UX, validation, payment, no-fallback, documentation, and production-readiness practices.
-- [ ] Resolve conflicting historical guidance in favor of the reference repository's current canonical documents.
-- [ ] Add/update repository-local agent instructions so future changes follow the same validation discipline.
-- [ ] Document unsupported/free-tier limitations explicitly rather than hiding them behind fallbacks.
+- [x] Record the starting commit and branch.
+- [x] Inventory the full main repository tree and current architecture.
+- [x] Review every Markdown file in the reference repository; classify historical/content-specific material separately from portable engineering guidance.
+- [x] Port applicable agent instructions, configuration hygiene, architecture, security, UX, validation, payment, no-fallback, documentation, and production-readiness practices.
+- [x] Resolve conflicting historical guidance in favor of the reference repository's current canonical documents.
+- [x] Add/update repository-local agent instructions so future changes follow the same validation discipline.
+- [x] Document unsupported/free-tier limitations explicitly rather than hiding them behind fallbacks.
 
 Validation evidence:
-- repository tree inventory
-- reference Markdown audit matrix
-- documentation link/contract checks
+- baseline main commit `f333d2bc4dbcd42f86df07d879528368583ae531` and branch `production/razorpay-floci-hardening` recorded before implementation
+- full repository tree inventory completed before the first implementation slice
+- all 98 Markdown files in the reference repository reviewed and classified; portable rules recorded in `REFERENCE-PRACTICES-AUDIT-2026-09-29.md`
+- repository-local authority added in `AGENTS.md`, `START-HERE.md` and `NO-FALLBACKS.md`
+- CI run `36584779112` on commit `bbea74e70491c6eb192dc89b9197e0ed11359461`: repository contract, lint, typecheck, unit/contracts, production build, standard Playwright and Floci-backed production Playwright all passed
 
 ## Phase 1 — CI/CD and Floci AZ validation
 
-- [ ] Add GitHub Actions CI for contract checks, formatting/lint, typecheck, unit/contract tests, production build, deterministic Playwright, and Floci AZ integration.
-- [ ] Start Floci AZ in CI and wait on a deterministic health/readiness condition.
-- [ ] Exercise Azure-compatible integration paths against Floci AZ.
+- [x] Add GitHub Actions CI for contract checks, formatting/lint, typecheck, unit/contract tests, production build, deterministic Playwright, and Floci AZ integration.
+- [x] Start Floci AZ in CI and wait on a deterministic health/readiness condition.
+- [x] Exercise Azure-compatible integration paths against Floci AZ.
 - [ ] Ensure Playwright production-path tests run against the built app/API path.
-- [ ] Set every uploaded CI artifact/report/log retention period to exactly one day.
-- [ ] Add concurrency cancellation for superseded branch/PR runs.
-- [ ] Add least-privilege workflow permissions.
+- [x] Set every uploaded CI artifact/report/log retention period to exactly one day.
+- [x] Add concurrency cancellation for superseded branch/PR runs.
+- [x] Add least-privilege workflow permissions.
 - [ ] Separate validation from production deployment; deployment must require real Azure credentials/environment protection.
-- [ ] Add a CI contract test that fails if artifact retention exceeds one day or the Floci job disappears.
+- [x] Add a CI contract test that fails if artifact retention exceeds one day or the Floci job disappears.
 
 Validation evidence:
-- GitHub Actions workflow run IDs
-- job logs for Floci readiness/integration and Playwright
-- artifact metadata showing one-day retention
+- CI run `36583030143` on commit `78f8c5508a9f81ee6ce766d505b49ad9cb052115`: full gate passed including Floci queue lifecycle and both Playwright suites
+- CI run `36584779112` on commit `bbea74e70491c6eb192dc89b9197e0ed11359461`: full gate passed after the reference/agent-rule increment
+- artifact `ci-evidence-36584779112-1` created `2026-09-29T14:48:23Z` and expires `2026-09-30T14:48:22Z`, confirming one-day retention
+- production-path Playwright currently boots the built web application but still starts the API from TypeScript source; the built-API acceptance item remains unchecked until that is corrected
+- deployment/environment-protection acceptance remains unchecked until a real Azure deployment workflow is added
 
 ## Phase 2 — database and free-tier data architecture
 
@@ -208,3 +212,5 @@ These remain unchecked until real credentials/resources are supplied:
 | Date | Commit | CI run | Scope | Result | Notes |
 | --- | --- | --- | --- | --- | --- |
 | 2026-09-29 | `f333d2b` baseline | — | Starting point | inventoried | No GitHub Actions workflow directory on baseline; Prisma SQL Server and partial Floci/Playwright support already present. |
+| 2026-09-29 | `78f8c55` | `36583030143` | CI/Floci baseline | pass | Floci readiness + queue integration, disposable SQL Server/Prisma migrations, contract/lint/typecheck/tests/build and both Playwright suites passed. Evidence artifact retained one day. |
+| 2026-09-29 | `bbea74e` | `36584779112` | Reference audit + agent rules | pass | Full CI passed; all 98 reference Markdown files classified and portable engineering rules added without copying product-specific course/IDE scope. |
