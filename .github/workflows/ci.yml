@@ -74,8 +74,8 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in {1..60}; do
-            if curl --fail --silent --show-error http://127.0.0.1:4577/_floci/health > artifacts/floci-health.json; then
-              cat artifacts/floci-health.json
+            if curl --fail --silent --show-error http://127.0.0.1:4577/_floci/health > /tmp/floci-health.json; then
+              cat /tmp/floci-health.json
               exit 0
             fi
             sleep 2
