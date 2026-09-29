@@ -41,7 +41,7 @@ Implemented locally through `AGENTS.md`, `START-HERE.md`, the production complet
 - Existing validated state may remain usable after a failed later operation only when the versioning contract explicitly says so; that is not the same as substituting fake state.
 - Unsupported capabilities fail explicitly rather than silently adding a different provider/service.
 
-Profily-specific wording is captured in `NO-FALLBACKS.md`, including the explicit demo-mode boundary.
+Application-specific wording is captured in `NO-FALLBACKS.md`, including the explicit demo-mode boundary.
 
 ### Payments and payouts
 
