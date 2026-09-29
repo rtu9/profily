@@ -37,7 +37,7 @@ Validation evidence:
 - [x] Add GitHub Actions CI for contract checks, formatting/lint, typecheck, unit/contract tests, production build, deterministic Playwright, and Floci AZ integration.
 - [x] Start Floci AZ in CI and wait on a deterministic health/readiness condition.
 - [x] Exercise Azure-compatible integration paths against Floci AZ.
-- [ ] Ensure Playwright production-path tests run against the built app/API path.
+- [x] Ensure Playwright production-path tests run against the built app/API path.
 - [x] Set every uploaded CI artifact/report/log retention period to exactly one day.
 - [x] Add concurrency cancellation for superseded branch/PR runs.
 - [x] Add least-privilege workflow permissions.
@@ -48,7 +48,7 @@ Validation evidence:
 - CI run `36583030143` on commit `78f8c5508a9f81ee6ce766d505b49ad9cb052115`: full gate passed including Floci queue lifecycle and both Playwright suites
 - CI run `36584779112` on commit `bbea74e70491c6eb192dc89b9197e0ed11359461`: full gate passed after the reference/agent-rule increment
 - artifact `ci-evidence-36584779112-1` created `2026-09-29T14:48:23Z` and expires `2026-09-30T14:48:22Z`, confirming one-day retention
-- production-path Playwright currently boots the built web application but still starts the API from TypeScript source; the built-API acceptance item remains unchecked until that is corrected
+- CI run `36590387016` on commit `ad0e593302b2f8d52894228cdd0e1a144541b5d1`: full Floci AZ production gate passed after production Playwright was changed to execute the built API (`apps/api/dist/src/server.js`) rather than TypeScript source; production build, standard deterministic Playwright, and Floci-integrated production Playwright all passed
 - deployment/environment-protection acceptance remains unchecked until a real Azure deployment workflow is added
 
 ## Phase 2 — database and free-tier data architecture
@@ -214,3 +214,4 @@ These remain unchecked until real credentials/resources are supplied:
 | 2026-09-29 | `f333d2b` baseline | — | Starting point | inventoried | No GitHub Actions workflow directory on baseline; Prisma SQL Server and partial Floci/Playwright support already present. |
 | 2026-09-29 | `78f8c55` | `36583030143` | CI/Floci baseline | pass | Floci readiness + queue integration, disposable SQL Server/Prisma migrations, contract/lint/typecheck/tests/build and both Playwright suites passed. Evidence artifact retained one day. |
 | 2026-09-29 | `bbea74e` | `36584779112` | Reference audit + agent rules | pass | Full CI passed; all 98 reference Markdown files classified and portable engineering rules added without copying product-specific course/IDE scope. |
+| 2026-09-29 | `ad0e593` | `36590387016` | Built production Playwright path | pass | Full Floci AZ production gate passed with production Playwright executing the built web application and built API path. |
