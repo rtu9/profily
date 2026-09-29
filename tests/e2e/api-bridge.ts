@@ -1,4 +1,4 @@
-import { HttpRequest } from "@azure/functions";
+import azFuncPkg, { type HttpRequest as AzHttpRequest } from "@azure/functions";
 import type { Page, Route } from "@playwright/test";
 import {
   adminModerationList,
@@ -21,6 +21,10 @@ import {
   verifierProfileHandler,
 } from "../../apps/api/src/functions/profile";
 
+const { HttpRequest } = azFuncPkg as unknown as {
+  HttpRequest: new (init: Record<string, unknown>) => AzHttpRequest;
+};
+
 interface AzureHandlerResponse {
   status?: number;
   headers?: Record<string, string>;
@@ -42,7 +46,7 @@ export async function attachApiBridge(page: Page) {
     const headers: Record<string, string> = { ...req.headers() };
     const postData = req.postData();
 
-    function makeAzureRequest(params: Record<string, string> = {}): HttpRequest {
+    function makeAzureRequest(params: Record<string, string> = {}): AzHttpRequest {
       return new HttpRequest({
         method,
         url: req.url(),
