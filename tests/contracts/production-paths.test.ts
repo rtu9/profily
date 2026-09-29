@@ -10,7 +10,7 @@ import {
   SchemaRepository,
 } from "@app/db";
 import { cookieName } from "@app/shared";
-import { HttpRequest } from "@azure/functions";
+import azFuncPkg, { type HttpRequest as AzHttpRequest } from "@azure/functions";
 import { requireSession, sessionCookie, signSession } from "../../apps/api/src/auth";
 import {
   adminModerationList,
@@ -22,6 +22,10 @@ import {
   recruiterSearch,
 } from "../../apps/api/src/functions/product";
 import { verifierProfileHandler } from "../../apps/api/src/functions/profile";
+
+const { HttpRequest } = azFuncPkg as unknown as {
+  HttpRequest: new (init: Record<string, unknown>) => AzHttpRequest;
+};
 
 interface TestResponse {
   status?: number;
@@ -39,7 +43,7 @@ function makeRequest(options: {
   body?: unknown;
   params?: Record<string, string>;
   query?: Record<string, string>;
-}): HttpRequest {
+}): AzHttpRequest {
   const headers: Record<string, string> = {
     "content-type": "application/json",
   };
