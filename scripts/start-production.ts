@@ -63,8 +63,8 @@ function shutdown(exitCode = 0) {
 process.on("SIGINT", () => shutdown(0));
 process.on("SIGTERM", () => shutdown(0));
 
-console.log("Starting production API server on port 7071...");
-startProcess("api", "npx", ["tsx", "apps/api/src/server.ts"], {
+console.log("Starting built production API server on port 7071...");
+startProcess("api", "node", ["apps/api/dist/src/server.js"], {
   PORT: process.env.API_PORT || "7071",
   APP_MODE: process.env.APP_MODE || "production",
 });
