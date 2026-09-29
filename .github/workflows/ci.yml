@@ -87,17 +87,42 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          for attempt in {1..60}; do
-            if docker exec app-sql /opt/mssql-tools18/bin/sqlcmd \
-              -C -S localhost -U sa -P 'CiSql!2026-Strong-Pass' -Q 'SELECT 1' > /dev/null 2>&1; then
-              docker exec app-sql /opt/mssql-tools18/bin/sqlcmd \
-                -C -S localhost -U sa -P 'CiSql!2026-Strong-Pass' \
-                -Q "IF DB_ID('app') IS NULL CREATE DATABASE app"
-              exit 0
+
+          sql_ready() {
+            docker exec app-sql /opt/mssql-tools18/bin/sqlcmd \
+              -C -S localhost -U sa -P 'CiSql!2026-Strong-Pass' -Q 'SELECT 1' > /dev/null 2>&1
+          }
+
+          recreate_sql() {
+            docker logs app-sql > /tmp/sql-first-attempt.log 2>&1 || true
+            docker rm -f app-sql > /dev/null 2>&1 || true
+            docker run -d --name app-sql \
+              -e ACCEPT_EULA=Y \
+              -e MSSQL_SA_PASSWORD='CiSql!2026-Strong-Pass' \
+              -p 1433:1433 \
+              mcr.microsoft.com/mssql/server:2022-latest > /dev/null
+          }
+
+          for startup_attempt in 1 2; do
+            for readiness_attempt in {1..45}; do
+              if sql_ready; then
+                docker exec app-sql /opt/mssql-tools18/bin/sqlcmd \
+                  -C -S localhost -U sa -P 'CiSql!2026-Strong-Pass' \
+                  -Q "IF DB_ID('app') IS NULL CREATE DATABASE app"
+                exit 0
+              fi
+              sleep 2
+            done
+
+            if [[ "$startup_attempt" == "1" ]]; then
+              echo "SQL Server did not become ready on the first disposable start; recreating once."
+              recreate_sql
             fi
-            sleep 2
           done
-          docker logs app-sql
+
+          echo "SQL Server failed both disposable startup attempts."
+          cat /tmp/sql-first-attempt.log 2>/dev/null || true
+          docker logs app-sql || true
           exit 1
 
       - name: Apply Prisma migrations
