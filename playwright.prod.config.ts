@@ -15,7 +15,7 @@ export default defineConfig({
   },
   webServer: [
     {
-      command: "npx tsx --env-file=.env apps/api/src/server.ts",
+      command: "npx tsx apps/api/src/server.ts",
       port: 7071,
       reuseExistingServer: !process.env.CI,
       timeout: 120_000,
