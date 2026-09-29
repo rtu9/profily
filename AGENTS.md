@@ -21,7 +21,7 @@ Before editing, inspect the current branch/head, affected files, latest CI run a
 - Payment intake is Razorpay. Verifier payouts are a separate RazorpayX capability.
 - Payment and payout orchestration stay behind application-owned ports. Preserve provider, mode, external IDs, idempotency identities and reconciliation history so a future merchant-of-record intake adapter can replace Razorpay without rewriting domain workflows.
 - Dodo is not part of the target architecture. Do not add a fallback provider.
-- AgentOrbit is the single current AI gateway. Profily-side AI integration uses the Vercel AI SDK behind a provider-neutral application port. Do not add LiteLLM.
+- AgentOrbit is the single current AI gateway. Application-side AI integration uses the Vercel AI SDK behind a provider-neutral application port. Do not add LiteLLM.
 - AgentOrbit base URL/model/provider details are adapter configuration. Secrets are deployment secrets and must never be committed, printed, copied into docs, fixtures or test snapshots.
 - Azure Static Web Apps managed API work must remain short HTTP request/response work. Long-running Playwright auto-apply cannot be represented as supported in the free-only production profile; keep the worker boundary replaceable and fail visibly when that capability is unavailable.
 - Demo mode may exist only as an explicit demo/test mode. Production must never fall back to demo data, mock provider success or a test persona.
