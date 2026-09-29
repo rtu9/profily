@@ -1,6 +1,6 @@
 # Azure SQL free-offer operating envelope
 
-This document is the production constraint for Profily's database footprint. It is intentionally conservative: the production profile must remain within the Azure SQL Database free offer and must not silently fall through to paid compute.
+This document is the production constraint for the application's database footprint. It is intentionally conservative: the production profile must remain within the Azure SQL Database free offer and must not silently fall through to paid compute.
 
 ## Production choice
 
