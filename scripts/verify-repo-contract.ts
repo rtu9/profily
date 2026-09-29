@@ -1,4 +1,4 @@
-import { readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
 import { extname, join, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -76,6 +76,31 @@ function requireText(path: string, fragments: string[]): void {
   for (const fragment of fragments) {
     if (!text.includes(fragment))
       failures.push(`${path} is missing required contract fragment: ${fragment}`);
+  }
+}
+
+const ciWorkflowPath = join(root, ".github/workflows/ci.yml");
+if (!existsSync(ciWorkflowPath)) {
+  failures.push(".github/workflows/ci.yml is required");
+} else {
+  const ciWorkflow = readFileSync(ciWorkflowPath, "utf8");
+  for (const fragment of [
+    "floci/floci-az:0.13.0",
+    "/_floci/health",
+    "npm run test:e2e:floci",
+    "retention-days: 1",
+    "permissions:",
+    "contents: read",
+  ]) {
+    if (!ciWorkflow.includes(fragment)) {
+      failures.push(`.github/workflows/ci.yml is missing required CI contract fragment: ${fragment}`);
+    }
+  }
+  const retentionValues = [...ciWorkflow.matchAll(/retention-days:\\s*(\\d+)/g)].map((match) =>
+    Number(match[1]),
+  );
+  if (!retentionValues.length || retentionValues.some((days) => days !== 1)) {
+    failures.push("All uploaded GitHub Actions artifacts must use retention-days: 1");
   }
 }
 

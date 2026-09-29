@@ -1,0 +1,148 @@
+name: CI
+
+on:
+  push:
+    branches:
+      - main
+      - "production/**"
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+env:
+  CI: "true"
+  APP_MODE: test
+  NEXT_PUBLIC_APP_MODE: production
+  APP_NAME: Application
+  APP_TAGLINE: Verified professional profiles
+  APP_SLUG: app
+  RESOURCE_PREFIX: app
+  APP_COOKIE_PREFIX: app
+  NEXT_PUBLIC_APP_NAME: Application
+  NEXT_PUBLIC_APP_TAGLINE: Verified professional profiles
+  NEXT_PUBLIC_APP_SLUG: app
+  NEXT_PUBLIC_API_BASE_URL: /api
+  APP_ORIGIN: http://127.0.0.1:3000
+  CORS_ALLOWED_ORIGINS: http://127.0.0.1:3000,http://localhost:3000
+  SESSION_SECRET: ci-session-secret-that-is-longer-than-thirty-two-characters
+  DATA_ENCRYPTION_KEY: dGVzdC10ZXN0LXRlc3QtdGVzdC10ZXN0LXRlc3QtdGVzdC10ZXN0LXRlc3Q=
+  DATABASE_URL: "sqlserver://127.0.0.1:1433;database=app;user=sa;password=CiSql!2026-Strong-Pass;encrypt=true;trustServerCertificate=true"
+  AZURE_STORAGE_CONNECTION_STRING: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMh0==;BlobEndpoint=http://127.0.0.1:4577/devstoreaccount1;QueueEndpoint=http://127.0.0.1:4577/devstoreaccount1-queue;TableEndpoint=http://127.0.0.1:4577/devstoreaccount1-table;"
+  FLOCI_AZ_IMAGE: floci/floci-az:0.13.0
+
+jobs:
+  floci-ci:
+    name: Floci AZ production gate
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version-file: .node-version
+
+      - name: Start Azure and SQL emulators
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p artifacts
+          docker run -d --name app-sql \
+            -e ACCEPT_EULA=Y \
+            -e MSSQL_SA_PASSWORD='CiSql!2026-Strong-Pass' \
+            -p 1433:1433 \
+            mcr.microsoft.com/mssql/server:2022-latest
+          docker run -d --name floci-az \
+            -p 4577:4577 \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -e FLOCI_AZ_STORAGE_MODE=memory \
+            "$FLOCI_AZ_IMAGE"
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Wait for Floci AZ
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..60}; do
+            if curl --fail --silent --show-error http://127.0.0.1:4577/_floci/health > artifacts/floci-health.json; then
+              cat artifacts/floci-health.json
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs floci-az
+          exit 1
+
+      - name: Wait for SQL Server and create database
+        shell: bash
+        run: |
+          set -euo pipefail
+          for attempt in {1..60}; do
+            if docker exec app-sql /opt/mssql-tools18/bin/sqlcmd \
+              -C -S localhost -U sa -P 'CiSql!2026-Strong-Pass' -Q 'SELECT 1' > /dev/null 2>&1; then
+              docker exec app-sql /opt/mssql-tools18/bin/sqlcmd \
+                -C -S localhost -U sa -P 'CiSql!2026-Strong-Pass' \
+                -Q "IF DB_ID('app') IS NULL CREATE DATABASE app"
+              exit 0
+            fi
+            sleep 2
+          done
+          docker logs app-sql
+          exit 1
+
+      - name: Apply Prisma migrations
+        run: npm run db:migrate
+
+      - name: Install Playwright browser
+        run: npx playwright install --with-deps chromium
+
+      - name: Repository contract
+        run: npm run contract
+
+      - name: Lint
+        run: npm run lint
+
+      - name: Typecheck
+        run: npm run typecheck
+
+      - name: Unit and contract tests
+        run: npm test
+
+      - name: Production build
+        run: npm run build
+
+      - name: Standard deterministic Playwright
+        run: npm run test:e2e
+
+      - name: Floci AZ integrated production Playwright
+        run: npm run test:e2e:floci
+
+      - name: Capture emulator logs
+        if: always()
+        shell: bash
+        run: |
+          mkdir -p artifacts
+          docker logs floci-az > artifacts/floci-az.log 2>&1 || true
+          docker logs app-sql > artifacts/sql-server.log 2>&1 || true
+
+      - name: Upload CI evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ci-evidence-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            artifacts/
+            test-results/
+            playwright-report/
+          if-no-files-found: ignore
+          retention-days: 1

@@ -14,7 +14,7 @@ services:
       FLOCI_AZ_HOSTNAME: floci-az
       FLOCI_AZ_SERVICES_FUNCTIONS_ENABLED: "true"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:4577/health"]
+      test: ["CMD", "curl", "-fsS", "http://localhost:4577/_floci/health"]
       interval: 3s
       timeout: 2s
       retries: 30
