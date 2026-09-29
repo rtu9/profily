@@ -1,0 +1,210 @@
+# Production completion plan — 2026-09-29
+
+This checklist is the working acceptance record for the production hardening branch. A checkbox is marked complete only after the corresponding code/documentation change is committed and the stated validation evidence has passed.
+
+## Binding constraints
+
+- Azure-first, free-forever deployment profile: Azure Static Web Apps Free (static Next.js export + managed HTTP API where supported) and Azure SQL free offer. Do not silently introduce a paid runtime dependency.
+- Prisma remains the only application ORM/database access layer for Azure SQL.
+- Floci AZ is the required Azure-compatible local/CI emulator. CI must exercise the Floci-backed path, not only mocks.
+- GitHub Actions artifacts and test reports must use a one-day retention period.
+- Payment intake uses Razorpay; verifier payouts use RazorpayX.
+- Payment and payout providers must be behind replaceable application ports so a future merchant-of-record implementation can replace the adapters without changing domain workflows.
+- Dodo is not part of the target architecture.
+- AI uses the Vercel AI SDK behind a provider-neutral application port. LiteLLM is not required unless a concrete future requirement proves otherwise.
+- Browser/E2E tests must assert behavior and accessibility contracts rather than CSS classes, exact copy, or brittle DOM structure.
+- Do not claim a live-provider or live-Azure verification unless credentials and a real target were actually exercised.
+
+## Phase 0 — baseline, repository contract, and reference audit
+
+- [ ] Record the starting commit and branch.
+- [ ] Inventory the full main repository tree and current architecture.
+- [ ] Review every Markdown file in the reference repository; classify historical/content-specific material separately from portable engineering guidance.
+- [ ] Port applicable agent instructions, configuration hygiene, architecture, security, UX, validation, payment, no-fallback, documentation, and production-readiness practices.
+- [ ] Resolve conflicting historical guidance in favor of the reference repository's current canonical documents.
+- [ ] Add/update repository-local agent instructions so future changes follow the same validation discipline.
+- [ ] Document unsupported/free-tier limitations explicitly rather than hiding them behind fallbacks.
+
+Validation evidence:
+- repository tree inventory
+- reference Markdown audit matrix
+- documentation link/contract checks
+
+## Phase 1 — CI/CD and Floci AZ validation
+
+- [ ] Add GitHub Actions CI for contract checks, formatting/lint, typecheck, unit/contract tests, production build, deterministic Playwright, and Floci AZ integration.
+- [ ] Start Floci AZ in CI and wait on a deterministic health/readiness condition.
+- [ ] Exercise Azure-compatible integration paths against Floci AZ.
+- [ ] Ensure Playwright production-path tests run against the built app/API path.
+- [ ] Set every uploaded CI artifact/report/log retention period to exactly one day.
+- [ ] Add concurrency cancellation for superseded branch/PR runs.
+- [ ] Add least-privilege workflow permissions.
+- [ ] Separate validation from production deployment; deployment must require real Azure credentials/environment protection.
+- [ ] Add a CI contract test that fails if artifact retention exceeds one day or the Floci job disappears.
+
+Validation evidence:
+- GitHub Actions workflow run IDs
+- job logs for Floci readiness/integration and Playwright
+- artifact metadata showing one-day retention
+
+## Phase 2 — database and free-tier data architecture
+
+- [ ] Keep Prisma with the SQL Server provider and Azure SQL-compatible migrations.
+- [ ] Remove provider-specific payment defaults from the schema.
+- [ ] Add idempotency/uniqueness/indexing required for payment webhooks, payout attempts, reconciliation, and high-read paths.
+- [ ] Ensure financial ledger history is append-only or safely state-transitioned; duplicate/reordered events must not double-charge/double-pay.
+- [ ] Confirm pooled/reused Prisma client behavior for serverless request execution.
+- [ ] Document Azure SQL free-offer limits and auto-pause tradeoffs.
+- [ ] Add migration/seed validation to CI without requiring paid Azure resources.
+
+Validation evidence:
+- Prisma generate/validate
+- migration SQL review
+- repository/contract tests covering duplicate/reordered financial events
+
+## Phase 3 — provider-neutral payments + Razorpay intake
+
+- [ ] Introduce provider-neutral payment-domain ports and remove Dodo naming from runtime/domain orchestration.
+- [ ] Implement Razorpay payment intake adapter with server-created orders/checkout metadata.
+- [ ] Verify Razorpay payment signatures/webhooks using the raw body and constant-time comparison/provider utility.
+- [ ] Treat only authoritative captured/paid states as successful intake.
+- [ ] Implement refunds through the provider-neutral refund port.
+- [ ] Preserve external provider IDs, provider name, idempotency key, amount/currency, timestamps, and raw status required for reconciliation.
+- [ ] Make pricing/discount logic platform-owned where practical rather than coupling business rules to provider-native coupon/product models.
+- [ ] Add duplicate, replayed, reordered, unknown, malformed, amount-mismatch, currency-mismatch, timeout-after-provider-acceptance, and stale-state tests.
+- [ ] Remove Dodo package/config/docs/UI strings after replacement.
+
+Validation evidence:
+- payment adapter unit/contract tests
+- webhook replay and ordering tests
+- repository search showing no active Dodo dependency/reference outside migration/history notes, if any are intentionally retained
+
+## Phase 4 — RazorpayX verifier payouts
+
+- [ ] Add a provider-neutral payout port independent from payment intake.
+- [ ] Implement RazorpayX contact/fund-account/payout mapping.
+- [ ] Require stable idempotency keys for payout creation.
+- [ ] Model payout states including queued/pending/processing/processed/reversed/failed/cancelled as applicable.
+- [ ] Verify RazorpayX payout webhooks from the raw body.
+- [ ] Prevent duplicate payouts across retries, webhook reordering, concurrent operator actions, and ambiguous network outcomes.
+- [ ] Add explicit reconciliation workflow for submission-unknown/terminal mismatch cases.
+- [ ] Ensure payout approval/eligibility is independent from payment intake configuration.
+- [ ] Ensure verifier onboarding exposes only necessary payout setup/status information.
+
+Validation evidence:
+- payout adapter tests
+- concurrency/idempotency tests
+- webhook/reconciliation tests
+
+## Phase 5 — AI abstraction and auto-apply
+
+- [ ] Replace the direct AgentOrbit/OpenAI client coupling with an application-level AI port.
+- [ ] Implement the default adapter with Vercel AI SDK Core.
+- [ ] Use one configured provider/base URL/model now, while keeping adapter replacement localized.
+- [ ] Keep model calls deterministic where supported (temperature/seed/provider options) and schema-validated.
+- [ ] Use AI only for semantic ambiguity; keep parsing, validation, workflow state, selectors, retries, and policy deterministic.
+- [ ] Remove LiteLLM assumptions/dependencies unless a concrete unsupported capability is discovered.
+- [ ] Add fake/deterministic AI adapter tests so CI never depends on a paid/live model.
+- [ ] Document the real-provider smoke test to run when the user supplies the API URL/key.
+
+Validation evidence:
+- AI port tests
+- deterministic worker/domain tests
+- no live AI credential required in CI
+
+## Phase 6 — free-tier runtime architecture and scalability
+
+- [ ] Define the production-free deployment profile explicitly.
+- [ ] Keep the web application statically exportable for Azure Static Web Apps Free.
+- [ ] Keep production API work bounded for managed HTTP functions.
+- [ ] Remove or disable deployment assumptions that require paid always-on compute in the free-only profile.
+- [ ] For browser automation that cannot truthfully execute inside SWA managed HTTP functions, keep a clean worker port and feature gate; document the limitation rather than pretending the free-only profile can execute it.
+- [ ] Reduce unnecessary external calls, polling, server round-trips, large static assets, and database fan-out.
+- [ ] Add pagination/cursors/bounded limits for potentially unbounded lists.
+- [ ] Ensure retry/backoff/circuit-breaking is bounded and does not amplify traffic.
+- [ ] Measure static output/file counts against SWA Free limits in CI.
+- [ ] Document graceful behavior when Azure SQL auto-pauses after free monthly compute is exhausted.
+
+Validation evidence:
+- static export size/file-count check
+- architecture contract tests
+- build output inspection
+
+## Phase 7 — product UX, forms, accessibility, and edge cases
+
+- [ ] Audit every user-facing route and primary action.
+- [ ] Standardize page width, section spacing, form grouping, label/help/error placement, button hierarchy, loading/empty/error/success states, and mobile behavior.
+- [ ] Remove provider jargon, stale Dodo copy, internal error identifiers, and unnecessary explanatory clutter.
+- [ ] Ensure keyboard navigation, visible focus, semantic labels, status announcements, and accessible validation.
+- [ ] Ensure destructive/financial actions require clear confirmation and are disabled while in flight.
+- [ ] Handle refresh/back/stale-tab/retry/double-click/network-loss/session-expiry states without duplicate side effects.
+- [ ] Preserve user input on recoverable validation/server errors where practical.
+- [ ] Add useful empty states and next actions instead of dead ends.
+- [ ] Ensure tables degrade gracefully on small screens or provide equivalent accessible structure.
+- [ ] Keep UI tests semantic so visual restyling does not invalidate behavior tests.
+
+Validation evidence:
+- desktop and mobile Playwright projects
+- keyboard/accessibility assertions
+- deterministic edge-case E2E scenarios
+
+## Phase 8 — security and privacy hardening
+
+- [ ] Keep secrets server-side and document required secret names without values.
+- [ ] Validate redirect/callback URLs and CORS origins.
+- [ ] Verify all financial webhooks before parsing/processing authoritative state.
+- [ ] Enforce authorization at API/data boundaries, not only in UI.
+- [ ] Rate-limit or otherwise bound abuse-prone endpoints within the available runtime constraints.
+- [ ] Avoid leaking candidate/verifier PII in logs, URLs, analytics, or error responses.
+- [ ] Add CSP/security headers compatible with Razorpay Checkout and the static app.
+- [ ] Validate uploaded/external URLs and document retention/deletion behavior.
+- [ ] Add dependency/configuration hygiene checks.
+
+Validation evidence:
+- security contract tests
+- header/CORS/error-sanitization tests
+- secret/config repository scan
+
+## Phase 9 — documentation and operator readiness
+
+- [ ] Rewrite README architecture/setup for Razorpay/RazorpayX, Vercel AI SDK, Prisma, Floci AZ, Azure SWA, and Azure SQL.
+- [ ] Update architecture, payments, deployment, configuration, security/privacy, CI, validation, verification, and handoff docs.
+- [ ] Add ADR-style provider-boundary documentation and replacement instructions for a future merchant of record.
+- [ ] Add local setup and Floci AZ one-command validation instructions.
+- [ ] Add production environment variable matrix with required/optional/secret classification.
+- [ ] Add incident/reconciliation runbooks for payment and payout inconsistencies.
+- [ ] Add release checklist that distinguishes local/CI evidence from real-provider/Azure evidence.
+- [ ] Keep dated validation receipts as evidence, not as timeless claims.
+
+Validation evidence:
+- repo contract/link checks
+- fresh validation receipt referencing commit/run IDs
+
+## Phase 10 — final CI, review, and merge readiness
+
+- [ ] Run the full GitHub Actions pipeline on the completed branch.
+- [ ] Inspect every failed/cancelled job and fix or document a genuine external blocker.
+- [ ] Re-run failed jobs after fixes until deterministic jobs are green.
+- [ ] Inspect produced artifacts and retention metadata.
+- [ ] Re-run repository-wide search for Dodo/LiteLLM/stale provider coupling.
+- [ ] Review the final diff for accidental secrets, debug code, brittle tests, and free-tier violations.
+- [ ] Update this checklist with exact validation evidence and final unchecked external-only gates.
+- [ ] Open a pull request with an implementation/validation summary.
+- [ ] Do not merge while required deterministic CI is failing.
+
+## External-only gates that cannot be fabricated
+
+These remain unchecked until real credentials/resources are supplied:
+
+- [ ] Razorpay test-mode payment checkout/capture/refund smoke test.
+- [ ] RazorpayX test/live-eligible contact/fund-account/payout smoke test for the owner's account capabilities.
+- [ ] Real configured AI endpoint/model smoke test with the user-supplied key.
+- [ ] Azure Static Web Apps deployment smoke test on the target subscription.
+- [ ] Azure SQL free-offer deployment/migration smoke test on the target subscription.
+- [ ] Production DNS/custom-domain and provider webhook delivery validation.
+
+## Validation ledger
+
+| Date | Commit | CI run | Scope | Result | Notes |
+| --- | --- | --- | --- | --- | --- |
+| 2026-09-29 | `f333d2b` baseline | — | Starting point | inventoried | No GitHub Actions workflow directory on baseline; Prisma SQL Server and partial Floci/Playwright support already present. |
