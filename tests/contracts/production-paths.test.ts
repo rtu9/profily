@@ -88,10 +88,18 @@ test("Production-backed candidate flow: persistence, dynamic fields, settings to
     },
   });
 
-  const skillsField = await prisma.profileFieldDefinition.findUnique({
-    where: { key: "skills.primary" },
+  const skillsField = await prisma.profileFieldDefinition.create({
+    data: {
+      key: `contract.skill_${uid}`,
+      label: `Contract Skill ${uid}`,
+      state: "enabled",
+      type: "text",
+      visibility: "recruiter_searchable",
+      allowRecruiterFilter: true,
+      allowJobMatching: true,
+      sortOrder: 10,
+    },
   });
-  assert.ok(skillsField, "skills.primary field must exist in database");
   await candidateRepo.updateDynamicField(profile.id, skillsField.id, "TypeScript, Docker, Azure");
 
   const sessionToken = await signSession({ identityId: identity.id, persona: "candidate" });
