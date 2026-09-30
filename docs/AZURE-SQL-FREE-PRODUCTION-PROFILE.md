@@ -1,12 +1,12 @@
 # Azure SQL free production profile
 
-This document defines the database operating envelope for Profily's **free-forever production profile**. It is an architecture constraint, not a recommendation to silently fall through to paid capacity.
+This document defines the database operating envelope for the application's **free-forever production profile**. It is an architecture constraint, not a recommendation to silently fall through to paid capacity.
 
 ## Required Azure SQL configuration
 
-Profily uses Azure SQL Database with Prisma's `sqlserver` provider. For the free-only production profile, provision an Azure SQL Database with the Azure SQL Database free offer and keep **Behavior when free limit reached** set to **Auto-pause the database until next month**.
+The application uses Azure SQL Database with Prisma's `sqlserver` provider. For the free-only production profile, provision an Azure SQL Database with the Azure SQL Database free offer and keep **Behavior when free limit reached** set to **Auto-pause the database until next month**.
 
-Do not switch the production-free database to **Continue using database for additional charges**. That setting permits paid overage and, per Microsoft's free-offer documentation, cannot be reverted to the free amount with auto-pause. A deployment that requires paid overage is outside Profily's binding free-forever footprint.
+Do not switch the production-free database to **Continue using database for additional charges**. That setting permits paid overage and, per Microsoft's free-offer documentation, cannot be reverted to the free amount with auto-pause. A deployment that requires paid overage is outside the binding free-forever footprint.
 
 As documented by Microsoft for the current Azure SQL Database free offer, each eligible free-offer database receives a monthly allowance of:
 
@@ -14,13 +14,13 @@ As documented by Microsoft for the current Azure SQL Database free offer, each e
 - 32 GB of data storage; and
 - 32 GB of backup storage.
 
-The allowance resets each calendar month. The offer currently permits up to 10 free General Purpose databases per Azure subscription, but Profily must not depend on database sharding merely to evade capacity limits.
+The allowance resets each calendar month. The offer currently permits up to 10 free General Purpose databases per Azure subscription, but the application must not depend on database sharding merely to evade capacity limits.
 
 Canonical Microsoft reference: `https://learn.microsoft.com/azure/azure-sql/database/free-offer`
 
 ## Exhaustion behavior is an availability constraint
 
-With free-limit auto-pause selected, exhausting the monthly compute or storage allowance makes the database inaccessible until the next calendar month. Profily must treat this as an explicit degraded/unavailable state rather than retrying aggressively, provisioning paid capacity, or silently changing the exhaustion policy.
+With free-limit auto-pause selected, exhausting the monthly compute or storage allowance makes the database inaccessible until the next calendar month. The application must treat this as an explicit degraded/unavailable state rather than retrying aggressively, provisioning paid capacity, or silently changing the exhaustion policy.
 
 Operational consequences:
 
