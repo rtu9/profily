@@ -41,7 +41,7 @@ Validation evidence:
 - [x] Set every uploaded CI artifact/report/log retention period to exactly one day.
 - [x] Add concurrency cancellation for superseded branch/PR runs.
 - [x] Add least-privilege workflow permissions.
-- [ ] Separate validation from production deployment; deployment must require real Azure credentials/environment protection.
+- [x] Separate validation from production deployment; deployment must require real Azure credentials/environment protection.
 - [x] Add a CI contract test that fails if artifact retention exceeds one day or the Floci job disappears.
 
 Validation evidence:
@@ -49,7 +49,7 @@ Validation evidence:
 - CI run `36584779112` on commit `bbea74e70491c6eb192dc89b9197e0ed11359461`: full gate passed after the reference/agent-rule increment
 - artifact `ci-evidence-36584779112-1` created `2026-09-29T14:48:23Z` and expires `2026-09-30T14:48:22Z`, confirming one-day retention
 - CI run `36590387016` on commit `ad0e593302b2f8d52894228cdd0e1a144541b5d1`: full Floci AZ production gate passed after production Playwright was changed to execute the built API (`apps/api/dist/src/server.js`) rather than TypeScript source; production build, standard deterministic Playwright, and Floci-integrated production Playwright all passed
-- deployment/environment-protection acceptance remains unchecked until a real Azure deployment workflow is added
+- protected production deployment workflow is separate from CI, manually dispatched, uses the `production` environment and repository secrets without embedding secret values; CI run `36649402502` on commit `847edfc16c25b7a698351f29038fa090c78a9e38` passed the full deterministic gate after the validation evidence was recorded. Live Azure deployment remains an external-only gate below.
 
 ## Phase 2 — database and free-tier data architecture
 
@@ -215,3 +215,4 @@ These remain unchecked until real credentials/resources are supplied:
 | 2026-09-29 | `78f8c55` | `36583030143` | CI/Floci baseline | pass | Floci readiness + queue integration, disposable SQL Server/Prisma migrations, contract/lint/typecheck/tests/build and both Playwright suites passed. Evidence artifact retained one day. |
 | 2026-09-29 | `bbea74e` | `36584779112` | Reference audit + agent rules | pass | Full CI passed; all 98 reference Markdown files classified and portable engineering rules added without copying product-specific course/IDE scope. |
 | 2026-09-29 | `ad0e593` | `36590387016` | Built production Playwright path | pass | Full Floci AZ production gate passed with production Playwright executing the built web application and built API path. |
+| 2026-09-30 | `847edfc` | `36649402502` | Protected production deployment boundary | pass | Separate manual production workflow and environment/secret boundary were already committed; full deterministic CI passed on the evidence head. Live Azure deployment remains external-only. |
