@@ -89,6 +89,8 @@ if (!existsSync(ciWorkflowPath)) {
     "/_floci/health",
     "FLOCI_AZ_SERVICES_SQL_ACCEPT_EULA=Y",
     "FLOCI_AZ_SERVICES_SQL_DATA_PLANE_PROVIDER=managed",
+    "FLOCI_AZ_SERVICES_DOCKER_NETWORK=floci-ci",
+    "docker network create floci-ci",
     "devstoreaccount1-sql",
     "npm run test:e2e:floci",
     "retention-days: 1",
