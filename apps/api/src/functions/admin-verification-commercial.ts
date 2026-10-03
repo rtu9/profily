@@ -1,4 +1,4 @@
-import { getPrisma } from "@app/db";
+import { getDatabase } from "@app/db";
 import { CommissionPolicyBaseSchema } from "@app/domain";
 import { app } from "@azure/functions";
 import { z } from "zod";
@@ -56,7 +56,7 @@ app.http("admin-verification-commission-list", {
     try {
       await requireAdminPermission(request, "verification.policy");
       return success(
-        await getPrisma().verificationCommissionPolicy.findMany({
+        await getDatabase().verificationCommissionPolicy.findMany({
           orderBy: [{ currency: "asc" }, { effectiveFrom: "desc" }],
         }),
       );
@@ -74,8 +74,8 @@ app.http("admin-verification-commission-create", {
     try {
       const actor = await requireAdminPermission(request, "verification.policy");
       const input = await parseBody(request, PolicyCreate);
-      const prisma = getPrisma();
-      const created = await prisma.$transaction(async (tx) => {
+      const database = getDatabase();
+      const created = await database.$transaction(async (tx) => {
         // Policies are versioned rather than edited in place. Close currently
         // active policies for the same currency scope at the new start time so
         // quote selection is deterministic and old quotes remain immutable.
@@ -123,20 +123,20 @@ app.http("admin-verification-commission-update", {
       const actor = await requireAdminPermission(request, "verification.policy");
       const policyId = z.string().min(1).parse(request.params.policyId);
       const input = await parseBody(request, PolicyPatch);
-      const prisma = getPrisma();
-      const current = await prisma.verificationCommissionPolicy.findUniqueOrThrow({
+      const database = getDatabase();
+      const current = await database.verificationCommissionPolicy.findUniqueOrThrow({
         where: { id: policyId },
       });
       if (input.effectiveUntil && input.effectiveUntil <= current.effectiveFrom)
         throw new Error("commission_policy_end_before_start");
-      const policy = await prisma.verificationCommissionPolicy.update({
+      const policy = await database.verificationCommissionPolicy.update({
         where: { id: policyId },
         data: {
           ...(input.enabled !== undefined ? { enabled: input.enabled } : {}),
           ...(input.effectiveUntil !== undefined ? { effectiveUntil: input.effectiveUntil } : {}),
         },
       });
-      await prisma.auditLog.create({
+      await database.auditLog.create({
         data: {
           actorIdentityId: actor.identityId,
           action: "verification.commission_policy.update",
@@ -153,7 +153,7 @@ app.http("admin-verification-commission-update", {
 });
 
 async function readSetting(key: string): Promise<string | null> {
-  return (await getPrisma().appSetting.findUnique({ where: { key } }))?.valueText ?? null;
+  return (await getDatabase().appSetting.findUnique({ where: { key } }))?.valueText ?? null;
 }
 
 app.http("admin-verification-commercial-settings-get", {
@@ -189,8 +189,8 @@ app.http("admin-verification-commercial-settings-put", {
     try {
       const actor = await requireAdminPermission(request, "verification.policy");
       const input = await parseBody(request, Settings);
-      const prisma = getPrisma();
-      await prisma.$transaction(async (tx) => {
+      const database = getDatabase();
+      await database.$transaction(async (tx) => {
         for (const [key, value, valueType] of [
           ["verification.quoteTtlMinutes", String(input.quoteTtlMinutes), "number"],
           [

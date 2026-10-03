@@ -1,5 +1,7 @@
 # Product audit and missed-scenario additions
 
+> Historical audit snapshot. Current provider and deployment decisions are defined by the active completion plan and PAYMENTS.md.
+
 **Audit date:** 10 September 2026  
 **Status:** Normative. Where this document conflicts with an older statement in `PRD.md`, this document wins.
 

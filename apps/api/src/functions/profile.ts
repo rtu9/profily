@@ -1,4 +1,4 @@
-import { CandidateRepository, getPrisma, IdentityRepository, SchemaRepository } from "@app/db";
+import { CandidateRepository, getDatabase, IdentityRepository, SchemaRepository } from "@app/db";
 import { PersonaSchema, VerificationCategorySchema } from "@app/domain";
 import { app, type HttpRequest } from "@azure/functions";
 import { z } from "zod";
@@ -92,15 +92,15 @@ export async function verifierProfileHandler(request: HttpRequest) {
   try {
     const session = await requireSession(request);
     if (session.persona !== "verifier") throw new Error("forbidden");
-    const prisma = getPrisma();
+    const database = getDatabase();
     if (request.method === "GET") {
       return success(
-        await prisma.verifierProfile.findUnique({ where: { identityId: session.identityId } }),
+        await database.verifierProfile.findUnique({ where: { identityId: session.identityId } }),
       );
     }
     const input = await parseBody(request, VerifierProfileInput);
     return success(
-      await prisma.verifierProfile.upsert({
+      await database.verifierProfile.upsert({
         where: { identityId: session.identityId },
         update: {
           organizationName: input.organizationName,

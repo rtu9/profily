@@ -4,8 +4,8 @@ import { randomUUID } from "node:crypto";
 import { test } from "node:test";
 import {
   CandidateRepository,
-  disconnectPrisma,
-  getPrisma,
+  disconnectDatabase,
+  getDatabase,
   IdentityRepository,
   SchemaRepository,
 } from "@app/db";
@@ -66,7 +66,7 @@ function makeRequest(options: {
 }
 
 test("Production-backed candidate flow: persistence, dynamic fields, settings toggle", async () => {
-  const prisma = getPrisma();
+  const database = getDatabase();
   const identityRepo = new IdentityRepository();
   const candidateRepo = new CandidateRepository();
 
@@ -79,7 +79,7 @@ test("Production-backed candidate flow: persistence, dynamic fields, settings to
   });
   await identityRepo.setPersona(identity.id, "candidate");
 
-  const profile = await prisma.candidateProfile.update({
+  const profile = await database.candidateProfile.update({
     where: { identityId: identity.id },
     data: {
       headline: "Senior Cloud Engineer",
@@ -88,7 +88,7 @@ test("Production-backed candidate flow: persistence, dynamic fields, settings to
     },
   });
 
-  const skillsField = await prisma.profileFieldDefinition.create({
+  const skillsField = await database.profileFieldDefinition.create({
     data: {
       key: `contract.skill_${uid}`,
       label: `Contract Skill ${uid}`,
@@ -127,7 +127,7 @@ test("Production-backed candidate flow: persistence, dynamic fields, settings to
   const patchData = patchRes.jsonBody?.data as Record<string, unknown>;
   assert.equal(patchData.recruiterDiscoverable, false);
 
-  const dbProfile = await prisma.candidateProfile.findUnique({ where: { id: profile.id } });
+  const dbProfile = await database.candidateProfile.findUnique({ where: { id: profile.id } });
   assert.equal(dbProfile?.recruiterDiscoverable, false);
 
   const reenableReq = makeRequest({
@@ -137,12 +137,14 @@ test("Production-backed candidate flow: persistence, dynamic fields, settings to
     body: { recruiterDiscoverable: true },
   });
   await candidateDashboard(reenableReq);
-  const reenabledProfile = await prisma.candidateProfile.findUnique({ where: { id: profile.id } });
+  const reenabledProfile = await database.candidateProfile.findUnique({
+    where: { id: profile.id },
+  });
   assert.equal(reenabledProfile?.recruiterDiscoverable, true);
 });
 
 test("Production-backed recruiter flow: unapproved restriction, candidate search, and candidate hide", async () => {
-  const prisma = getPrisma();
+  const database = getDatabase();
   const identityRepo = new IdentityRepository();
 
   const uid = randomUUID().slice(0, 8);
@@ -153,7 +155,7 @@ test("Production-backed recruiter flow: unapproved restriction, candidate search
   });
   await identityRepo.setPersona(recruiterIdentity.id, "recruiter");
 
-  const recruiterProfile = await prisma.recruiterProfile.findUniqueOrThrow({
+  const recruiterProfile = await database.recruiterProfile.findUniqueOrThrow({
     where: { identityId: recruiterIdentity.id },
   });
 
@@ -171,7 +173,7 @@ test("Production-backed recruiter flow: unapproved restriction, candidate search
   assert.equal(unapprovedRes.status, 403, "Unapproved recruiter must be rejected with 403");
   assert.equal(unapprovedRes.jsonBody?.error?.code, "forbidden");
 
-  await prisma.recruiterProfile.update({
+  await database.recruiterProfile.update({
     where: { id: recruiterProfile.id },
     data: { approvalStatus: "approved", approvedAt: new Date() },
   });
@@ -183,7 +185,7 @@ test("Production-backed recruiter flow: unapproved restriction, candidate search
     displayName: `Target Candidate ${candUid}`,
   });
   await identityRepo.setPersona(candIdentity.id, "candidate");
-  const candProfile = await prisma.candidateProfile.findUniqueOrThrow({
+  const candProfile = await database.candidateProfile.findUniqueOrThrow({
     where: { identityId: candIdentity.id },
   });
 
@@ -211,7 +213,7 @@ test("Production-backed recruiter flow: unapproved restriction, candidate search
   const hideData = hideRes.jsonBody?.data as Record<string, unknown>;
   assert.equal(hideData.hidden, true);
 
-  const blacklisted = await prisma.recruiterCandidateBlacklist.findUnique({
+  const blacklisted = await database.recruiterCandidateBlacklist.findUnique({
     where: {
       recruiterId_candidateId: {
         recruiterId: recruiterProfile.id,
@@ -228,7 +230,7 @@ test("Production-backed recruiter flow: unapproved restriction, candidate search
 });
 
 test("Production-backed verifier flow: profile setup, approval requirement, and safe disbursement boundary", async () => {
-  const prisma = getPrisma();
+  const database = getDatabase();
   const identityRepo = new IdentityRepository();
 
   const uid = randomUUID().slice(0, 8);
@@ -265,12 +267,12 @@ test("Production-backed verifier flow: profile setup, approval requirement, and 
     email: `admin-${uid}@test.local`,
     displayName: "Admin Owner",
   });
-  const ownerRole = await prisma.adminRole.upsert({
+  const ownerRole = await database.adminRole.upsert({
     where: { name: "system-owner" },
     update: { systemOwner: true },
     create: { name: "system-owner", permissionsText: JSON.stringify(["*"]), systemOwner: true },
   });
-  await prisma.adminMembership.upsert({
+  await database.adminMembership.upsert({
     where: { identityId_roleId: { identityId: adminIdentity.id, roleId: ownerRole.id } },
     update: {},
     create: { identityId: adminIdentity.id, roleId: ownerRole.id },
@@ -292,22 +294,22 @@ test("Production-backed verifier flow: profile setup, approval requirement, and 
   const approvedData = approveVerifierRes.jsonBody?.data as Record<string, unknown>;
   assert.equal(approvedData.approvalStatus, "approved");
 
-  const disbursementCapability = await prisma.paymentCapabilityApproval.findUnique({
+  const disbursementCapability = await database.paymentCapabilityApproval.findUnique({
     where: {
       provider_capability: {
-        provider: "dodo",
+        provider: "razorpayx",
         capability: "verification_provider_disbursement",
       },
     },
   });
   assert.ok(
     disbursementCapability?.status !== "approved",
-    "Third-party Dodo Distribution disbursement must remain unapproved by default",
+    "Third-party RazorpayX disbursement must remain unapproved by default",
   );
 });
 
 test("Production-backed admin flow: RBAC enforcement, moderation lists, and profile schema", async () => {
-  const prisma = getPrisma();
+  const database = getDatabase();
   const identityRepo = new IdentityRepository();
   const schemaRepo = new SchemaRepository();
 
@@ -335,12 +337,12 @@ test("Production-backed admin flow: RBAC enforcement, moderation lists, and prof
     email: `sysadmin-${uid}@test.local`,
     displayName: "System Admin",
   });
-  const ownerRole = await prisma.adminRole.upsert({
+  const ownerRole = await database.adminRole.upsert({
     where: { name: "system-owner" },
     update: { systemOwner: true },
     create: { name: "system-owner", permissionsText: JSON.stringify(["*"]), systemOwner: true },
   });
-  await prisma.adminMembership.upsert({
+  await database.adminMembership.upsert({
     where: { identityId_roleId: { identityId: adminIdentity.id, roleId: ownerRole.id } },
     update: {},
     create: { identityId: adminIdentity.id, roleId: ownerRole.id },
@@ -362,7 +364,7 @@ test("Production-backed admin flow: RBAC enforcement, moderation lists, and prof
   assert.ok(Array.isArray(moderationData.verifiers));
 
   const customKey = `custom.skill_${uid}`;
-  const createdField = await prisma.profileFieldDefinition.create({
+  const createdField = await database.profileFieldDefinition.create({
     data: {
       key: customKey,
       label: `Custom Field ${uid}`,
@@ -404,5 +406,5 @@ test("Security & session hardening: cookie attributes, expiration, and tampering
 });
 
 test.after(async () => {
-  await disconnectPrisma();
+  await disconnectDatabase();
 });

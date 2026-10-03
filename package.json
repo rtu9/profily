@@ -12,16 +12,16 @@
     "packages/*"
   ],
   "scripts": {
-    "dev": "tsx scripts/dev.ts",
-    "dev:demo": "cross-env NEXT_PUBLIC_APP_MODE=demo npm run dev -w @app/web",
     "build": "npm run build -ws --if-present",
     "typecheck": "npm run db:generate && npm run typecheck -ws --if-present && tsc -p scripts/tsconfig.json --noEmit",
+    "verify:static": "tsx scripts/verify-static-output.ts",
     "lint": "biome check .",
     "format": "biome check --write .",
-    "test": "npm run test:domain && npm run test:contracts",
+    "test": "npm run test:domain && npm run test:integrations && npm run test:contracts",
     "test:domain": "tsx --test packages/domain/src/**/*.test.ts",
+    "test:integrations": "tsx --test packages/integrations/src/**/*.test.ts",
     "test:contracts": "tsx --test tests/contracts/**/*.test.ts",
-    "test:e2e": "playwright test",
+    "test:e2e": "tsx scripts/test-e2e.ts",
     "verify": "npm run contract && npm run lint && npm run typecheck && npm run test",
     "contract": "tsx scripts/verify-repo-contract.ts",
     "deploy:azure": "tsx scripts/deploy-azure.ts",
@@ -32,16 +32,18 @@
     "db:seed": "npm run db:seed -w @app/db",
     "postinstall": "npm run db:generate",
     "ci": "npm run verify && npm run build && npm run test:e2e",
-    "start": "tsx scripts/start-production.ts",
+    "start": "node -e \"throw new Error('Use the deployed Static Web Apps artifact and managed Functions boundary')\"",
     "test:e2e:production": "playwright test --config playwright.prod.config.ts",
-    "test:e2e:floci": "tsx scripts/test-e2e-floci.ts"
+    "test:e2e:floci": "tsx scripts/test-e2e-floci.ts",
+    "deploy:floci-functions": "tsx scripts/deploy-floci-functions.ts"
   },
   "devDependencies": {
     "@azure/static-web-apps-cli": "2.0.10",
     "@biomejs/biome": "2.5.12",
     "@playwright/test": "1.55.0",
+    "@types/archiver": "^8.0.0",
     "@types/node": "22.15.29",
-    "cross-env": "7.0.3",
+    "archiver": "^8.0.0",
     "tsx": "4.20.5",
     "typescript": "5.9.3"
   }

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { getPrisma, IdentityRepository } from "@app/db";
+import { getDatabase, IdentityRepository } from "@app/db";
 import { cookieName } from "@app/shared";
 import { expect, test } from "@playwright/test";
 import { signSession } from "../../apps/api/src/auth";
@@ -11,7 +11,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     page,
     context,
   }) => {
-    const prisma = getPrisma();
+    const database = getDatabase();
     const identityRepo = new IdentityRepository();
     const uid = randomUUID().slice(0, 8);
 
@@ -29,17 +29,17 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     });
     await identityRepo.setPersona(identity.id, "candidate");
 
-    const profile = await prisma.candidateProfile.findUniqueOrThrow({
+    const profile = await database.candidateProfile.findUniqueOrThrow({
       where: { identityId: identity.id },
     });
-    await prisma.candidateProfile.update({
+    await database.candidateProfile.update({
       where: { id: profile.id },
       data: { recruiterDiscoverable: false, autoApplyEnabled: false },
     });
 
     // Create a dynamic profile field in DB
     const fieldKey = `http_skill_${uid}`;
-    const fieldDef = await prisma.profileFieldDefinition.create({
+    const fieldDef = await database.profileFieldDefinition.create({
       data: {
         key: fieldKey,
         label: `Skill ${uid}`,
@@ -52,16 +52,16 @@ test.describe("True HTTP Production-backed E2E flows", () => {
 
     // Create an application history item in DB
     const portal =
-      (await prisma.portal.findFirst()) ??
-      (await prisma.portal.create({
+      (await database.portal.findFirst()) ??
+      (await database.portal.create({
         data: {
           domain: `portal-${uid}.example.com`,
           displayName: `Portal ${uid}`,
           enabled: true,
         },
       }));
-    const cycle = await prisma.discoveryCycle.create({ data: { status: "completed" } });
-    const jobSnapshot = await prisma.jobSnapshot.create({
+    const cycle = await database.discoveryCycle.create({ data: { status: "completed" } });
+    const jobSnapshot = await database.jobSnapshot.create({
       data: {
         cycleId: cycle.id,
         portalId: portal.id,
@@ -72,7 +72,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
         fingerprint: `fp-${uid}`,
       },
     });
-    await prisma.applicationLedger.create({
+    await database.applicationLedger.create({
       data: {
         candidateId: profile.id,
         jobSnapshotId: jobSnapshot.id,
@@ -114,7 +114,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     await expect
       .poll(
         async () => {
-          const updated = await prisma.candidateProfile.findUnique({ where: { id: profile.id } });
+          const updated = await database.candidateProfile.findUnique({ where: { id: profile.id } });
           return updated?.recruiterDiscoverable;
         },
         { timeout: 10_000 },
@@ -134,7 +134,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     await expect
       .poll(
         async () => {
-          const updated = await prisma.candidateProfile.findUnique({ where: { id: profile.id } });
+          const updated = await database.candidateProfile.findUnique({ where: { id: profile.id } });
           return updated?.autoApplyEnabled;
         },
         { timeout: 10_000 },
@@ -156,7 +156,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     await expect
       .poll(
         async () => {
-          const val = await prisma.candidateFieldValue.findFirst({
+          const val = await database.candidateFieldValue.findFirst({
             where: { candidateId: profile.id, fieldDefinitionId: fieldDef.id },
           });
           return val?.valueText;
@@ -179,7 +179,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     page,
     context,
   }) => {
-    const prisma = getPrisma();
+    const database = getDatabase();
     const identityRepo = new IdentityRepository();
     const uid = randomUUID().slice(0, 8);
 
@@ -197,11 +197,11 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     });
     await identityRepo.setPersona(recruiterIdentity.id, "recruiter");
 
-    const recruiterProfile = await prisma.recruiterProfile.findUniqueOrThrow({
+    const recruiterProfile = await database.recruiterProfile.findUniqueOrThrow({
       where: { identityId: recruiterIdentity.id },
     });
     // Ensure recruiter is initially pending
-    await prisma.recruiterProfile.update({
+    await database.recruiterProfile.update({
       where: { id: recruiterProfile.id },
       data: { approvalStatus: "pending", organizationName: `Tech Talent ${uid}` },
     });
@@ -228,7 +228,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     );
 
     // 4. Approve recruiter in DB
-    await prisma.recruiterProfile.update({
+    await database.recruiterProfile.update({
       where: { id: recruiterProfile.id },
       data: { approvalStatus: "approved" },
     });
@@ -240,14 +240,14 @@ test.describe("True HTTP Production-backed E2E flows", () => {
       displayName: `Candidate Target ${uid}`,
     });
     await identityRepo.setPersona(candIdentity.id, "candidate");
-    const candProfile = await prisma.candidateProfile.findUniqueOrThrow({
+    const candProfile = await database.candidateProfile.findUniqueOrThrow({
       where: { identityId: candIdentity.id },
     });
-    await prisma.candidateProfile.update({
+    await database.candidateProfile.update({
       where: { id: candProfile.id },
       data: { recruiterDiscoverable: true },
     });
-    await prisma.candidateEmployment.create({
+    await database.candidateEmployment.create({
       data: {
         candidateId: candProfile.id,
         organization: `Acme Corp ${uid}`,
@@ -288,7 +288,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     await expect
       .poll(
         async () => {
-          return await prisma.recruiterCandidateBlacklist.findUnique({
+          return await database.recruiterCandidateBlacklist.findUnique({
             where: {
               recruiterId_candidateId: {
                 recruiterId: recruiterProfile.id,
@@ -312,7 +312,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     page,
     context,
   }) => {
-    const prisma = getPrisma();
+    const database = getDatabase();
     const identityRepo = new IdentityRepository();
     const uid = randomUUID().slice(0, 8);
 
@@ -323,7 +323,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
       displayName: `Verification Candidate ${uid}`,
     });
     await identityRepo.setPersona(candIdentity.id, "candidate");
-    const candProfile = await prisma.candidateProfile.findUniqueOrThrow({
+    const candProfile = await database.candidateProfile.findUniqueOrThrow({
       where: { identityId: candIdentity.id },
     });
 
@@ -334,10 +334,10 @@ test.describe("True HTTP Production-backed E2E flows", () => {
       displayName: `Verification Recruiter ${uid}`,
     });
     await identityRepo.setPersona(recIdentity.id, "recruiter");
-    const recProfile = await prisma.recruiterProfile.findUniqueOrThrow({
+    const recProfile = await database.recruiterProfile.findUniqueOrThrow({
       where: { identityId: recIdentity.id },
     });
-    await prisma.recruiterProfile.update({
+    await database.recruiterProfile.update({
       where: { id: recProfile.id },
       data: { approvalStatus: "approved", organizationName: `Hiring Inc ${uid}` },
     });
@@ -349,7 +349,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
       displayName: `Verifier Specialist ${uid}`,
     });
     await identityRepo.setPersona(verIdentity.id, "verifier");
-    const verProfile = await prisma.verifierProfile.create({
+    const verProfile = await database.verifierProfile.create({
       data: {
         identityId: verIdentity.id,
         organizationName: `Global Verify Org ${uid}`,
@@ -359,7 +359,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
       },
     });
 
-    const offering = await prisma.verifierOffering.create({
+    const offering = await database.verifierOffering.create({
       data: {
         verifierId: verProfile.id,
         key: `emp-ver-${uid}`,
@@ -403,12 +403,12 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     }
 
     // Directly verify or create paid ticket for workflow completion
-    let ticket = await prisma.verificationTicket.findFirst({
+    let ticket = await database.verificationTicket.findFirst({
       where: { requesterIdentityId: recIdentity.id },
       include: { candidates: true },
     });
     if (!ticket) {
-      ticket = await prisma.verificationTicket.create({
+      ticket = await database.verificationTicket.create({
         data: {
           requesterIdentityId: recIdentity.id,
           verifierId: verProfile.id,
@@ -432,7 +432,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
         include: { candidates: true },
       });
     } else {
-      await prisma.verificationTicket.update({
+      await database.verificationTicket.update({
         where: { id: ticket.id },
         data: { status: "in_progress", paymentStatus: "paid" },
       });
@@ -461,7 +461,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     await expect
       .poll(
         async () => {
-          const item = await prisma.verificationTicketCandidate.findUnique({
+          const item = await database.verificationTicketCandidate.findUnique({
             where: { id: ticketCandidate.id },
           });
           return item?.consentStatus;
@@ -493,7 +493,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     await expect
       .poll(
         async () => {
-          const item = await prisma.verificationTicketCandidate.findUnique({
+          const item = await database.verificationTicketCandidate.findUnique({
             where: { id: ticketCandidate.id },
           });
           return item?.verificationStatus;
@@ -502,7 +502,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
       )
       .toBe("approved");
 
-    const audit = await prisma.auditLog.findFirst({
+    const audit = await database.auditLog.findFirst({
       where: {
         entityType: "VerificationTicketCandidate",
         entityId: ticketCandidate.id,
@@ -516,7 +516,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     page,
     context,
   }) => {
-    const prisma = getPrisma();
+    const database = getDatabase();
     const identityRepo = new IdentityRepository();
     const uid = randomUUID().slice(0, 8);
 
@@ -549,12 +549,12 @@ test.describe("True HTTP Production-backed E2E flows", () => {
       email: `admin-${uid}@test.local`,
       displayName: `Platform Admin ${uid}`,
     });
-    const ownerRole = await prisma.adminRole.upsert({
+    const ownerRole = await database.adminRole.upsert({
       where: { name: "system-owner" },
       update: { systemOwner: true },
       create: { name: "system-owner", permissionsText: JSON.stringify(["*"]), systemOwner: true },
     });
-    await prisma.adminMembership.upsert({
+    await database.adminMembership.upsert({
       where: { identityId_roleId: { identityId: adminIdentity.id, roleId: ownerRole.id } },
       update: {},
       create: { identityId: adminIdentity.id, roleId: ownerRole.id },
@@ -566,7 +566,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
       email: `mod-rec-${uid}@test.local`,
       displayName: `Mod Recruiter ${uid}`,
     });
-    const recProfile = await prisma.recruiterProfile.create({
+    const recProfile = await database.recruiterProfile.create({
       data: {
         identityId: recIdentity.id,
         organizationName: `Mod Corp ${uid}`,
@@ -579,7 +579,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
       email: `mod-ver-${uid}@test.local`,
       displayName: `Mod Verifier ${uid}`,
     });
-    const verProfile = await prisma.verifierProfile.create({
+    const verProfile = await database.verifierProfile.create({
       data: {
         identityId: verIdentity.id,
         organizationName: `Audit Corp ${uid}`,
@@ -615,7 +615,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     await expect
       .poll(
         async () => {
-          const updated = await prisma.recruiterProfile.findUnique({
+          const updated = await database.recruiterProfile.findUnique({
             where: { id: recProfile.id },
           });
           return updated?.approvalStatus;
@@ -637,7 +637,9 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     await expect
       .poll(
         async () => {
-          const updated = await prisma.verifierProfile.findUnique({ where: { id: verProfile.id } });
+          const updated = await database.verifierProfile.findUnique({
+            where: { id: verProfile.id },
+          });
           return updated?.approvalStatus;
         },
         { timeout: 10_000 },
@@ -664,7 +666,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     await expect
       .poll(
         async () => {
-          return await prisma.profileFieldDefinition.findUnique({ where: { key: testFieldKey } });
+          return await database.profileFieldDefinition.findUnique({ where: { key: testFieldKey } });
         },
         { timeout: 10_000 },
       )

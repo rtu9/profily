@@ -1,5 +1,7 @@
 # Azure SQL free production profile
 
+> Historical profile retained for audit context. Current database access is Kysely and current deterministic validation uses Floci-managed SQL; see AZURE-SQL-FREE-OFFER.md and the accepted Kysely ADR.
+
 This document defines the database operating envelope for the application's **free-forever production profile**. It is an architecture constraint, not a recommendation to silently fall through to paid capacity.
 
 ## Required Azure SQL configuration

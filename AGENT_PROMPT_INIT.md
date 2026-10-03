@@ -1,5 +1,7 @@
 # Agent initialization prompt
 
+> Historical prompt. The current authority is AGENTS.md, the accepted Kysely ADR, the production completion plan, and LOCAL-PRODUCTION-HANDOFF.md.
+
 You are taking over a release-candidate TypeScript monorepo for a configurable structured-hiring platform. Treat the repository as the source of truth; do not assume prior claims of “production ready” are correct.
 
 Start by reading, in this order:

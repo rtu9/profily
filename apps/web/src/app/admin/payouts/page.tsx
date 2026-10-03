@@ -91,7 +91,7 @@ export default function PayoutsAdmin() {
       });
       setSelected(new Set());
       setMessage(
-        "Dodo payout batch created. Submit it only after the verifier has an approved Dodo recipient reference and the Dodo disbursement capability is available.",
+        "RazorpayX payout batch created. Submit it only after the verifier has an approved recipient reference and the disbursement capability is available.",
       );
       await refresh();
     } catch (error) {
@@ -107,11 +107,7 @@ export default function PayoutsAdmin() {
         `admin/verifier-payouts/${encodeURIComponent(payoutId)}/submit`,
         { method: "POST" },
       );
-      setMessage(
-        result.providerStatus === "api_unavailable"
-          ? "The batch is ready, but Dodo's third-party disbursement API is not publicly available in the current adapter."
-          : `Payout submitted to Dodo: ${result.providerStatus}`,
-      );
+      setMessage(`Payout submitted to RazorpayX: ${result.providerStatus}`);
       await refresh();
     } catch (error) {
       setError(error instanceof Error ? error.message : "Could not submit payout");
@@ -135,9 +131,8 @@ export default function PayoutsAdmin() {
       <div>
         <h1 className="text-4xl font-bold">Verifier payouts</h1>
         <p className="opacity-70">
-          BGV earnings are accumulated as immutable payables and grouped into Dodo-only payout
-          batches. The platform does not silently fall back to a bank transfer or another payment
-          processor.
+          BGV earnings are accumulated as immutable payables and grouped into RazorpayX payout
+          batches. The platform does not silently fall back to a bank transfer or another provider.
         </p>
       </div>
       {error && (
@@ -152,9 +147,8 @@ export default function PayoutsAdmin() {
       )}
       <div className="alert alert-warning">
         <span>
-          Dodo currently documents merchant settlement payouts but not a public merchant-initiated
-          third-party disbursement API. Batches can be prepared now; submission remains
-          capability-gated until Dodo exposes/approves the required verifier payout interface.
+          RazorpayX disbursement is independently capability-gated. Configure and verify the
+          recipient reference before submitting a batch; provider errors remain visible for review.
         </span>
       </div>
 
@@ -183,7 +177,7 @@ export default function PayoutsAdmin() {
               disabled={!selectionValid}
               onClick={() => void createBatch()}
             >
-              Create Dodo payout batch ({selectedItems.length})
+              Create RazorpayX payout batch ({selectedItems.length})
             </button>
           </div>
           <div className="overflow-x-auto">
@@ -234,7 +228,7 @@ export default function PayoutsAdmin() {
 
       <div className="card bg-base-200 border border-base-300">
         <div className="card-body">
-          <h2 className="card-title">Dodo payout batches</h2>
+          <h2 className="card-title">RazorpayX payout batches</h2>
           <div className="overflow-x-auto">
             <table className="table">
               <thead>
@@ -243,8 +237,8 @@ export default function PayoutsAdmin() {
                   <th>Verifier</th>
                   <th>Amount</th>
                   <th>Status</th>
-                  <th>Dodo status</th>
-                  <th>Dodo payout ID</th>
+                  <th>Provider status</th>
+                  <th>Provider payout ID</th>
                   <th />
                 </tr>
               </thead>

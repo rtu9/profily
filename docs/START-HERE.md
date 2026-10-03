@@ -18,7 +18,7 @@ The latest explicit user instruction overrides older repository documents. Old p
 
 ## Fixed product/platform choices
 
-The production-free target is Azure Static Web Apps Free plus an eligible Azure SQL free-offer database. Kysely with its built-in MSSQL dialect is the target application database layer. Prisma must be removed after query/migration parity is validated; it must not remain as a runtime or migration fallback. CI uses Floci AZ for Azure-compatible validation and disposable SQL Server for the actual TDS/Kysely data plane.
+The production-free target is Azure Static Web Apps Free plus an eligible Azure SQL free-offer database. Kysely with its built-in MSSQL dialect is the application database layer. CI uses Floci AZ for Azure-compatible validation, including its managed SQL data plane and hosted Functions runtime.
 
 Customer payment intake is Razorpay. Background-verifier payout is an independent RazorpayX boundary. Both remain provider-neutral at application/domain boundaries and retain original provider identity for reconciliation. There is no Dodo fallback.
 

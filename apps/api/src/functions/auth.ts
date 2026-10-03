@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { getPrisma, IdentityRepository } from "@app/db";
+import { getDatabase, IdentityRepository } from "@app/db";
 import {
   encryptSecret,
   exchangeGoogleCode,
@@ -75,20 +75,20 @@ app.http("google-callback", {
       const selectedIdentity = await identities.setPersona(identity.id, persona);
       const ownerEmail = process.env.OWNER_GOOGLE_EMAIL?.trim().toLowerCase();
       if (ownerEmail && ownerEmail === identity.normalizedEmail) {
-        const prisma = getPrisma();
-        const ownerRole = await prisma.adminRole.upsert({
+        const database = getDatabase();
+        const ownerRole = await database.adminRole.upsert({
           where: { name: "system-owner" },
           update: { permissionsText: '["*"]', systemOwner: true },
           create: { name: "system-owner", permissionsText: '["*"]', systemOwner: true },
         });
-        await prisma.adminMembership.upsert({
+        await database.adminMembership.upsert({
           where: { identityId_roleId: { identityId: identity.id, roleId: ownerRole.id } },
           update: {},
           create: { identityId: identity.id, roleId: ownerRole.id },
         });
       }
       if (result.tokens.refresh_token) {
-        await getPrisma().oAuthCredential.upsert({
+        await getDatabase().oAuthCredential.upsert({
           where: { identityId: identity.id },
           update: {
             encryptedRefreshToken: encryptSecret(
@@ -114,7 +114,7 @@ app.http("google-callback", {
       });
       let destination = persona === "candidate" ? "/candidate" : "/recruiter";
       if (persona === "verifier") {
-        const verifierProfile = await getPrisma().verifierProfile.findUnique({
+        const verifierProfile = await getDatabase().verifierProfile.findUnique({
           where: { identityId: selectedIdentity.id },
           select: { id: true },
         });

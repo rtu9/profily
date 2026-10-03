@@ -2,26 +2,29 @@
 
 ## Production target
 
-Use Azure Static Web Apps Free for the statically exported Next.js UI and managed Node 22 Functions API. Use Azure SQL Database with the current free database allowance configured to auto-pause on free-limit exhaustion where supported by the subscription. Use Azure Queue Storage for work messages. Use Azure Container Apps Jobs for finite Playwright work with zero idle replicas. Worker images use a provider-neutral OCI reference. Set `WORKER_IMAGE` when deploying manually; CI environments may compute `WORKER_IMAGE` from their own runtime metadata before invoking deployment. The application does not require a source-hosting provider.
+The free-only target is Azure Static Web Apps Free for `apps/web/out`, Floci-hosted Azure Functions for deterministic integration validation, and Azure SQL's eligible free offer for the system of record. Storage/queues are configured from Azure outputs. Browser automation remains a bounded replaceable worker capability; the free-only profile must not add an idle paid service merely to claim it is deployed.
 
-The exact free allowances are external policy and must be rechecked at deploy time. Terraform variables expose SKUs and safety behavior; the default configuration is cost-minimizing and must not silently upgrade to a paid SKU.
+The deployed API boundary is the managed Functions application. Do not run `next dev`, a custom Node API server, or a direct source-level API bridge as production evidence. CI builds the API, packages `apps/api/dist/src`, deploys a wildcard HTTP Function through Floci, and exercises the built static export through `scripts/serve-swa-static.ts`.
 
-## Local development
+## Local Floci validation
 
-`npm run dev` is a TypeScript orchestrator around Docker Compose Watch. It starts Floci-AZ, waits for health, writes local service configuration and starts web/API services. Floci-AZ is the preferred emulator for Storage/Functions/control-plane behavior. Its SQL and Terraform coverage evolves; a known open Azure SQL/azurerm issue existed during this handoff, so do not hide a failed local Terraform apply by changing the production architecture. Keep local runtime integration, Terraform syntax validation and authenticated Azure plan as separate quality gates until upstream compatibility permits all three to converge.
+Set the required identity, Floci image/endpoint, storage, session/encryption, and SQL values in an untracked `.env`. Start Floci AZ with Functions enabled and the managed SQL data plane. Then run migrations, build the workspaces/static export, package Functions, and run the Floci E2E command. The command must stop when Floci, SQL, or required environment values are unavailable; do not substitute a standalone MSSQL container or a mock Functions host.
 
-Demo mode is the zero-credential path and uses browser PGlite plus deterministic identity. It is the default E2E target.
+```sh
+npm ci
+npm run db:migrate
+npm run build
+npm run test:e2e:floci
+```
 
-## CLI production flow
+The CI workflow is the canonical reproducible recipe because it creates the Floci Docker network, provisions Floci-managed SQL, applies checked-in Kysely migrations, and records one-day evidence artifacts.
 
-The deployment orchestrator performs preflight checks, reads the active Azure subscription, derives/accepts resource names, runs Terraform, obtains Static Web Apps deployment credentials through Azure CLI/Terraform outputs, uses the provider-neutral `WORKER_IMAGE` OCI target, builds/pushes the image, configures the Container Apps Job, builds web/API workspaces, configures application settings, and invokes the Static Web Apps CLI. It never writes third-party secrets into source control.
+## Azure release flow
 
-CI is provider-neutral. A CI runner should execute `npm ci` and `npm run ci`, then call the deployment command with its normal Azure authentication. Provider-specific repository identifiers must not be added to application configuration; a CI service may compute `WORKER_IMAGE` in its own job before invoking deployment.
+Review the IaC plan for free-only resource types and SKUs, confirm the subscription/tenant, configure secrets through Azure/GitHub/provider secret stores, apply migrations to the real SQL target, deploy the static artifact and Functions package, and validate health/readiness from the public hostname. Never write credentials or Terraform state to the repository.
 
-## Launch prerequisites outside automation
+The custom hostname is configured only after the target SWA resource is known. Use the Azure CLI to request `AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN`, retrieve Azure's current DNS/TLS validation values, and save the exact operator instructions in a separate untracked Markdown file. Do not invent DNS records or mark the custom-domain gate complete without the real Azure response.
 
-Google OAuth restricted-scope approval/security assessment, Dodo merchant approval for the actual the platform SaaS product, privacy/terms pages and jurisdictional employment/background-screening review are launch gates. DNS/custom-domain configuration can be automated after the domain is known; the repository does not guess one.
+## External prerequisites
 
-### Floci-AZ image selection
-
-The emulator image is configured by `FLOCI_AZ_IMAGE`; it is never embedded in application source. `.env.example` follows the upstream stable `latest` stream for convenience. Before a reproducible CI/release verification, resolve a known-good Floci-AZ release and pin `FLOCI_AZ_IMAGE` in the environment used for that run. Changing the emulator image must not change production Terraform resources or application semantics.
+Google consent/approval, Razorpay/RazorpayX account capabilities, AgentOrbit credentials, Azure subscription quota/free-offer eligibility, and DNS ownership are external gates. Documentation and Floci tests do not prove those account-level conditions.

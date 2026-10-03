@@ -1,17 +1,18 @@
-import { getPrisma } from "@app/db";
+import { getDatabase } from "@app/db";
 import {
   calculateVerificationQuote,
   splitVerificationQuote,
   VerificationCategorySchema,
 } from "@app/domain";
+import { getEnv } from "@app/shared";
 import { app } from "@azure/functions";
 import { z } from "zod";
 import { requireSession } from "../auth.js";
 import { parseBody, success, toError } from "../http.js";
-import { dodo } from "../runtime.js";
+import { razorpay } from "../runtime.js";
 
 async function setting(key: string): Promise<string | null> {
-  return (await getPrisma().appSetting.findUnique({ where: { key } }))?.valueText ?? null;
+  return (await getDatabase().appSetting.findUnique({ where: { key } }))?.valueText ?? null;
 }
 
 app.http("verification-offerings", {
@@ -21,7 +22,7 @@ app.http("verification-offerings", {
   handler: async (request) => {
     try {
       await requireSession(request);
-      const offerings = await getPrisma().verifierOffering.findMany({
+      const offerings = await getDatabase().verifierOffering.findMany({
         where: { active: true, verifier: { approvalStatus: "approved" } },
         include: {
           verifier: {
@@ -50,11 +51,11 @@ app.http("verification-me", {
   handler: async (request) => {
     try {
       const session = await requireSession(request);
-      const prisma = getPrisma();
+      const database = getDatabase();
       const [candidate, verifier, requested] = await Promise.all([
-        prisma.candidateProfile.findUnique({ where: { identityId: session.identityId } }),
-        prisma.verifierProfile.findUnique({ where: { identityId: session.identityId } }),
-        prisma.verificationTicket.findMany({
+        database.candidateProfile.findUnique({ where: { identityId: session.identityId } }),
+        database.verifierProfile.findUnique({ where: { identityId: session.identityId } }),
+        database.verificationTicket.findMany({
           where: { requesterIdentityId: session.identityId },
           include: {
             verifier: { select: { organizationName: true } },
@@ -74,7 +75,7 @@ app.http("verification-me", {
       ]);
 
       const candidateItems = candidate
-        ? await prisma.verificationTicketCandidate.findMany({
+        ? await database.verificationTicketCandidate.findMany({
             where: { candidateId: candidate.id },
             include: {
               ticket: {
@@ -87,7 +88,7 @@ app.http("verification-me", {
         : [];
 
       const verifierItems = verifier
-        ? await prisma.verificationTicketCandidate.findMany({
+        ? await database.verificationTicketCandidate.findMany({
             where: { ticket: { verifierId: verifier.id } },
             include: {
               candidate: { include: { identity: { select: { displayName: true } } } },
@@ -133,18 +134,18 @@ app.http("verification-ticket-create", {
       const session = await requireSession(request);
       if (session.persona !== "recruiter") throw new Error("forbidden");
       const input = await parseBody(request, Create);
-      const prisma = getPrisma();
-      const recruiter = await prisma.recruiterProfile.findUniqueOrThrow({
+      const database = getDatabase();
+      const recruiter = await database.recruiterProfile.findUniqueOrThrow({
         where: { identityId: session.identityId },
       });
       if (recruiter.approvalStatus !== "approved") throw new Error("recruiter_not_approved");
-      const offering = await prisma.verifierOffering.findUniqueOrThrow({
+      const offering = await database.verifierOffering.findUniqueOrThrow({
         where: { id: input.offeringId },
         include: { verifier: true },
       });
       if (!offering.active || offering.verifier.approvalStatus !== "approved")
         throw new Error("verifier_offering_unavailable");
-      const candidateCount = await prisma.candidateProfile.count({
+      const candidateCount = await database.candidateProfile.count({
         where: { id: { in: input.candidateIds } },
       });
       if (candidateCount !== input.candidateIds.length) throw new Error("candidate_not_found");
@@ -157,11 +158,11 @@ app.http("verification-ticket-create", {
       };
       const [specificPolicy, globalPolicy, quoteTtlRaw, requesterDeadlineRaw, defaultDeadlineRaw] =
         await Promise.all([
-          prisma.verificationCommissionPolicy.findFirst({
+          database.verificationCommissionPolicy.findFirst({
             where: { ...activeWindow, currency: offering.currency },
             orderBy: { effectiveFrom: "desc" },
           }),
-          prisma.verificationCommissionPolicy.findFirst({
+          database.verificationCommissionPolicy.findFirst({
             where: { ...activeWindow, currency: null },
             orderBy: { effectiveFrom: "desc" },
           }),
@@ -200,7 +201,7 @@ app.http("verification-ticket-create", {
       const deadlineAt =
         input.deadlineAt ?? (defaultHours ? new Date(Date.now() + defaultHours * 3_600_000) : null);
 
-      const ticket = await prisma.verificationTicket.create({
+      const ticket = await database.verificationTicket.create({
         data: {
           requesterIdentityId: session.identityId,
           verifierId: offering.verifierId,
@@ -249,27 +250,25 @@ app.http("verification-ticket-checkout", {
       const session = await requireSession(request);
       if (session.persona !== "recruiter") throw new Error("forbidden");
       const ticketId = z.string().min(1).parse(request.params.ticketId);
-      const prisma = getPrisma();
-      const [ticket, identity, recruiter, approval, productId, minRaw, maxRaw] = await Promise.all([
-        prisma.verificationTicket.findUniqueOrThrow({ where: { id: ticketId } }),
-        prisma.identity.findUniqueOrThrow({ where: { id: session.identityId } }),
-        prisma.recruiterProfile.findUniqueOrThrow({ where: { identityId: session.identityId } }),
-        prisma.paymentCapabilityApproval.findUnique({
+      const database = getDatabase();
+      const [ticket, identity, recruiter, approval, minRaw, maxRaw] = await Promise.all([
+        database.verificationTicket.findUniqueOrThrow({ where: { id: ticketId } }),
+        database.identity.findUniqueOrThrow({ where: { id: session.identityId } }),
+        database.recruiterProfile.findUniqueOrThrow({ where: { identityId: session.identityId } }),
+        database.paymentCapabilityApproval.findUnique({
           where: {
             provider_capability: {
-              provider: "dodo",
+              provider: "razorpay",
               capability: "verification_marketplace_collection",
             },
           },
         }),
-        setting("payments.dodo.verification.dynamicProductId"),
-        setting("payments.dodo.verification.minAmountMinor"),
-        setting("payments.dodo.verification.maxAmountMinor"),
+        setting("payments.razorpay.verification.minAmountMinor"),
+        setting("payments.razorpay.verification.maxAmountMinor"),
       ]);
       if (ticket.requesterIdentityId !== session.identityId) throw new Error("forbidden");
       if (recruiter.approvalStatus !== "approved") throw new Error("recruiter_not_approved");
       if (approval?.status !== "approved") throw new Error("verification_billing_not_approved");
-      if (!productId) throw new Error("verification_billing_product_missing");
       if (!ticket.totalBeforeTaxMinor || !ticket.quotedCurrency)
         throw new Error("verification_quote_missing");
       if (!ticket.quoteExpiresAt || ticket.quoteExpiresAt <= new Date())
@@ -279,23 +278,25 @@ app.http("verification-ticket-checkout", {
       const min = Number(minRaw || 0) || 0;
       const max = maxRaw ? Number(maxRaw) : null;
       if (ticket.totalBeforeTaxMinor < min || (max !== null && ticket.totalBeforeTaxMinor > max))
-        throw new Error("verification_amount_outside_dodo_product_bounds");
+        throw new Error("verification_amount_outside_configured_bounds");
 
-      const provider = await dodo();
+      const provider = await razorpay();
       const checkout = await provider.createCheckout({
-        productId,
+        productId: ticket.id,
         amountMinor: ticket.totalBeforeTaxMinor,
+        currency: ticket.quotedCurrency,
+        billingMode: "one_time",
         quantity: 1,
         customerEmail: identity.displayEmail,
         ...(identity.displayName ? { customerName: identity.displayName } : {}),
-        returnUrl: `${process.env.APP_ORIGIN ?? ""}/verification?checkout=returned&ticket=${encodeURIComponent(ticket.id)}`,
+        returnUrl: `${getEnv("APP_ORIGIN")}/verification?checkout=returned&ticket=${encodeURIComponent(ticket.id)}`,
         metadata: {
           purpose: "background_verification",
           verificationTicketId: ticket.id,
           requesterIdentityId: session.identityId,
         },
       });
-      await prisma.verificationTicket.update({
+      await database.verificationTicket.update({
         where: { id: ticket.id },
         data: {
           status: "payment_pending",
@@ -322,11 +323,11 @@ app.http("verification-ticket-candidate-consent", {
       const ticketId = z.string().min(1).parse(request.params.ticketId);
       const ticketCandidateId = z.string().min(1).parse(request.params.ticketCandidateId);
       const input = await parseBody(request, ConsentInput);
-      const prisma = getPrisma();
-      const candidate = await prisma.candidateProfile.findUniqueOrThrow({
+      const database = getDatabase();
+      const candidate = await database.candidateProfile.findUniqueOrThrow({
         where: { identityId: session.identityId },
       });
-      const item = await prisma.verificationTicketCandidate.findUniqueOrThrow({
+      const item = await database.verificationTicketCandidate.findUniqueOrThrow({
         where: { id: ticketCandidateId },
         include: { ticket: true },
       });
@@ -337,7 +338,7 @@ app.http("verification-ticket-candidate-consent", {
         throw new Error("verification_ticket_closed");
       if (item.consentStatus !== "pending") throw new Error("verification_consent_already_decided");
       const now = new Date();
-      await prisma.$transaction(async (tx) => {
+      await database.$transaction(async (tx) => {
         await tx.verificationTicketCandidate.update({
           where: { id: item.id },
           data: input.accepted
@@ -424,12 +425,12 @@ app.http("verification-ticket-candidate-complete", {
       const ticketId = z.string().min(1).parse(request.params.ticketId);
       const ticketCandidateId = z.string().min(1).parse(request.params.ticketCandidateId);
       const input = await parseBody(request, CompleteCandidate);
-      const prisma = getPrisma();
-      const verifier = await prisma.verifierProfile.findUniqueOrThrow({
+      const database = getDatabase();
+      const verifier = await database.verifierProfile.findUniqueOrThrow({
         where: { identityId: session.identityId },
       });
       if (verifier.approvalStatus !== "approved") throw new Error("forbidden");
-      const item = await prisma.verificationTicketCandidate.findUniqueOrThrow({
+      const item = await database.verificationTicketCandidate.findUniqueOrThrow({
         where: { id: ticketCandidateId },
         include: { ticket: true },
       });
@@ -444,7 +445,7 @@ app.http("verification-ticket-candidate-complete", {
       if (item.refundAmountMinor > 0 || new Set(["refunded", "held"]).has(item.financialStatus))
         throw new Error("verification_financial_hold");
       const claims = input.claims.length
-        ? await prisma.verificationClaim.findMany({
+        ? await database.verificationClaim.findMany({
             where: {
               id: { in: input.claims.map((claim) => claim.claimId) },
               ticketId,
@@ -458,7 +459,7 @@ app.http("verification-ticket-candidate-complete", {
       const missedDeadline = Boolean(item.ticket.deadlineAt && item.ticket.deadlineAt < now);
       const refundDue = missedDeadline && refundOnDeadlineMiss;
 
-      await prisma.$transaction(async (tx) => {
+      await database.$transaction(async (tx) => {
         for (const result of input.claims) {
           await tx.verificationClaim.update({
             where: { id: result.claimId },

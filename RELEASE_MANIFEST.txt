@@ -20,8 +20,8 @@ Verified in this environment
 
 Not certified here
 - npm ci could not reach registry.npmjs.org (EAI_AGAIN), so dependency-backed lint/typecheck/unit/build/E2E gates still need execution.
-- Real SQL Server migration, Terraform/Azure, Google OAuth/Gmail approval and Dodo sandbox/provider gates still require external environments/accounts.
-- Dodo third-party verifier disbursement remains capability-gated until a documented provider interface is available.
+- Real Azure SQL migration, Terraform/Azure, Google OAuth/Gmail approval, Razorpay/RazorpayX account capability and AgentOrbit smoke-test gates still require external environments/accounts.
+- RazorpayX third-party verifier disbursement remains capability-gated until the owner's account and provider webhook path are validated.
 
 See docs/VALIDATION.md and docs/PRODUCTION-READINESS.md for exact status.
 

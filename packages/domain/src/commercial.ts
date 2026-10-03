@@ -138,7 +138,7 @@ export function splitVerificationQuote(
 
 /**
  * All money is integer minor units. Commission is a markup on top of the
- * verifier subtotal; provider tax is calculated later by Dodo at checkout.
+ * verifier subtotal; provider tax is calculated later by the payment provider at checkout.
  */
 export function calculateVerificationQuote(
   input: VerificationQuoteInput,

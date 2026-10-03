@@ -1,5 +1,7 @@
 # Production Readiness Scorecard & Handoff Report
 
+> Historical receipt. This report describes the former direct Node server, Prisma, and Dodo topology. Current evidence belongs in LOCAL-PRODUCTION-HANDOFF.md and the dated CI receipt maintained after the final release commit.
+
 ## Classification: PRODUCTION READY EXCEPT MANUAL DODO LIVE PAYMENT VERIFICATION
 
 The repository has undergone comprehensive production-hardening, security verification, clean CI pipeline validation, static analysis, multi-stage production container builds, live database migrations on SQL Server, true HTTP end-to-end testing across all personas, automated Floci-AZ local cloud integration testing, and clean-room validation from the final extracted archive.

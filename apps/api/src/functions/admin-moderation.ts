@@ -1,4 +1,4 @@
-import { getPrisma } from "@app/db";
+import { getDatabase } from "@app/db";
 import { app, type HttpRequest } from "@azure/functions";
 import { z } from "zod";
 import { requireAdminPermission } from "../auth.js";
@@ -13,9 +13,9 @@ const UpdateApproval = z.object({
 export async function adminModerationList(request: HttpRequest) {
   try {
     await requireAdminPermission(request, "users.moderate");
-    const prisma = getPrisma();
+    const database = getDatabase();
     const [recruiters, verifiers] = await Promise.all([
-      prisma.recruiterProfile.findMany({
+      database.recruiterProfile.findMany({
         include: {
           identity: {
             select: {
@@ -30,7 +30,7 @@ export async function adminModerationList(request: HttpRequest) {
         orderBy: { createdAt: "desc" },
         take: 250,
       }),
-      prisma.verifierProfile.findMany({
+      database.verifierProfile.findMany({
         include: {
           identity: {
             select: {
@@ -64,7 +64,7 @@ export async function adminModerationRecruiter(request: HttpRequest) {
     await requireAdminPermission(request, "users.moderate");
     const id = z.string().min(1).parse(request.params.id);
     const body = await parseBody(request, UpdateApproval);
-    const updated = await getPrisma().recruiterProfile.update({
+    const updated = await getDatabase().recruiterProfile.update({
       where: { id },
       data: {
         approvalStatus: body.status,
@@ -90,7 +90,7 @@ export async function adminModerationVerifier(request: HttpRequest) {
     await requireAdminPermission(request, "users.moderate");
     const id = z.string().min(1).parse(request.params.id);
     const body = await parseBody(request, UpdateApproval);
-    const updated = await getPrisma().verifierProfile.update({
+    const updated = await getDatabase().verifierProfile.update({
       where: { id },
       data: { approvalStatus: body.status },
     });

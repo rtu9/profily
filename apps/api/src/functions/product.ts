@@ -1,4 +1,4 @@
-import { getPrisma } from "@app/db";
+import { getDatabase } from "@app/db";
 import { app, type HttpRequest } from "@azure/functions";
 import { z } from "zod";
 import { requireSession } from "../auth.js";
@@ -13,8 +13,8 @@ export async function candidateDashboard(request: HttpRequest) {
   try {
     const session = await requireSession(request);
     if (session.persona !== "candidate") throw new Error("forbidden");
-    const prisma = getPrisma();
-    const profile = await prisma.candidateProfile.findUnique({
+    const database = getDatabase();
+    const profile = await database.candidateProfile.findUnique({
       where: { identityId: session.identityId },
       include: { fieldValues: true },
     });
@@ -32,31 +32,33 @@ export async function candidateDashboard(request: HttpRequest) {
         data.autoApplyEnabled = body.autoApplyEnabled;
         autoApplyEnabled = body.autoApplyEnabled;
       }
-      await prisma.candidateProfile.update({
+      await database.candidateProfile.update({
         where: { id: profile.id },
         data,
       });
     }
     const [enabledFields, ledger, attestations] = await Promise.all([
-      prisma.profileFieldDefinition.count({
+      database.profileFieldDefinition.count({
         where: { NOT: { state: "disabled" }, visibility: { not: "protected" } },
       }),
-      prisma.applicationLedger.findMany({
+      database.applicationLedger.findMany({
         where: { candidateId: profile.id },
         include: { jobSnapshot: true },
         orderBy: { createdAt: "desc" },
         take: 100,
       }),
-      prisma.verificationAttestation.findMany({
+      database.verificationAttestation.findMany({
         where: { candidateId: profile.id, staleAt: null },
       }),
     ]);
     const now = Date.now();
     const currentAttestations = attestations.filter(
-      (a) => a.verifiedAt.getTime() + a.freshnessDays * 86_400_000 > now,
+      (a: any) => a.verifiedAt.getTime() + a.freshnessDays * 86_400_000 > now,
     ).length;
     const completed = new Set(
-      profile.fieldValues.filter((v) => v.valueText.trim()).map((v) => v.fieldDefinitionId),
+      profile.fieldValues
+        .filter((v: any) => v.valueText.trim())
+        .map((v: any) => v.fieldDefinitionId),
     ).size;
     return success({
       recruiterDiscoverable,
@@ -89,14 +91,14 @@ export async function recruiterSearch(request: HttpRequest) {
   try {
     const session = await requireSession(request);
     if (session.persona !== "recruiter") throw new Error("forbidden");
-    const prisma = getPrisma();
-    const recruiter = await prisma.recruiterProfile.findUnique({
+    const database = getDatabase();
+    const recruiter = await database.recruiterProfile.findUnique({
       where: { identityId: session.identityId },
     });
     if (recruiter?.approvalStatus !== "approved") throw new Error("forbidden");
     const q = (request.query.get("q") ?? "").trim().toLowerCase().slice(0, 200);
     const verifiedOnly = request.query.get("verified") === "true";
-    const candidates = await prisma.candidateProfile.findMany({
+    const candidates = await database.candidateProfile.findMany({
       where: {
         recruiterDiscoverable: true,
         blacklistedBy: { none: { recruiterId: recruiter.id } },
@@ -121,10 +123,10 @@ export async function recruiterSearch(request: HttpRequest) {
     const rows = candidates
       .map((candidate) => {
         const fields = new Map(
-          candidate.fieldValues.map((v) => [v.fieldDefinition.key, v.valueText]),
+          candidate.fieldValues.map((v: any) => [v.fieldDefinition.key, v.valueText]),
         );
         const verified = candidate.attestations.some(
-          (a) => a.verifiedAt.getTime() + a.freshnessDays * 86_400_000 > now,
+          (a: any) => a.verifiedAt.getTime() + a.freshnessDays * 86_400_000 > now,
         );
         return {
           id: candidate.id,
@@ -159,12 +161,12 @@ export async function recruiterHideCandidate(request: HttpRequest) {
     const session = await requireSession(request);
     if (session.persona !== "recruiter") throw new Error("forbidden");
     const candidateId = z.string().min(1).parse(request.params.id);
-    const prisma = getPrisma();
-    const recruiter = await prisma.recruiterProfile.findUnique({
+    const database = getDatabase();
+    const recruiter = await database.recruiterProfile.findUnique({
       where: { identityId: session.identityId },
     });
     if (recruiter?.approvalStatus !== "approved") throw new Error("forbidden");
-    await prisma.recruiterCandidateBlacklist.upsert({
+    await database.recruiterCandidateBlacklist.upsert({
       where: { recruiterId_candidateId: { recruiterId: recruiter.id, candidateId } },
       update: {},
       create: { recruiterId: recruiter.id, candidateId },

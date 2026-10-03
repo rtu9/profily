@@ -1,19 +1,25 @@
-import OpenAI from "openai";
+import { createOpenAI } from "@ai-sdk/openai";
+import type { AiCompletionPort } from "@app/domain";
+import { generateText } from "ai";
 import { z } from "zod";
 
 export const AgentTaskResultSchema = z.object({
   content: z.string(),
-  finishReason: z.string().nullable().optional(),
+  finishReason: z.string().nullable(),
 });
 export type AgentTaskResult = z.infer<typeof AgentTaskResultSchema>;
 
-export class AgentOrbitClient {
-  private readonly client: OpenAI;
+export class AgentOrbitClient implements AiCompletionPort {
+  private readonly model: ReturnType<ReturnType<typeof createOpenAI>["chat"]>;
+
   constructor(config: { baseUrl: string; apiKey: string; model: string }) {
-    this.client = new OpenAI({ apiKey: config.apiKey, baseURL: config.baseUrl.replace(/\/$/, "") });
-    this.model = config.model;
+    const provider = createOpenAI({
+      name: "agentorbit",
+      apiKey: config.apiKey,
+      baseURL: config.baseUrl.replace(/\/$/, ""),
+    });
+    this.model = provider.chat(config.model);
   }
-  private readonly model: string;
 
   async complete(input: {
     system: string;
@@ -21,22 +27,26 @@ export class AgentOrbitClient {
     imageUrl?: string;
     maxTokens?: number;
   }): Promise<AgentTaskResult> {
-    const userContent: OpenAI.Chat.Completions.ChatCompletionContentPart[] = [
-      { type: "text", text: input.user },
-    ];
-    if (input.imageUrl) userContent.push({ type: "image_url", image_url: { url: input.imageUrl } });
-    const result = await this.client.chat.completions.create({
+    const result = await generateText({
       model: this.model,
+      system: input.system,
       temperature: 0,
-      max_tokens: input.maxTokens ?? 900,
       messages: [
-        { role: "system", content: input.system },
-        { role: "user", content: userContent },
+        {
+          role: "user",
+          content: input.imageUrl
+            ? [
+                { type: "text", text: input.user },
+                { type: "image", image: input.imageUrl },
+              ]
+            : input.user,
+        },
       ],
+      ...(input.maxTokens === undefined ? {} : { maxOutputTokens: input.maxTokens }),
     });
     return AgentTaskResultSchema.parse({
-      content: result.choices[0]?.message.content ?? "",
-      finishReason: result.choices[0]?.finish_reason,
+      content: result.text,
+      finishReason: result.finishReason ?? null,
     });
   }
 }

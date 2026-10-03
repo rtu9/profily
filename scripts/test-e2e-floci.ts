@@ -1,9 +1,8 @@
 import { spawnSync } from "node:child_process";
 import { QueueClient } from "@azure/storage-queue";
 
-const FLOCI_CONNECTION_STRING =
-  process.env.AZURE_STORAGE_CONNECTION_STRING ||
-  "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMh0==;BlobEndpoint=http://127.0.0.1:4577/devstoreaccount1;QueueEndpoint=http://127.0.0.1:4577/devstoreaccount1-queue;TableEndpoint=http://127.0.0.1:4577/devstoreaccount1-table;";
+const FLOCI_CONNECTION_STRING = process.env.AZURE_STORAGE_CONNECTION_STRING ?? "";
+if (!FLOCI_CONNECTION_STRING) throw new Error("AZURE_STORAGE_CONNECTION_STRING_required");
 
 async function verifyFlociQueue(): Promise<void> {
   console.log("[floci-test] Verifying Floci-AZ Queue service compatibility...");
@@ -37,7 +36,7 @@ async function runE2E(): Promise<void> {
   await verifyFlociQueue();
 
   console.log("[floci-test] Running Production HTTP E2E suite against Floci-AZ...");
-  const result = spawnSync("npx", ["playwright", "test", "--config", "playwright.prod.config.ts"], {
+  const result = spawnSync("npx", ["tsx", "scripts/test-e2e.ts", "playwright.prod.config.ts"], {
     stdio: "inherit",
     env: {
       ...process.env,

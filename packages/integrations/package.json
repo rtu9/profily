@@ -11,12 +11,12 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@azure/storage-queue": "12.27.0",
+    "@ai-sdk/openai": "3.0.121",
     "@app/domain": "0.1.0",
     "@app/shared": "0.1.0",
-    "dodopayments": "2.49.0",
+    "@azure/storage-queue": "12.27.0",
+    "ai": "6.0.34",
     "google-auth-library": "10.3.0",
-    "openai": "5.20.3",
-    "zod": "4.1.5"
+    "zod": "4.1.8"
   }
 }

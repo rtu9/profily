@@ -1,16 +1,15 @@
 import { randomUUID } from "node:crypto";
-import { getPrisma, IdentityRepository } from "@app/db";
+import { getDatabase, IdentityRepository } from "@app/db";
 import { cookieName } from "@app/shared";
 import { expect, test } from "@playwright/test";
 import { signSession } from "../../apps/api/src/auth";
-import { attachApiBridge } from "./api-bridge";
 
 test.describe("Production-backed E2E flows", () => {
   test("candidate production flow: loads profile, saves dynamic fields, and persists toggles", async ({
     page,
     context,
   }) => {
-    const prisma = getPrisma();
+    const database = getDatabase();
     const identityRepo = new IdentityRepository();
     const uid = randomUUID().slice(0, 8);
 
@@ -21,16 +20,16 @@ test.describe("Production-backed E2E flows", () => {
     });
     await identityRepo.setPersona(identity.id, "candidate");
 
-    const profile = await prisma.candidateProfile.findUniqueOrThrow({
+    const profile = await database.candidateProfile.findUniqueOrThrow({
       where: { identityId: identity.id },
     });
-    await prisma.candidateProfile.update({
+    await database.candidateProfile.update({
       where: { id: profile.id },
       data: { recruiterDiscoverable: false, autoApplyEnabled: false },
     });
 
     const fieldKey = `e2e_skill_${uid}`;
-    const fieldDef = await prisma.profileFieldDefinition.create({
+    const fieldDef = await database.profileFieldDefinition.create({
       data: {
         key: fieldKey,
         label: `Skill ${uid}`,
@@ -51,7 +50,6 @@ test.describe("Production-backed E2E flows", () => {
       },
     ]);
 
-    await attachApiBridge(page);
     await page.goto("/candidate?mode=production");
 
     await expect(page.getByRole("heading", { name: /candidate dashboard/i })).toBeVisible();
@@ -68,7 +66,7 @@ test.describe("Production-backed E2E flows", () => {
     await expect
       .poll(
         async () => {
-          const updated = await prisma.candidateProfile.findUnique({ where: { id: profile.id } });
+          const updated = await database.candidateProfile.findUnique({ where: { id: profile.id } });
           return updated?.recruiterDiscoverable;
         },
         { timeout: 10_000 },
@@ -87,7 +85,7 @@ test.describe("Production-backed E2E flows", () => {
     await expect
       .poll(
         async () => {
-          const updated = await prisma.candidateProfile.findUnique({ where: { id: profile.id } });
+          const updated = await database.candidateProfile.findUnique({ where: { id: profile.id } });
           return updated?.autoApplyEnabled;
         },
         { timeout: 10_000 },
@@ -108,7 +106,7 @@ test.describe("Production-backed E2E flows", () => {
     await expect
       .poll(
         async () => {
-          const val = await prisma.candidateFieldValue.findFirst({
+          const val = await database.candidateFieldValue.findFirst({
             where: { candidateId: profile.id, fieldDefinitionId: fieldDef.id },
           });
           return val?.valueText;
@@ -122,7 +120,7 @@ test.describe("Production-backed E2E flows", () => {
     page,
     context,
   }) => {
-    const prisma = getPrisma();
+    const database = getDatabase();
     const identityRepo = new IdentityRepository();
     const uid = randomUUID().slice(0, 8);
 
@@ -132,10 +130,10 @@ test.describe("Production-backed E2E flows", () => {
       displayName: `Dev Target ${uid}`,
     });
     await identityRepo.setPersona(candIdentity.id, "candidate");
-    const candProfile = await prisma.candidateProfile.findUniqueOrThrow({
+    const candProfile = await database.candidateProfile.findUniqueOrThrow({
       where: { identityId: candIdentity.id },
     });
-    await prisma.candidateProfile.update({
+    await database.candidateProfile.update({
       where: { id: candProfile.id },
       data: { recruiterDiscoverable: true },
     });
@@ -146,10 +144,10 @@ test.describe("Production-backed E2E flows", () => {
       displayName: `Bob Recruiter ${uid}`,
     });
     await identityRepo.setPersona(recruiterIdentity.id, "recruiter");
-    const recruiterProfile = await prisma.recruiterProfile.findUniqueOrThrow({
+    const recruiterProfile = await database.recruiterProfile.findUniqueOrThrow({
       where: { identityId: recruiterIdentity.id },
     });
-    await prisma.recruiterProfile.update({
+    await database.recruiterProfile.update({
       where: { id: recruiterProfile.id },
       data: {
         organizationName: `Talent Corp ${uid}`,
@@ -167,7 +165,6 @@ test.describe("Production-backed E2E flows", () => {
       },
     ]);
 
-    await attachApiBridge(page);
     await page.goto("/recruiter?mode=production");
 
     await expect(page.getByRole("heading", { name: /recruiter search/i })).toBeVisible();
@@ -196,7 +193,7 @@ test.describe("Production-backed E2E flows", () => {
     await expect
       .poll(
         async () => {
-          return await prisma.recruiterCandidateBlacklist.findUnique({
+          return await database.recruiterCandidateBlacklist.findUnique({
             where: {
               recruiterId_candidateId: {
                 recruiterId: recruiterProfile.id,
@@ -214,7 +211,7 @@ test.describe("Production-backed E2E flows", () => {
     page,
     context,
   }) => {
-    const prisma = getPrisma();
+    const database = getDatabase();
     const identityRepo = new IdentityRepository();
     const uid = randomUUID().slice(0, 8);
 
@@ -223,12 +220,12 @@ test.describe("Production-backed E2E flows", () => {
       email: `admin-${uid}@test.local`,
       displayName: `Admin User ${uid}`,
     });
-    const ownerRole = await prisma.adminRole.upsert({
+    const ownerRole = await database.adminRole.upsert({
       where: { name: "system-owner" },
       update: { systemOwner: true },
       create: { name: "system-owner", permissionsText: JSON.stringify(["*"]), systemOwner: true },
     });
-    await prisma.adminMembership.upsert({
+    await database.adminMembership.upsert({
       where: { identityId_roleId: { identityId: adminIdentity.id, roleId: ownerRole.id } },
       update: {},
       create: { identityId: adminIdentity.id, roleId: ownerRole.id },
@@ -239,7 +236,7 @@ test.describe("Production-backed E2E flows", () => {
       email: `verifier-${uid}@test.local`,
       displayName: `Verifier Org ${uid}`,
     });
-    const verifierProfile = await prisma.verifierProfile.create({
+    const verifierProfile = await database.verifierProfile.create({
       data: {
         identityId: verifierIdentity.id,
         organizationName: `Audit Bureau ${uid}`,
@@ -259,7 +256,6 @@ test.describe("Production-backed E2E flows", () => {
       },
     ]);
 
-    await attachApiBridge(page);
     await page.goto("/admin/moderation");
 
     await expect(page.getByRole("heading", { name: /moderation and approvals/i })).toBeVisible();
@@ -274,7 +270,7 @@ test.describe("Production-backed E2E flows", () => {
     await expect
       .poll(
         async () => {
-          const updated = await prisma.verifierProfile.findUnique({
+          const updated = await database.verifierProfile.findUnique({
             where: { id: verifierProfile.id },
           });
           return updated?.approvalStatus;
@@ -288,7 +284,7 @@ test.describe("Production-backed E2E flows", () => {
     page,
     context,
   }) => {
-    const prisma = getPrisma();
+    const database = getDatabase();
     const identityRepo = new IdentityRepository();
     const uid = randomUUID().slice(0, 8);
 
@@ -297,12 +293,12 @@ test.describe("Production-backed E2E flows", () => {
       email: `schema-admin-${uid}@test.local`,
       displayName: `Schema Admin ${uid}`,
     });
-    const ownerRole = await prisma.adminRole.upsert({
+    const ownerRole = await database.adminRole.upsert({
       where: { name: "system-owner" },
       update: { systemOwner: true },
       create: { name: "system-owner", permissionsText: JSON.stringify(["*"]), systemOwner: true },
     });
-    await prisma.adminMembership.upsert({
+    await database.adminMembership.upsert({
       where: { identityId_roleId: { identityId: adminIdentity.id, roleId: ownerRole.id } },
       update: {},
       create: { identityId: adminIdentity.id, roleId: ownerRole.id },
@@ -318,7 +314,6 @@ test.describe("Production-backed E2E flows", () => {
       },
     ]);
 
-    await attachApiBridge(page);
     await page.goto("/admin/schema");
 
     await expect(page.getByRole("heading", { name: /profile schema/i })).toBeVisible();
@@ -339,7 +334,7 @@ test.describe("Production-backed E2E flows", () => {
     await expect
       .poll(
         async () => {
-          return await prisma.profileFieldDefinition.findUnique({ where: { key: testKey } });
+          return await database.profileFieldDefinition.findUnique({ where: { key: testKey } });
         },
         { timeout: 10_000 },
       )
@@ -361,8 +356,6 @@ test.describe("Production-backed E2E flows", () => {
       displayName: `Regular Candidate ${uid}`,
     });
     await identityRepo.setPersona(candIdentity.id, "candidate");
-
-    await attachApiBridge(page);
 
     await page.goto("/candidate?mode=production");
     const candAlert = page.locator("div.alert-error");

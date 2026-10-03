@@ -1,5 +1,7 @@
 # Dodo-only BGV provider disbursement contract
 
+> Historical research retained for audit context. Dodo is not an active provider. The current payout boundary is RazorpayX and is documented in PAYMENTS.md.
+
 Research status: 10 September 2026. Re-verify immediately before enabling provider payouts.
 
 ## Product intent

@@ -2,6 +2,8 @@
 
 This document records the exact validation commands and results executed against the repository.
 
+> Historical receipt: the sections below describe an earlier server-based validation topology and are superseded by the current Kysely + static export + Floci Functions gate. Do not use their Docker, Prisma, direct-server, or live-provider statements as current evidence.
+
 ## Environment Specifications
 
 - **OS**: Linux (x86_64)

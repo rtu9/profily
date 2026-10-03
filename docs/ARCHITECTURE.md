@@ -2,30 +2,31 @@
 
 ## Deployment shape
 
-`apps/web` is a Next.js static export hosted on Azure Static Web Apps Free. `apps/api` is a TypeScript Azure Functions v4 managed API deployed with the Static Web App and kept to short request/response, authorization, queueing and webhook work. `apps/worker` is a Playwright container executed as bounded Azure Container Apps Jobs for browser work; it is not embedded in a request function. Azure SQL is the relational system of record. Azure Queue Storage decouples discovery/application work. Gmail remains the canonical email store.
+The release artifact is a static Azure Static Web Apps export plus a separately packaged managed Node 22 Functions application. Browser requests use the public SWA-shaped URL; `/api/*` crosses the hosted Functions boundary. CI reproduces that route through Floci AZ and never starts a direct API server for production-path evidence.
 
-This split intentionally rejects a function-per-browser-click architecture. A browser session has mutable state (cookies, DOM, navigation and CSRF state), so tearing it down after every Playwright action would increase cold starts, token usage, complexity and failure rate. The durable unit is instead one bounded application attempt/job with a hard deadline; inside that job the deterministic blueprint executes multiple browser actions without asking AI unless a declared ambiguity occurs. Short serverless Functions still perform individual API/queue/payment/mail boundary operations.
+Azure SQL is the relational system of record and is accessed through Kysely's MSSQL dialect. Azure Queue Storage carries bounded work identifiers. Gmail remains the canonical email store for the mail capability. Razorpay handles requester collection/refunds, RazorpayX handles verifier payouts, and AgentOrbit is behind the application AI port.
 
 ## Modules
 
-- `packages/domain`: provider-free entities, policies, queue/job matching, ranking, normalization, state machines and schemas.
-- `packages/shared`: transport/result/env helpers safe to share across web/API/worker.
-- `packages/db`: Prisma SQL Server schema/repositories and seed/migrations.
-- `packages/integrations`: Google/Gmail, Dodo, AgentOrbit, Azure Queue and external-document validation adapters.
-- `apps/web`: presentation and demo data adapter. No server secrets.
-- `apps/api`: authentication/authorization, profile/recruiter/admin/BGV/billing endpoints, webhook ingestion and queue orchestration.
-- `apps/worker`: bounded application execution and application-blueprint learning using Playwright.
-- `infra/terraform`: production Azure resources.
-- `scripts`: TypeScript-only developer/deployment orchestration.
+- `packages/domain`: provider-free entities, policies, state machines, validation, matching, ranking, and the AI completion port.
+- `packages/shared`: transport/result/env helpers safe to share across web, API, and worker code.
+- `packages/db`: Kysely connection/pool, SQL migrations, compatibility repositories, and test/development-only seed data.
+- `packages/integrations`: Google/Gmail, Azure Queue, Razorpay, RazorpayX, AgentOrbit via Vercel AI SDK, job-feed, and document adapters.
+- `apps/web`: static UI only; it has no server secrets or database access.
+- `apps/api`: Azure Functions handlers for auth, profiles, admin, verification, billing, webhooks, and queue orchestration.
+- `apps/worker`: bounded Playwright execution behind a replaceable queue/worker capability; it is not part of the always-on HTTP path.
+- `scripts/deploy-floci-functions.ts`: builds the Functions ZIP and deploys it through Floci's management surface for deterministic CI/local validation.
+- `scripts/serve-swa-static.ts`: test-only static shell that serves `apps/web/out` and forwards API calls to the Floci Functions invocation URL.
+- `infra/terraform`: reviewed Azure resource declarations; state is always external and untracked.
 
-## Data boundaries
+## Data and security boundaries
 
-The candidate profile separates recruiter-visible/job-related fields from protected application-only fields and verifier-scoped evidence. Gmail OAuth refresh tokens and external portal credentials are encrypted application data. AI calls receive a purpose-built candidate/application context, not raw repository access. Verifier access is derived from an open ticket and requested categories. Admin access is RBAC checked per operation and audited.
+Candidate-visible, recruiter-visible, protected, and verifier-scoped fields remain separate. OAuth refresh tokens and external portal credentials are encrypted application data. AI receives purpose-built context, never repository access. Financial records retain provider, external identifiers, amount/currency, timestamps, and idempotency/reconciliation data. Every admin and financial mutation is authorized at the Functions/data boundary and audited.
 
-## Serverless/cost model
+## Cost and failure model
 
-Static content is CDN-hosted. APIs perform one database operation/orchestration unit and return. Queue messages are small IDs/version references rather than full candidate records. Container jobs scale to zero and terminate after a single bounded task. Job-feed synchronization and matching run per cycle, not per candidate page view. The platform caches normalized upstream jobs and the last successful snapshot. Blueprints and generic answers are reused. Premium personalization is generated only for a candidate/job/question that will actually be queued.
+Static content is CDN-hosted. Functions are bounded request/response handlers. Queue messages contain IDs/version references rather than full candidate records. Worker executions are finite and scale-to-zero where the selected Azure capability supports it. Database/provider/AI failures are explicit and user-visible through sanitized errors; no demo data or alternate provider is silently substituted.
 
 ## Demo mode
 
-Demo mode uses the same domain contracts and page components but swaps production HTTP/auth with a browser PGlite repository and deterministic demo identity. No production data, Gmail token or payment credential is used. This is both the showcase and deterministic browser-test mode. It is not a security bypass compiled into production behavior: `APP_MODE=production` server endpoints reject demo authentication.
+Demo mode uses the same domain contracts and UI components with a client-side PGlite repository and deterministic demo identity. It is intentionally separate from production and is not evidence for authorization, financial persistence, Functions routing, or Azure SQL behavior.

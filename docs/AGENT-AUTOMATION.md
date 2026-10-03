@@ -28,4 +28,4 @@ Statuses distinguish transient network/provider rate limit, permanent form valid
 
 ## AI gateway
 
-AgentOrbit is the sole v1 AI gateway. It exposes an OpenAI-compatible `/api/v1/chat/completions` endpoint and supports multimodal image/file passthrough. `AGENTORBIT_BASE_URL` and `AGENTORBIT_API_KEY` are server/worker secrets. The integration is isolated behind `AiGateway`; no LiteLLM or user BYOK path exists in v1.
+AgentOrbit is the sole v1 AI gateway. It exposes an OpenAI-compatible `/api/v1/chat/completions` endpoint and supports multimodal image/file passthrough. `AGENTORBIT_BASE_URL` and `AGENTORBIT_API_KEY` are server/worker secrets. The integration is isolated behind the application's `AiCompletionPort`; no LiteLLM or user BYOK path exists in v1.

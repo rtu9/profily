@@ -1,7 +1,6 @@
-import "dotenv/config";
-import { getPrisma } from "../src/connection";
+import { disconnectDatabase, getDatabase } from "./database";
 
-const baseFields = [
+const fields = [
   ["identity.full_name", "Full name", "text", "recruiter_visible", true, true],
   ["identity.phone", "Mobile number", "phone", "recruiter_visible", false, true],
   ["location.current", "Current location", "text", "recruiter_searchable", true, true],
@@ -20,10 +19,13 @@ const baseFields = [
   ["demographic.veteran", "Veteran / military status", "select", "protected", false, false],
 ] as const;
 
-async function main() {
-  const prisma = getPrisma();
-  for (const [key, label, type, visibility, allowRecruiterFilter, allowJobMatching] of baseFields) {
-    await prisma.profileFieldDefinition.upsert({
+async function main(): Promise<void> {
+  const mode = process.env.APP_MODE;
+  if (mode !== "test" && mode !== "development")
+    throw new Error("database_seed_requires_explicit_test_or_development_mode");
+  const database = getDatabase();
+  for (const [key, label, type, visibility, allowRecruiterFilter, allowJobMatching] of fields) {
+    await database.profileFieldDefinition.upsert({
       where: { key },
       update: {},
       create: {
@@ -39,12 +41,12 @@ async function main() {
       },
     });
   }
-  await prisma.appSetting.upsert({
+  await database.appSetting.upsert({
     where: { key: "captcha.support.enabled" },
     update: { valueText: "false", valueType: "boolean" },
     create: { key: "captcha.support.enabled", valueText: "false", valueType: "boolean" },
   });
-  await prisma.appSetting.upsert({
+  await database.appSetting.upsert({
     where: { key: "verification.settlement.enabled" },
     update: { valueText: "false", valueType: "boolean" },
     create: { key: "verification.settlement.enabled", valueText: "false", valueType: "boolean" },
@@ -52,5 +54,5 @@ async function main() {
 }
 
 main().finally(async () => {
-  await getPrisma().$disconnect();
+  await disconnectDatabase();
 });

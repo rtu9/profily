@@ -1,5 +1,7 @@
 # Research notes
 
+> Historical research snapshot. Provider and cloud decisions in this file do not override current source, ADRs, or handoff evidence.
+
 Reviewed 10 September 2026. Re-check these sources before launch because provider policies and cloud allowances change.
 
 | Area | Source | Product learning |

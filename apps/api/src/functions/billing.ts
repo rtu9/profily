@@ -1,12 +1,12 @@
 import { createHash } from "node:crypto";
-import { getPrisma } from "@app/db";
+import { getDatabase } from "@app/db";
 import { addBillingPeriod } from "@app/domain";
 import { getEnv } from "@app/shared";
 import { app } from "@azure/functions";
 import { z } from "zod";
 import { requireSession } from "../auth.js";
 import { parseBody, success, toError } from "../http.js";
-import { dodo } from "../runtime.js";
+import { razorpay } from "../runtime.js";
 
 const PlanAudience = z.enum(["candidate", "recruiter"]);
 const Metadata = z.record(z.string(), z.unknown());
@@ -71,11 +71,23 @@ function metadataString(metadata: Record<string, unknown>, key: string): string 
 }
 
 function paymentStateFromEvent(type: string, payloadStatus?: string | null): string {
-  if (type === "payment.succeeded") return "succeeded";
+  if (type === "payment.captured") return "succeeded";
+  if (type === "payment.authorized") return "processing";
   if (type === "payment.failed") return "failed";
   if (type === "payment.cancelled") return "cancelled";
   if (type === "payment.processing") return "processing";
   return payloadStatus ?? "unknown";
+}
+
+function providerReadyForPlanVersion(version: Record<string, unknown>): boolean {
+  if (version.billingMode === "free") return true;
+  if (version.provider !== "razorpay") return false;
+  if (version.billingMode === "one_time") return version.providerSyncStatus === "not_required";
+  return (
+    version.billingMode === "recurring" &&
+    version.providerSyncStatus === "synced" &&
+    Boolean(version.externalProductId)
+  );
 }
 
 function latestDate(...values: Array<Date | null | undefined>): Date | null {
@@ -88,7 +100,7 @@ function isNewerOrEqual(incoming: Date, existing?: Date | null): boolean {
 }
 
 async function resolvePlanContext(
-  db: Pick<ReturnType<typeof getPrisma>, "subscriptionRecord" | "planVersion">,
+  db: Pick<ReturnType<typeof getDatabase>, "subscriptionRecord" | "planVersion">,
   metadata: Record<string, unknown>,
   subscriptionId?: string | null,
   productId?: string | null,
@@ -103,7 +115,7 @@ async function resolvePlanContext(
   if (!planVersionId && productId) {
     planVersionId = (
       await db.planVersion.findFirst({
-        where: { provider: "dodo", externalProductId: productId },
+        where: { provider: "razorpay", externalProductId: productId },
         select: { id: true },
       })
     )?.id;
@@ -112,7 +124,7 @@ async function resolvePlanContext(
 }
 
 async function attachOrphanFinancialEvents(
-  db: Pick<ReturnType<typeof getPrisma>, "refundRecord" | "disputeRecord">,
+  db: Pick<ReturnType<typeof getDatabase>, "refundRecord" | "disputeRecord">,
   paymentRecordId: string,
   externalPaymentId: string,
 ) {
@@ -129,7 +141,7 @@ async function attachOrphanFinancialEvents(
 }
 
 async function recomputePaymentFlags(
-  db: Pick<ReturnType<typeof getPrisma>, "refundRecord" | "disputeRecord" | "paymentRecord">,
+  db: Pick<ReturnType<typeof getDatabase>, "refundRecord" | "disputeRecord" | "paymentRecord">,
   paymentId: string,
 ) {
   const payment = await db.paymentRecord.findUniqueOrThrow({ where: { id: paymentId } });
@@ -164,7 +176,7 @@ async function recomputePaymentFlags(
 }
 
 async function upsertPlanGrant(
-  db: Pick<ReturnType<typeof getPrisma>, "entitlementGrant">,
+  db: Pick<ReturnType<typeof getDatabase>, "entitlementGrant">,
   input: {
     dedupeKey: string;
     identityId: string;
@@ -203,7 +215,7 @@ async function upsertPlanGrant(
 
 async function recordCouponRedemption(
   db: Pick<
-    ReturnType<typeof getPrisma>,
+    ReturnType<typeof getDatabase>,
     "couponReservation" | "couponRedemption" | "couponDefinition"
   >,
   input: {
@@ -245,7 +257,7 @@ async function recordCouponRedemption(
 }
 
 async function createVerifierAdjustment(
-  db: Pick<ReturnType<typeof getPrisma>, "verifierBalanceAdjustment">,
+  db: Pick<ReturnType<typeof getDatabase>, "verifierBalanceAdjustment">,
   input: {
     dedupeKey: string;
     verifierId: string;
@@ -273,7 +285,7 @@ async function createVerifierAdjustment(
 
 async function applyVerificationFinancialHold(
   db: Pick<
-    ReturnType<typeof getPrisma>,
+    ReturnType<typeof getDatabase>,
     "verificationTicket" | "verificationTicketCandidate" | "verifierBalanceAdjustment"
   >,
   input: {
@@ -289,7 +301,7 @@ async function applyVerificationFinancialHold(
     include: { candidates: true },
   });
   const affected = input.candidateId
-    ? ticket.candidates.filter((candidate) => candidate.id === input.candidateId)
+    ? ticket.candidates.filter((candidate: any) => candidate.id === input.candidateId)
     : ticket.candidates;
   for (const item of affected) {
     if (item.verifierPayableStatus === "paid" && input.terminalLoss && item.verifierPayableMinor) {
@@ -314,7 +326,7 @@ async function applyVerificationFinancialHold(
 }
 
 async function maybeRestoreVerificationPayables(
-  db: Pick<ReturnType<typeof getPrisma>, "verificationTicket" | "verificationTicketCandidate">,
+  db: Pick<ReturnType<typeof getDatabase>, "verificationTicket" | "verificationTicketCandidate">,
   ticketId: string,
 ) {
   const ticket = await db.verificationTicket.findUniqueOrThrow({
@@ -337,7 +349,7 @@ async function maybeRestoreVerificationPayables(
 }
 
 async function processPaymentEvent(
-  db: ReturnType<typeof getPrisma>,
+  db: ReturnType<typeof getDatabase>,
   type: string,
   eventTimestamp: Date,
   rawData: unknown,
@@ -366,7 +378,8 @@ async function processPaymentEvent(
     purpose === "plan"
       ? planContext.planVersionId
       : metadataString(metadata, "verificationTicketId");
-  if (!identityId || !purposeReferenceId) throw new Error("dodo_webhook_missing_local_reference");
+  if (!identityId || !purposeReferenceId)
+    throw new Error("razorpay_webhook_missing_local_reference");
 
   const status = paymentStateFromEvent(type, data.status);
   const existing = await db.paymentRecord.findUnique({
@@ -392,7 +405,7 @@ async function processPaymentEvent(
     },
     create: {
       identityId,
-      provider: "dodo",
+      provider: "razorpay",
       externalPaymentId: data.payment_id,
       externalCheckoutSessionId: data.checkout_session_id ?? null,
       purpose,
@@ -416,7 +429,7 @@ async function processPaymentEvent(
     await db.paymentCustomer.upsert({
       where: { identityId },
       update: { externalCustomerId: data.customer.customer_id },
-      create: { identityId, provider: "dodo", externalCustomerId: data.customer.customer_id },
+      create: { identityId, provider: "razorpay", externalCustomerId: data.customer.customer_id },
     });
   }
 
@@ -427,7 +440,7 @@ async function processPaymentEvent(
     });
     const identity = await db.identity.findUniqueOrThrow({ where: { id: identityId } });
     if (identity.persona && identity.persona !== version.plan.audience)
-      throw new Error("dodo_plan_audience_mismatch");
+      throw new Error("razorpay_plan_audience_mismatch");
 
     if (
       firstSuccess &&
@@ -439,10 +452,10 @@ async function processPaymentEvent(
           ? new Date(eventTimestamp.getTime() + version.accessDurationDays * 86_400_000)
           : null;
         await upsertPlanGrant(db, {
-          dedupeKey: `dodo:payment:${data.payment_id}`,
+          dedupeKey: `razorpay:payment:${data.payment_id}`,
           identityId,
           planVersionId: version.id,
-          source: "dodo_payment",
+          source: "razorpay_payment",
           sourceReference: data.payment_id,
           startsAt: eventTimestamp,
           endsAt,
@@ -453,7 +466,7 @@ async function processPaymentEvent(
         version.intervalUnit &&
         version.intervalCount
       ) {
-        const dedupeKey = `dodo:subscription:${data.subscription_id}`;
+        const dedupeKey = `razorpay:subscription:${data.subscription_id}`;
         const existingGrant = await db.entitlementGrant.findUnique({ where: { dedupeKey } });
         const periodStart =
           existingGrant?.endsAt && existingGrant.endsAt > eventTimestamp
@@ -468,7 +481,7 @@ async function processPaymentEvent(
           dedupeKey,
           identityId,
           planVersionId: version.id,
-          source: "dodo_subscription",
+          source: "razorpay_subscription",
           sourceReference: data.subscription_id,
           startsAt: existingGrant?.startsAt ?? eventTimestamp,
           endsAt,
@@ -483,7 +496,7 @@ async function processPaymentEvent(
           },
           create: {
             identityId,
-            provider: "dodo",
+            provider: "razorpay",
             externalSubscriptionId: data.subscription_id,
             planVersionId: version.id,
             status: "paid_pending_sync",
@@ -524,16 +537,18 @@ async function processPaymentEvent(
       include: { candidates: true },
     });
     if (ticket.requesterIdentityId !== identityId)
-      throw new Error("dodo_verification_requester_mismatch");
+      throw new Error("razorpay_verification_requester_mismatch");
     if (ticket.quotedCurrency && ticket.quotedCurrency !== data.currency.toUpperCase())
-      throw new Error("dodo_verification_currency_mismatch");
+      throw new Error("razorpay_verification_currency_mismatch");
     if (status === "succeeded") {
       if (ticket.totalBeforeTaxMinor && data.total_amount < ticket.totalBeforeTaxMinor)
-        throw new Error("dodo_verification_amount_below_quote");
+        throw new Error("razorpay_verification_amount_below_quote");
       await db.verificationTicket.update({
         where: { id: ticket.id },
         data: {
-          status: ticket.candidates.every((candidate) => candidate.consentStatus === "accepted")
+          status: ticket.candidates.every(
+            (candidate: any) => candidate.consentStatus === "accepted",
+          )
             ? "in_progress"
             : "awaiting_consent",
           paymentStatus: "paid",
@@ -586,7 +601,7 @@ async function processPaymentEvent(
 }
 
 async function processSubscriptionEvent(
-  db: ReturnType<typeof getPrisma>,
+  db: ReturnType<typeof getDatabase>,
   type: string,
   eventTimestamp: Date,
   rawData: unknown,
@@ -616,7 +631,7 @@ async function processSubscriptionEvent(
     },
     create: {
       identityId: context.identityId,
-      provider: "dodo",
+      provider: "razorpay",
       externalSubscriptionId: data.subscription_id,
       planVersionId: version.id,
       status: data.status,
@@ -649,10 +664,10 @@ async function processSubscriptionEvent(
           )
         : eventTimestamp;
     await upsertPlanGrant(db, {
-      dedupeKey: `dodo:subscription:${data.subscription_id}`,
+      dedupeKey: `razorpay:subscription:${data.subscription_id}`,
       identityId: context.identityId,
       planVersionId: version.id,
-      source: "dodo_subscription",
+      source: "razorpay_subscription",
       sourceReference: data.subscription_id,
       startsAt: eventTimestamp,
       endsAt: currentPeriodEnd ?? fallbackEnd,
@@ -661,14 +676,14 @@ async function processSubscriptionEvent(
   }
   if (type === "subscription.on_hold" && !currentPeriodEnd) {
     await db.entitlementGrant.updateMany({
-      where: { dedupeKey: `dodo:subscription:${data.subscription_id}`, endsAt: null },
+      where: { dedupeKey: `razorpay:subscription:${data.subscription_id}`, endsAt: null },
       data: { endsAt: eventTimestamp },
     });
   }
 }
 
 async function processRefundEvent(
-  db: ReturnType<typeof getPrisma>,
+  db: ReturnType<typeof getDatabase>,
   eventTimestamp: Date,
   rawData: unknown,
 ) {
@@ -695,7 +710,7 @@ async function processRefundEvent(
       providerUpdatedAt: eventTimestamp,
     },
     create: {
-      provider: "dodo",
+      provider: "razorpay",
       externalRefundId: data.refund_id,
       paymentRecordId: payment?.id ?? null,
       externalPaymentId: data.payment_id,
@@ -732,9 +747,9 @@ async function processRefundEvent(
         providerRefundId: data.refund_id,
         providerStatus: data.status,
         status: localStatus,
-        providerFailureCode: data.status === "failed" ? "DODO_REFUND_FAILED" : null,
+        providerFailureCode: data.status === "failed" ? "RAZORPAY_REFUND_FAILED" : null,
         providerFailureReason:
-          data.status === "failed" ? (data.reason ?? "Dodo refund failed") : null,
+          data.status === "failed" ? (data.reason ?? "Razorpay refund failed") : null,
         completedAt: data.status === "succeeded" ? eventTimestamp : null,
         providerUpdatedAt: eventTimestamp,
       },
@@ -768,12 +783,12 @@ async function processRefundEvent(
         );
         if (!newerPaid)
           await db.entitlementGrant.updateMany({
-            where: { dedupeKey: `dodo:subscription:${payment.externalSubscriptionId}` },
+            where: { dedupeKey: `razorpay:subscription:${payment.externalSubscriptionId}` },
             data: { revokedAt: eventTimestamp },
           });
       } else {
         await db.entitlementGrant.updateMany({
-          where: { dedupeKey: `dodo:payment:${payment.externalPaymentId}` },
+          where: { dedupeKey: `razorpay:payment:${payment.externalPaymentId}` },
           data: { revokedAt: eventTimestamp },
         });
       }
@@ -807,14 +822,14 @@ async function processRefundEvent(
       await applyVerificationFinancialHold(db, {
         ticketId: ticket.id,
         reasonKey: `refund:${refund.externalRefundId}`,
-        reasonText: `Customer payment was fully refunded by Dodo (${refund.externalRefundId}).`,
+        reasonText: `Customer payment was fully refunded by Razorpay (${refund.externalRefundId}).`,
         terminalLoss: true,
       });
     } else if (
       candidateReference &&
-      ticket.candidates.some((candidate) => candidate.id === candidateReference)
+      ticket.candidates.some((candidate: any) => candidate.id === candidateReference)
     ) {
-      const item = ticket.candidates.find((candidate) => candidate.id === candidateReference);
+      const item = ticket.candidates.find((candidate: any) => candidate.id === candidateReference);
       if (!item) return;
       await db.verificationTicket.update({
         where: { id: ticket.id },
@@ -833,7 +848,7 @@ async function processRefundEvent(
         ticketId: ticket.id,
         candidateId: item.id,
         reasonKey: `refund:${refund.externalRefundId}`,
-        reasonText: `Candidate-level BGV payment was refunded by Dodo (${refund.externalRefundId}).`,
+        reasonText: `Candidate-level BGV payment was refunded by Razorpay (${refund.externalRefundId}).`,
         terminalLoss: true,
       });
     } else {
@@ -846,7 +861,7 @@ async function processRefundEvent(
       await applyVerificationFinancialHold(db, {
         ticketId: ticket.id,
         reasonKey: `refund-review:${refund.externalRefundId}`,
-        reasonText: `A partial Dodo refund requires candidate-level allocation review (${refund.externalRefundId}).`,
+        reasonText: `A partial Razorpay refund requires candidate-level allocation review (${refund.externalRefundId}).`,
         terminalLoss: false,
       });
     }
@@ -854,7 +869,7 @@ async function processRefundEvent(
 }
 
 async function processDisputeEvent(
-  db: ReturnType<typeof getPrisma>,
+  db: ReturnType<typeof getDatabase>,
   type: string,
   eventTimestamp: Date,
   rawData: unknown,
@@ -879,7 +894,7 @@ async function processDisputeEvent(
       providerUpdatedAt: eventTimestamp,
     },
     create: {
-      provider: "dodo",
+      provider: "razorpay",
       externalDisputeId: data.dispute_id,
       paymentRecordId: payment?.id ?? null,
       externalPaymentId: data.payment_id,
@@ -900,8 +915,8 @@ async function processDisputeEvent(
 
   if (payment.purpose === "plan") {
     const dedupeKey = payment.externalSubscriptionId
-      ? `dodo:subscription:${payment.externalSubscriptionId}`
-      : `dodo:payment:${payment.externalPaymentId}`;
+      ? `razorpay:subscription:${payment.externalSubscriptionId}`
+      : `razorpay:payment:${payment.externalPaymentId}`;
     if (updatedPayment.disputed)
       await db.entitlementGrant.updateMany({
         where: { dedupeKey },
@@ -933,7 +948,7 @@ async function processDisputeEvent(
       await applyVerificationFinancialHold(db, {
         ticketId: payment.purposeReferenceId,
         reasonKey: `${terminalLoss ? "dispute-loss" : "dispute-hold"}:${data.dispute_id}`,
-        reasonText: `Dodo payment dispute ${data.dispute_id} is ${data.dispute_status}.`,
+        reasonText: `Razorpay payment dispute ${data.dispute_id} is ${data.dispute_status}.`,
         terminalLoss,
       });
     }
@@ -948,7 +963,7 @@ app.http("billing-plan-list", {
     try {
       const url = new URL(request.url);
       const audience = PlanAudience.parse(url.searchParams.get("audience") ?? "candidate");
-      const plans = await getPrisma().planDefinition.findMany({
+      const plans = await getDatabase().planDefinition.findMany({
         where: { audience, state: { in: ["enabled", "coming_soon"] } },
         include: { versions: { orderBy: { version: "desc" } } },
         orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
@@ -958,21 +973,14 @@ app.http("billing-plan-list", {
         const version =
           plan.state === "enabled"
             ? (plan.versions.find(
-                (candidate) =>
+                (candidate: Record<string, unknown>) =>
                   Boolean(candidate.purchasableAt) &&
                   !candidate.retiredAt &&
-                  (candidate.billingMode === "free" ||
-                    (candidate.provider === "dodo" &&
-                      candidate.providerSyncStatus === "synced" &&
-                      Boolean(candidate.externalProductId))),
+                  providerReadyForPlanVersion(candidate),
               ) ?? newest)
             : newest;
         if (!version) return [];
-        const providerReady =
-          version.billingMode === "free" ||
-          (version.provider === "dodo" &&
-            version.providerSyncStatus === "synced" &&
-            Boolean(version.externalProductId));
+        const providerReady = providerReadyForPlanVersion(version as Record<string, unknown>);
         const purchasable =
           plan.state === "enabled" &&
           providerReady &&
@@ -1029,10 +1037,10 @@ app.http("billing-checkout", {
     try {
       const session = await requireSession(request);
       const body = await parseBody(request, Checkout);
-      const prisma = getPrisma();
+      const database = getDatabase();
       const [identity, version] = await Promise.all([
-        prisma.identity.findUniqueOrThrow({ where: { id: session.identityId } }),
-        prisma.planVersion.findUniqueOrThrow({
+        database.identity.findUniqueOrThrow({ where: { id: session.identityId } }),
+        database.planVersion.findUniqueOrThrow({
           where: { id: body.planVersionId },
           include: { plan: true },
         }),
@@ -1040,25 +1048,18 @@ app.http("billing-checkout", {
       if (version.plan.state !== "enabled" || version.retiredAt || !version.purchasableAt)
         throw new Error("plan_not_purchasable");
       if (version.billingMode === "free") throw new Error("free_plan_has_no_checkout");
-      if (
-        version.provider !== "dodo" ||
-        version.providerSyncStatus !== "synced" ||
-        !version.externalProductId
-      )
+      if (!providerReadyForPlanVersion(version as Record<string, unknown>))
         throw new Error("plan_provider_not_ready");
       if (identity.persona && version.plan.audience !== identity.persona)
         throw new Error("plan_audience_mismatch");
 
-      let coupon: Awaited<ReturnType<typeof prisma.couponDefinition.findUnique>> = null;
+      let coupon: Awaited<ReturnType<typeof database.couponDefinition.findUnique>> = null;
       let reservationId: string | undefined;
       if (body.discountCode) {
-        coupon = await prisma.couponDefinition.findUnique({ where: { code: body.discountCode } });
+        if (version.billingMode === "recurring") throw new Error("recurring_coupon_not_supported");
+        coupon = await database.couponDefinition.findUnique({ where: { code: body.discountCode } });
         const now = new Date();
-        if (
-          !coupon?.enabled ||
-          coupon.providerSyncStatus !== "synced" ||
-          !coupon.providerDiscountId
-        )
+        if (!coupon?.enabled || coupon.providerSyncStatus !== "not_required")
           throw new Error("coupon_not_available");
         if (coupon.audience !== version.plan.audience) throw new Error("coupon_audience_mismatch");
         if (coupon.planId && coupon.planId !== version.planId)
@@ -1069,11 +1070,11 @@ app.http("billing-checkout", {
         if (coupon.validUntil && coupon.validUntil <= now) throw new Error("coupon_expired");
         if (coupon.maxRedemptions !== null && coupon.redemptionCount >= coupon.maxRedemptions)
           throw new Error("coupon_exhausted");
-        const used = await prisma.couponRedemption.count({
+        const used = await database.couponRedemption.count({
           where: { couponId: coupon.id, identityId: identity.id },
         });
         if (used >= coupon.perIdentityLimit) throw new Error("coupon_identity_limit_reached");
-        const reservations = await prisma.couponReservation.findMany({
+        const reservations = await database.couponReservation.findMany({
           where: {
             couponId: coupon.id,
             identityId: identity.id,
@@ -1092,7 +1093,7 @@ app.http("billing-checkout", {
         }
         if (!slot) throw new Error("coupon_identity_checkout_already_reserved");
         const reservationKey = `${coupon.id}:${identity.id}:${slot}`;
-        const reservation = await prisma.couponReservation.upsert({
+        const reservation = await database.couponReservation.upsert({
           where: { reservationKey },
           update: {
             planVersionId: version.id,
@@ -1114,9 +1115,19 @@ app.http("billing-checkout", {
       }
 
       try {
-        const provider = await dodo();
+        const provider = await razorpay();
+        const percentageBps = coupon ? Number(coupon.effectValueText) : 0;
+        const discountMinor = coupon
+          ? Math.floor((version.amountMinor * percentageBps) / 10_000)
+          : 0;
+        const amountMinor = version.amountMinor - discountMinor;
+        if (amountMinor <= 0) throw new Error("coupon_requires_free_checkout_not_supported");
         const result = await provider.createCheckout({
-          productId: version.externalProductId,
+          productId: version.externalProductId ?? version.id,
+          amountMinor,
+          currency: version.currency,
+          billingMode: version.billingMode === "recurring" ? "recurring" : "one_time",
+          trialPeriodDays: version.trialPeriodDays,
           customerEmail: identity.displayEmail,
           ...(identity.displayName ? { customerName: identity.displayName } : {}),
           returnUrl: `${getEnv("APP_ORIGIN")}/billing?checkout=returned`,
@@ -1127,18 +1138,16 @@ app.http("billing-checkout", {
             ...(coupon ? { couponId: coupon.id } : {}),
             ...(reservationId ? { couponReservationId: reservationId } : {}),
           },
-          ...(coupon ? { discountCodes: [coupon.code] } : {}),
-          allowDiscountCode: false,
         });
         if (reservationId)
-          await prisma.couponReservation.update({
+          await database.couponReservation.update({
             where: { id: reservationId },
             data: { checkoutSessionId: result.sessionId },
           });
         return success(result, 201);
       } catch (cause) {
         if (reservationId)
-          await prisma.couponReservation.updateMany({
+          await database.couponReservation.updateMany({
             where: { id: reservationId, status: "reserved" },
             data: { status: "released" },
           });
@@ -1150,25 +1159,25 @@ app.http("billing-checkout", {
   },
 });
 
-app.http("dodo-webhook", {
+app.http("razorpay-webhook", {
   methods: ["POST"],
   authLevel: "anonymous",
-  route: "billing/dodo/webhook",
+  route: "billing/razorpay/webhook",
   handler: async (request) => {
-    const prisma = getPrisma();
+    const database = getDatabase();
     let receiptId: string | undefined;
     try {
       const raw = await request.text();
       const headers = Object.fromEntries(request.headers.entries());
-      const provider = await dodo();
+      const provider = await razorpay();
       const event = WebhookEnvelope.parse(provider.verifyWebhook(raw, headers));
-      const externalEventId = z.string().min(1).parse(headers["webhook-id"]);
+      const externalEventId = z.string().min(1).parse(headers["x-razorpay-event-id"]);
       const payloadHash = createHash("sha256").update(raw).digest("hex");
-      const receipt = await prisma.webhookReceipt.upsert({
-        where: { provider_externalEventId: { provider: "dodo", externalEventId } },
+      const receipt = await database.webhookReceipt.upsert({
+        where: { provider_externalEventId: { provider: "razorpay", externalEventId } },
         update: {},
         create: {
-          provider: "dodo",
+          provider: "razorpay",
           externalEventId,
           eventType: event.type,
           payloadHash,
@@ -1182,7 +1191,7 @@ app.http("dodo-webhook", {
         return success({ duplicate: true });
 
       const staleProcessingBefore = new Date(Date.now() - 5 * 60_000);
-      const claimed = await prisma.webhookReceipt.updateMany({
+      const claimed = await database.webhookReceipt.updateMany({
         where: {
           id: receipt.id,
           OR: [
@@ -1194,31 +1203,35 @@ app.http("dodo-webhook", {
       });
       if (claimed.count !== 1) return success({ received: true, processing: true });
 
-      await prisma.$transaction(async (tx) => {
+      await database.$transaction(async (tx) => {
         if (event.type.startsWith("payment."))
           await processPaymentEvent(
-            tx as ReturnType<typeof getPrisma>,
+            tx as ReturnType<typeof getDatabase>,
             event.type,
             event.timestamp,
             event.data,
           );
         else if (event.type.startsWith("subscription."))
           await processSubscriptionEvent(
-            tx as ReturnType<typeof getPrisma>,
+            tx as ReturnType<typeof getDatabase>,
             event.type,
             event.timestamp,
             event.data,
           );
         else if (event.type.startsWith("refund."))
-          await processRefundEvent(tx as ReturnType<typeof getPrisma>, event.timestamp, event.data);
+          await processRefundEvent(
+            tx as ReturnType<typeof getDatabase>,
+            event.timestamp,
+            event.data,
+          );
         else if (event.type.startsWith("dispute."))
           await processDisputeEvent(
-            tx as ReturnType<typeof getPrisma>,
+            tx as ReturnType<typeof getDatabase>,
             event.type,
             event.timestamp,
             event.data,
           );
-        // payout.* from Dodo's public webhooks are merchant-settlement events.
+        // payout.* from Razorpay's public webhooks are merchant-settlement events.
         // They must never be interpreted as verifier Distribution transfers.
         await tx.webhookReceipt.update({
           where: { id: receipt.id },
@@ -1229,7 +1242,7 @@ app.http("dodo-webhook", {
     } catch (error) {
       if (receiptId) {
         try {
-          await prisma.webhookReceipt.update({
+          await database.webhookReceipt.update({
             where: { id: receiptId },
             data: {
               status: "failed",
@@ -1238,7 +1251,7 @@ app.http("dodo-webhook", {
             },
           });
         } catch {
-          // Preserve the original webhook error; Dodo will retry non-2xx delivery.
+          // Preserve the original webhook error; Razorpay will retry non-2xx delivery.
         }
       }
       return toError(error);

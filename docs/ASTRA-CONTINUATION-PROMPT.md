@@ -1,5 +1,7 @@
 # Astra continuation prompt
 
+> Historical prompt. Its provider and database instructions are superseded by the current completion plan, Kysely ADR, and Razorpay/RazorpayX boundary.
+
 > **Current handoff note (14 September 2026):** this older deep-dive prompt remains useful for domain detail, but `../AGENT_PROMPT_INIT.md` and `../AGENT_PROMPT.md` are the authoritative release-candidate continuation prompts. A lockfile and initial SQL Server migration now exist, and CI/deploy already use `npm ci`.
 
 Continue this repository end to end. Treat the Markdown documents in `docs/` as the product, architecture, security, financial and deployment contract; where older notes conflict with newer handoff/payment/security decisions, prefer the newer explicit contract and update the conflicting document rather than silently implementing two behaviors.
@@ -169,4 +171,3 @@ Implementation requirements:
 - Add deterministic tests for: valid multi-page PDF; non-PDF with `.pdf` suffix; malformed/truncated PDF; password/encrypted PDF; private-IP URL; redirect to private IP; redirect loop/overflow; timeout; oversized response; content hash change; preview/confirmation gating; and stale-link revalidation.
 
 Do not weaken this to URL validation only. The purpose is to ensure candidates themselves see exactly what background verifiers/application workflows will receive.
-

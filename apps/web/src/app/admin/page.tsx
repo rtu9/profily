@@ -17,19 +17,19 @@ const modules: Module[] = [
   {
     title: "Plans",
     description:
-      "Create runtime plans with arbitrary Dodo-supported periods and version pricing without redeploying.",
+      "Create runtime plans with application-owned periods and version pricing without redeploying.",
     href: "/admin/plans",
   },
   {
     title: "Coupons",
     description:
-      "Create Dodo-backed promotions with validity, usage and subscription-cycle limits.",
+      "Create application-enforced promotions with validity, usage and subscription-cycle limits.",
     href: "/admin/coupons",
   },
   {
-    title: "Dodo integration",
+    title: "Payment integrations",
     description:
-      "Configure encrypted Dodo credentials and explicitly gate BGV charging after provider approval.",
+      "Configure encrypted Razorpay/RazorpayX credentials and explicitly gate BGV collection and disbursement.",
     href: "/admin/integrations",
   },
   {
@@ -41,7 +41,7 @@ const modules: Module[] = [
   {
     title: "Verifier payouts",
     description:
-      "Reconcile verifier payables and prepare Dodo-only disbursement batches under the Distribution capability gate.",
+      "Reconcile verifier payables and submit RazorpayX disbursement batches under the capability gate.",
     href: "/admin/payouts",
   },
   {

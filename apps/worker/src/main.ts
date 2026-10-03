@@ -1,4 +1,4 @@
-import { disconnectPrisma, getPrisma } from "@app/db";
+import { disconnectDatabase, getDatabase } from "@app/db";
 import { JsonQueue, type ReceivedQueueMessage } from "@app/integrations";
 import { getEnv, queueName } from "@app/shared";
 import { executeApplication } from "./executor";
@@ -36,7 +36,7 @@ async function recordResult(
     return;
   }
 
-  const prisma = getPrisma();
+  const database = getDatabase();
   const now = new Date();
   const queueStatus =
     result.status === "submitted"
@@ -53,7 +53,7 @@ async function recordResult(
   const failureDetail =
     "detail" in result && typeof result.detail === "string" ? result.detail : null;
 
-  await prisma.$transaction(async (tx) => {
+  await database.$transaction(async (tx) => {
     const queueItem = await tx.applicationQueueItem.findUnique({
       where: { id: payload.queueItemId },
       select: { id: true, portalId: true, blueprintId: true },
@@ -212,5 +212,5 @@ main()
     process.exitCode = 1;
   })
   .finally(async () => {
-    await disconnectPrisma().catch(() => undefined);
+    await disconnectDatabase().catch(() => undefined);
   });

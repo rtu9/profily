@@ -93,7 +93,7 @@ export default function CouponsAdmin() {
       });
       event.currentTarget.reset();
       setMessage(
-        "Coupon created and synchronized with Dodo. Financial terms are immutable; create a new code to change them.",
+        "Coupon created. Financial terms are immutable; create a new code to change them.",
       );
       await refresh();
     } catch (cause) {
@@ -123,7 +123,7 @@ export default function CouponsAdmin() {
     setSaving(true);
     try {
       await api(`admin/coupons/${encodeURIComponent(coupon.id)}/sync`, { method: "POST" });
-      setMessage("Dodo coupon synchronization retried.");
+      setMessage("Coupon readiness was re-evaluated.");
       await refresh();
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not sync coupon");
@@ -137,8 +137,8 @@ export default function CouponsAdmin() {
       <div>
         <h1 className="text-4xl font-bold">Coupons</h1>
         <p className="opacity-70">
-          Create Dodo-backed promotions without redeploying. Scope and per-identity limits are
-          enforced again by the server when checkout begins.
+          Create application-enforced promotions without redeploying. Scope and per-identity limits
+          are enforced again by the server when checkout begins.
         </p>
       </div>
       {error && (
@@ -260,7 +260,7 @@ export default function CouponsAdmin() {
           </div>
           <div className="md:col-span-2">
             <button type="submit" disabled={saving} className="btn btn-primary">
-              {saving ? "Saving…" : "Create and sync with Dodo"}
+              {saving ? "Saving…" : "Create promotion"}
             </button>
           </div>
         </div>
@@ -275,7 +275,7 @@ export default function CouponsAdmin() {
               <th>Discount</th>
               <th>Usage</th>
               <th>Validity</th>
-              <th>Dodo</th>
+              <th>Readiness</th>
               <th />
             </tr>
           </thead>

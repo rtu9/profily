@@ -1,4 +1,4 @@
-import { getPrisma } from "@app/db";
+import { getDatabase } from "@app/db";
 import { cookieName, getEnv } from "@app/shared";
 import type { HttpRequest } from "@azure/functions";
 import { jwtVerify, SignJWT } from "jose";
@@ -66,7 +66,7 @@ export async function requireAdminPermission(
   permission: string,
 ): Promise<{ identityId: string; systemOwner: boolean }> {
   const session = await requireSession(request);
-  const memberships = await getPrisma().adminMembership.findMany({
+  const memberships = await getDatabase().adminMembership.findMany({
     where: { identityId: session.identityId },
     include: { role: true },
   });

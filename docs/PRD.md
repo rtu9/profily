@@ -1,5 +1,7 @@
 # Hiring Platform — Product Requirements & Delivery Specification (PRD)
 
+> Historical product requirements snapshot. Current implementation authority is the active completion plan and current provider/deployment documents.
+
 **Document purpose:** Agent-ready product, architecture, UX, testing, and deployment contract for building the platform end to end.
 
 **Product name:** Configured at deployment/runtime via `APP_NAME`; the repository does not hard-code a commercial brand.  

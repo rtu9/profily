@@ -211,7 +211,7 @@ export default function PlansAdmin() {
       });
       event.currentTarget.reset();
       setMessage(
-        "Plan created. Paid plans become purchasable only after Dodo product synchronization succeeds.",
+        "Plan created. Paid plans use application-owned pricing and become purchasable when enabled.",
       );
       await refresh();
     } catch (error) {
@@ -268,12 +268,10 @@ export default function PlansAdmin() {
         `admin/commercial/plans/${encodeURIComponent(planId)}/versions/${encodeURIComponent(versionId)}/sync`,
         { method: "POST" },
       );
-      setMessage(
-        "Dodo synchronization retried. A failed replacement never disables the prior synchronized sales version.",
-      );
+      setMessage("Plan readiness was re-evaluated without changing historical versions.");
       await refresh();
     } catch (error) {
-      setError(error instanceof Error ? error.message : "Could not retry Dodo synchronization");
+      setError(error instanceof Error ? error.message : "Could not re-evaluate plan readiness");
     } finally {
       setSaving(false);
     }
@@ -384,7 +382,7 @@ export default function PlansAdmin() {
               <th>Audience</th>
               <th>State</th>
               <th>Latest billing</th>
-              <th>Dodo sync</th>
+              <th>Payment readiness</th>
               <th />
             </tr>
           </thead>

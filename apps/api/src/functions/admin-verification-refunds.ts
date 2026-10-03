@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { getPrisma } from "@app/db";
+import { getDatabase } from "@app/db";
 import { app } from "@azure/functions";
 import { z } from "zod";
 import { requireAdminPermission } from "../auth.js";
 import { success, toError } from "../http.js";
-import { dodo } from "../runtime.js";
+import { razorpay } from "../runtime.js";
 
 const IN_FLIGHT_REFUND_STATES = new Set([
   "pending",
@@ -16,10 +16,6 @@ const IN_FLIGHT_REFUND_STATES = new Set([
   "submission_unknown",
 ]);
 
-async function setting(key: string): Promise<string | null> {
-  return (await getPrisma().appSetting.findUnique({ where: { key } }))?.valueText ?? null;
-}
-
 async function markRefundFailure(input: {
   requestId: string;
   ticketCandidateId: string;
@@ -27,9 +23,9 @@ async function markRefundFailure(input: {
   reason: string;
   ambiguous?: boolean;
 }) {
-  const prisma = getPrisma();
+  const database = getDatabase();
   const status = input.ambiguous ? "submission_unknown" : "failed";
-  await prisma.$transaction(async (tx) => {
+  await database.$transaction(async (tx) => {
     await tx.verificationRefundRequest.update({
       where: { id: input.requestId },
       data: {
@@ -51,8 +47,8 @@ async function submitCandidateRefund(
   requestedByIdentityId: string | null,
   allowRetry: boolean,
 ) {
-  const prisma = getPrisma();
-  const item = await prisma.verificationTicketCandidate.findUniqueOrThrow({
+  const database = getDatabase();
+  const item = await database.verificationTicketCandidate.findUniqueOrThrow({
     where: { id: ticketCandidateId },
     include: {
       ticket: true,
@@ -73,7 +69,7 @@ async function submitCandidateRefund(
   if (!Number.isSafeInteger(requestedAmountMinor) || requestedAmountMinor <= 0)
     throw new Error("verification_refund_amount_invalid");
 
-  const payment = await prisma.paymentRecord.findUniqueOrThrow({
+  const payment = await database.paymentRecord.findUniqueOrThrow({
     where: { id: item.ticket.paymentReferenceId },
   });
   if (
@@ -88,23 +84,23 @@ async function submitCandidateRefund(
   if (payment.currency !== item.ticket.quotedCurrency)
     throw new Error("verification_refund_currency_mismatch");
   if (payment.succeededAt.getTime() < Date.now() - 30 * 86_400_000) {
-    await prisma.verificationTicketCandidate.update({
+    await database.verificationTicketCandidate.update({
       where: { id: item.id },
       data: { financialStatus: "refund_review" },
     });
-    throw new Error("dodo_refund_window_expired");
+    throw new Error("razorpay_refund_window_expired");
   }
 
-  const claimed = await prisma.verificationTicketCandidate.updateMany({
+  const claimed = await database.verificationTicketCandidate.updateMany({
     where: { id: item.id, financialStatus: "refund_due" },
     data: { financialStatus: "refund_submitting", verifierPayableStatus: "held" },
   });
   if (claimed.count !== 1) throw new Error("refund_submission_already_claimed");
 
-  const requestRow = await prisma.verificationRefundRequest.create({
+  const requestRow = await database.verificationRefundRequest.create({
     data: {
       ticketCandidateId: item.id,
-      provider: "dodo",
+      provider: "razorpay",
       externalPaymentId: payment.externalPaymentId,
       requestedAmountMinor,
       currency: payment.currency,
@@ -120,36 +116,30 @@ async function submitCandidateRefund(
 
   let providerLineItemId: string;
   try {
-    const provider = await dodo();
-    const [lineItems, configuredProductId] = await Promise.all([
-      provider.retrieveRefundableLineItems(payment.externalPaymentId),
-      setting("payments.dodo.verification.dynamicProductId"),
-    ]);
-    const exact = configuredProductId
-      ? lineItems.find((line) => line.itemId === configuredProductId)
-      : undefined;
-    const line = exact ?? (lineItems.length === 1 ? lineItems[0] : undefined);
+    const provider = await razorpay();
+    const lineItems = await provider.retrieveRefundableLineItems(payment.externalPaymentId);
+    const line = lineItems.length === 1 ? lineItems[0] : undefined;
     if (!line) {
       await markRefundFailure({
         requestId: requestRow.id,
         ticketCandidateId: item.id,
-        code: "DODO_REFUND_LINE_AMBIGUOUS",
-        reason: "Could not identify the Dodo BGV payment line item deterministically.",
+        code: "RAZORPAY_REFUND_LINE_AMBIGUOUS",
+        reason: "Could not identify the Razorpay BGV payment line item deterministically.",
       });
-      throw new Error("dodo_refund_line_ambiguous");
+      throw new Error("razorpay_refund_line_ambiguous");
     }
     providerLineItemId = line.itemId;
     if (line.refundableAmountMinor < requestedAmountMinor) {
       await markRefundFailure({
         requestId: requestRow.id,
         ticketCandidateId: item.id,
-        code: "DODO_REFUND_AMOUNT_UNAVAILABLE",
-        reason: `Requested ${requestedAmountMinor} ${payment.currency}, but Dodo reports only ${line.refundableAmountMinor} refundable on the BGV line.`,
+        code: "RAZORPAY_REFUND_AMOUNT_UNAVAILABLE",
+        reason: `Requested ${requestedAmountMinor} ${payment.currency}, but Razorpay reports only ${line.refundableAmountMinor} refundable on the BGV line.`,
       });
-      throw new Error("dodo_refundable_amount_insufficient");
+      throw new Error("razorpay_refundable_amount_insufficient");
     }
 
-    await prisma.verificationRefundRequest.update({
+    await database.verificationRefundRequest.update({
       where: { id: requestRow.id },
       data: {
         status: "submitting",
@@ -178,15 +168,16 @@ async function submitCandidateRefund(
       await markRefundFailure({
         requestId: requestRow.id,
         ticketCandidateId: item.id,
-        code: "DODO_REFUND_SUBMISSION_UNKNOWN",
-        reason: cause instanceof Error ? cause.message : "Unknown Dodo refund submission failure",
+        code: "RAZORPAY_REFUND_SUBMISSION_UNKNOWN",
+        reason:
+          cause instanceof Error ? cause.message : "Unknown Razorpay refund submission failure",
         ambiguous: true,
       });
       throw cause;
     }
 
     const terminalFailure = result.status === "failed";
-    const updated = await prisma.$transaction(async (tx) => {
+    const updated = await database.$transaction(async (tx) => {
       const refundRequest = await tx.verificationRefundRequest.update({
         where: { id: requestRow.id },
         data: {
@@ -197,8 +188,10 @@ async function submitCandidateRefund(
             : result.status === "succeeded"
               ? "submitted"
               : "processing",
-          providerFailureCode: terminalFailure ? "DODO_REFUND_FAILED" : null,
-          providerFailureReason: terminalFailure ? "Dodo returned a failed refund status." : null,
+          providerFailureCode: terminalFailure ? "RAZORPAY_REFUND_FAILED" : null,
+          providerFailureReason: terminalFailure
+            ? "Razorpay returned a failed refund status."
+            : null,
         },
       });
       await tx.verificationTicketCandidate.update({
@@ -216,7 +209,7 @@ async function submitCandidateRefund(
           entityId: requestRow.id,
           metadataText: JSON.stringify({
             ticketCandidateId: item.id,
-            provider: "dodo",
+            provider: "razorpay",
             providerRefundId: result.refundId,
             providerStatus: result.status,
             amountMinor: requestedAmountMinor,
@@ -228,13 +221,16 @@ async function submitCandidateRefund(
     });
     return updated;
   } catch (error) {
-    const row = await prisma.verificationRefundRequest.findUnique({ where: { id: requestRow.id } });
+    const row = await database.verificationRefundRequest.findUnique({
+      where: { id: requestRow.id },
+    });
     if (row?.status === "pending") {
       await markRefundFailure({
         requestId: requestRow.id,
         ticketCandidateId: item.id,
-        code: "DODO_REFUND_PREFLIGHT_FAILED",
-        reason: error instanceof Error ? error.message : "Unknown Dodo refund preflight failure",
+        code: "RAZORPAY_REFUND_PREFLIGHT_FAILED",
+        reason:
+          error instanceof Error ? error.message : "Unknown Razorpay refund preflight failure",
       });
     }
     throw error;
@@ -265,7 +261,7 @@ app.http("admin-verification-refunds-list", {
     try {
       await requireAdminPermission(request, "billing.manage");
       const status = request.query.get("status") ?? undefined;
-      const rows = await getPrisma().verificationRefundRequest.findMany({
+      const rows = await getDatabase().verificationRefundRequest.findMany({
         ...(status ? { where: { status } } : {}),
         include: {
           ticketCandidate: {
@@ -294,7 +290,7 @@ app.timer("verification-refund-sweeper", {
   schedule: "0 * * * * *",
   runOnStartup: false,
   handler: async () => {
-    const candidate = await getPrisma().verificationTicketCandidate.findFirst({
+    const candidate = await getDatabase().verificationTicketCandidate.findFirst({
       where: { financialStatus: "refund_due", refundRequests: { none: {} } },
       select: { id: true },
       orderBy: { id: "asc" },

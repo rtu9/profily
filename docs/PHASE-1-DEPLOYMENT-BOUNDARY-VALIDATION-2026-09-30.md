@@ -1,5 +1,7 @@
 # Phase 1 deployment-boundary validation — 2026-09-30
 
+> Historical receipt for the former checkpoint branch. It is retained for audit history and is not current release evidence.
+
 Validated branch: `production/razorpay-floci-hardening`
 
 Validated commit: `2a4b8411cf62d815e48d607d1c2c7820c7a5906a`

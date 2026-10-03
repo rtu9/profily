@@ -1,4 +1,4 @@
-import { getPrisma } from "@app/db";
+import { getDatabase } from "@app/db";
 import {
   FieldVisibilitySchema,
   ProfileFieldStateSchema,
@@ -67,17 +67,17 @@ function data(input: z.infer<typeof FieldInput>) {
 export async function adminSchemaHandler(request: HttpRequest) {
   try {
     const admin = await requireAdminPermission(request, "schema.manage");
-    const prisma = getPrisma();
+    const database = getDatabase();
     if (request.method === "GET") {
       return success(
-        await prisma.profileFieldDefinition.findMany({
+        await database.profileFieldDefinition.findMany({
           orderBy: [{ sortOrder: "asc" }, { key: "asc" }],
         }),
       );
     }
     const input = await parseBody(request, FieldInput);
-    const created = await prisma.profileFieldDefinition.create({ data: data(input) });
-    await prisma.auditLog.create({
+    const created = await database.profileFieldDefinition.create({ data: data(input) });
+    await database.auditLog.create({
       data: {
         actorIdentityId: admin.identityId,
         action: "schema.field.create",
@@ -104,11 +104,11 @@ export async function adminSchemaFieldHandler(request: HttpRequest) {
     const admin = await requireAdminPermission(request, "schema.manage");
     const id = z.string().min(1).parse(request.params.id);
     const input = await parseBody(request, FieldInput);
-    const updated = await getPrisma().profileFieldDefinition.update({
+    const updated = await getDatabase().profileFieldDefinition.update({
       where: { id },
       data: { ...data(input), schemaVersion: { increment: 1 } },
     });
-    await getPrisma().auditLog.create({
+    await getDatabase().auditLog.create({
       data: {
         actorIdentityId: admin.identityId,
         action: "schema.field.update",

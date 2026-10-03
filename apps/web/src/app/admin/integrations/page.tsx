@@ -3,40 +3,42 @@
 import { type FormEvent, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 
-type DodoStatus = {
+type RazorpayStatus = {
   configured: boolean;
   enabled: boolean;
-  environment: "test_mode" | "live_mode" | null;
   status: string;
   lastValidatedAt?: string | null;
   lastValidationError?: string | null;
 };
 
-type VerificationDodoStatus = {
+type RazorpayXStatus = RazorpayStatus;
+
+type VerificationRazorpayStatus = {
   collection: { status: string; evidenceReference: string | null; approvedAt: string | null };
   disbursement: {
     status: string;
     evidenceReference: string | null;
     approvedAt: string | null;
-    publicApiAvailable: boolean;
   };
-  dynamicProductId: string | null;
   minAmountMinor: number;
   maxAmountMinor: number | null;
 };
 
 export default function IntegrationsAdmin() {
-  const [status, setStatus] = useState<DodoStatus | null>(null);
-  const [verification, setVerification] = useState<VerificationDodoStatus | null>(null);
+  const [status, setStatus] = useState<RazorpayStatus | null>(null);
+  const [razorpayXStatus, setRazorpayXStatus] = useState<RazorpayXStatus | null>(null);
+  const [verification, setVerification] = useState<VerificationRazorpayStatus | null>(null);
   const [message, setMessage] = useState("");
 
   async function refresh() {
     try {
-      const [dodoStatus, verificationStatus] = await Promise.all([
-        api<DodoStatus>("admin/integrations/dodo"),
-        api<VerificationDodoStatus>("admin/integrations/dodo/verification"),
+      const [razorpayStatus, razorpayXStatusValue, verificationStatus] = await Promise.all([
+        api<RazorpayStatus>("admin/integrations/razorpay"),
+        api<RazorpayXStatus>("admin/integrations/razorpayx"),
+        api<VerificationRazorpayStatus>("admin/integrations/razorpay/verification"),
       ]);
-      setStatus(dodoStatus);
+      setStatus(razorpayStatus);
+      setRazorpayXStatus(razorpayXStatusValue);
       setVerification(verificationStatus);
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not load integration");
@@ -47,26 +49,50 @@ export default function IntegrationsAdmin() {
     void refresh();
   }, [refresh]);
 
-  async function saveDodo(event: FormEvent<HTMLFormElement>) {
+  async function saveRazorpay(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     try {
-      await api("admin/integrations/dodo", {
+      await api("admin/integrations/razorpay", {
         method: "PUT",
         body: JSON.stringify({
-          apiKey: String(form.get("apiKey")),
-          webhookKey: String(form.get("webhookKey")),
-          environment: String(form.get("environment")),
+          keyId: String(form.get("keyId")),
+          keySecret: String(form.get("keySecret")),
+          webhookSecret: String(form.get("webhookSecret")),
           enabled: true,
         }),
       });
       setMessage(
-        "Dodo credentials saved encrypted at rest. Secret values are never returned by the API.",
+        "Razorpay credentials saved encrypted at rest. Secret values are never returned by the API.",
       );
       event.currentTarget.reset();
       await refresh();
     } catch (error) {
-      setMessage(error instanceof Error ? error.message : "Could not save Dodo credentials");
+      setMessage(error instanceof Error ? error.message : "Could not save Razorpay credentials");
+    }
+  }
+
+  async function saveRazorpayX(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const form = new FormData(event.currentTarget);
+    try {
+      await api("admin/integrations/razorpayx", {
+        method: "PUT",
+        body: JSON.stringify({
+          keyId: String(form.get("keyId")),
+          keySecret: String(form.get("keySecret")),
+          webhookSecret: String(form.get("webhookSecret")),
+          accountNumber: String(form.get("accountNumber")),
+          enabled: true,
+        }),
+      });
+      setMessage(
+        "RazorpayX credentials saved encrypted at rest. Secret values are never returned by the API.",
+      );
+      event.currentTarget.reset();
+      await refresh();
+    } catch (error) {
+      setMessage(error instanceof Error ? error.message : "Could not save RazorpayX credentials");
     }
   }
 
@@ -74,7 +100,7 @@ export default function IntegrationsAdmin() {
     event.preventDefault();
     const form = new FormData(event.currentTarget);
     try {
-      await api("admin/integrations/dodo/verification", {
+      await api("admin/integrations/razorpay/verification", {
         method: "PUT",
         body: JSON.stringify({
           collectionApprovalConfirmed: form.get("collectionApprovalConfirmed") === "on",
@@ -83,14 +109,13 @@ export default function IntegrationsAdmin() {
           disbursementApprovalConfirmed: form.get("disbursementApprovalConfirmed") === "on",
           disbursementApprovalEvidenceReference:
             String(form.get("disbursementApprovalEvidenceReference") || "") || undefined,
-          dynamicProductId: String(form.get("dynamicProductId") || "") || undefined,
           minAmountMinor: Number(form.get("minAmountMinor") || 0),
           maxAmountMinor: form.get("maxAmountMinor")
             ? Number(form.get("maxAmountMinor"))
             : undefined,
         }),
       });
-      setMessage("BGV Dodo capability settings saved.");
+      setMessage("BGV Razorpay/RazorpayX capability settings saved.");
       await refresh();
     } catch (error) {
       setMessage(error instanceof Error ? error.message : "Could not save BGV settings");
@@ -100,11 +125,10 @@ export default function IntegrationsAdmin() {
   return (
     <div className="max-w-5xl mx-auto p-6 space-y-6">
       <div>
-        <h1 className="text-4xl font-bold">Dodo integration</h1>
+        <h1 className="text-4xl font-bold">Payment integrations</h1>
         <p className="opacity-70">
-          The owner configures one Dodo merchant account here. Candidate plans, recruiter plans, BGV
-          checkout, and future Dodo-managed verifier disbursements all use this integration
-          boundary.
+          Razorpay owns requester collection and RazorpayX owns verifier disbursements. Plan
+          pricing, coupon enforcement, and approval evidence remain application-owned.
         </p>
       </div>
       {message && (
@@ -117,36 +141,93 @@ export default function IntegrationsAdmin() {
         <div className="card-body">
           <h2 className="card-title">Merchant credentials</h2>
           <p className="text-sm opacity-70">
-            Current state:{" "}
-            {status?.configured ? `${status.status} · ${status.environment}` : "not configured"}
+            Current state: {status?.configured ? status.status : "not configured"}
           </p>
-          <form className="grid md:grid-cols-2 gap-4" onSubmit={saveDodo}>
+          <form className="grid md:grid-cols-2 gap-4" onSubmit={saveRazorpay}>
             <label className="form-control">
-              <span className="label-text">API key</span>
+              <span className="label-text">Key ID</span>
               <input
                 required
-                name="apiKey"
+                name="keyId"
                 type="password"
                 autoComplete="new-password"
                 className="input input-bordered"
               />
             </label>
             <label className="form-control">
-              <span className="label-text">Webhook key</span>
+              <span className="label-text">Key secret</span>
               <input
                 required
-                name="webhookKey"
+                name="keySecret"
                 type="password"
                 autoComplete="new-password"
                 className="input input-bordered"
               />
             </label>
             <label className="form-control">
-              <span className="label-text">Mode</span>
-              <select name="environment" className="select select-bordered">
-                <option value="test_mode">Test</option>
-                <option value="live_mode">Live</option>
-              </select>
+              <span className="label-text">Webhook secret</span>
+              <input
+                required
+                name="webhookSecret"
+                type="password"
+                autoComplete="new-password"
+                className="input input-bordered"
+              />
+            </label>
+            <div className="flex items-end">
+              <button type="submit" className="btn btn-primary">
+                Save encrypted credentials
+              </button>
+            </div>
+          </form>
+        </div>
+      </div>
+
+      <div className="card bg-base-200 border border-base-300">
+        <div className="card-body">
+          <h2 className="card-title">RazorpayX disbursement credentials</h2>
+          <p className="text-sm opacity-70">
+            Current state: {razorpayXStatus?.configured ? razorpayXStatus.status : "not configured"}
+          </p>
+          <form className="grid md:grid-cols-2 gap-4" onSubmit={saveRazorpayX}>
+            <label className="form-control">
+              <span className="label-text">Key ID</span>
+              <input
+                required
+                name="keyId"
+                type="password"
+                autoComplete="new-password"
+                className="input input-bordered"
+              />
+            </label>
+            <label className="form-control">
+              <span className="label-text">Key secret</span>
+              <input
+                required
+                name="keySecret"
+                type="password"
+                autoComplete="new-password"
+                className="input input-bordered"
+              />
+            </label>
+            <label className="form-control">
+              <span className="label-text">Account number</span>
+              <input
+                required
+                name="accountNumber"
+                autoComplete="off"
+                className="input input-bordered"
+              />
+            </label>
+            <label className="form-control">
+              <span className="label-text">Webhook secret</span>
+              <input
+                required
+                name="webhookSecret"
+                type="password"
+                autoComplete="new-password"
+                className="input input-bordered"
+              />
             </label>
             <div className="flex items-end">
               <button type="submit" className="btn btn-primary">
@@ -162,10 +243,8 @@ export default function IntegrationsAdmin() {
           <h2 className="card-title">Background verification capabilities</h2>
           <div className="alert alert-warning">
             <span>
-              BGV collection and third-party verifier payout are separate Dodo capabilities. Record
-              approval for each independently. Public Dodo documentation currently does not expose a
-              merchant-initiated third-party disbursement API, so payout submission stays blocked
-              until that Dodo interface is available to this merchant account.
+              BGV collection and verifier disbursement are separate provider capabilities. Record
+              approval evidence for each independently before enabling the respective flow.
             </span>
           </div>
           <div className="stats stats-vertical md:stats-horizontal shadow mt-3">
@@ -181,12 +260,6 @@ export default function IntegrationsAdmin() {
                 {verification?.disbursement.status ?? "unknown"}
               </div>
             </div>
-            <div className="stat">
-              <div className="stat-title">Public disbursement API</div>
-              <div className="stat-value text-xl">
-                {verification?.disbursement.publicApiAvailable ? "Available" : "Not documented"}
-              </div>
-            </div>
           </div>
           <form className="grid md:grid-cols-2 gap-4 mt-3" onSubmit={saveVerification}>
             <label className="label cursor-pointer justify-start gap-3 md:col-span-2">
@@ -196,7 +269,9 @@ export default function IntegrationsAdmin() {
                 className="checkbox"
                 defaultChecked={verification?.collection.status === "approved"}
               />
-              <span className="label-text">Dodo approved charging requesters for BGV services</span>
+              <span className="label-text">
+                Razorpay approved charging requesters for BGV services
+              </span>
             </label>
             <label className="form-control md:col-span-2">
               <span className="label-text">BGV collection approval reference</span>
@@ -204,15 +279,6 @@ export default function IntegrationsAdmin() {
                 name="collectionApprovalEvidenceReference"
                 defaultValue={verification?.collection.evidenceReference ?? ""}
                 className="input input-bordered"
-              />
-            </label>
-            <label className="form-control">
-              <span className="label-text">Dodo dynamic-pricing one-time product ID</span>
-              <input
-                name="dynamicProductId"
-                defaultValue={verification?.dynamicProductId ?? ""}
-                className="input input-bordered"
-                placeholder="pdt_…"
               />
             </label>
             <div className="grid grid-cols-2 gap-2">
@@ -245,7 +311,7 @@ export default function IntegrationsAdmin() {
                 defaultChecked={verification?.disbursement.status === "approved"}
               />
               <span className="label-text">
-                Dodo approved payouts/disbursements to registered BGV providers
+                RazorpayX approved payouts/disbursements to registered BGV providers
               </span>
             </label>
             <label className="form-control md:col-span-2">

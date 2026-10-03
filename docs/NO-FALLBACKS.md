@@ -20,7 +20,7 @@ Production behavior must succeed honestly or fail visibly. This contract applies
 
 Mocks, provider simulators, synthetic identities and deterministic fake AI adapters belong only in tests or explicit demo mode. They are valid tools for proving application behavior but never live-account evidence.
 
-For every provider boundary, cover missing configuration, malformed response, timeout, retry/replay and legitimate empty state separately. Use real disposable SQL Server/Prisma for transaction, uniqueness and concurrency guarantees. Use real browser execution for user-flow guarantees.
+For every provider boundary, cover missing configuration, malformed response, timeout, retry/replay and legitimate empty state separately. Use Floci-managed Azure SQL through Kysely for transaction, uniqueness and concurrency guarantees in deterministic CI. Use real browser execution for user-flow guarantees.
 
 ## Configuration hygiene
 
@@ -30,6 +30,6 @@ Protocol constants and security-critical limits may remain code constants when c
 
 ## Free-tier behavior
 
-The application must remain usable within the allowed free production footprint without pretending unavailable infrastructure exists. SQL cold start/auto-pause must result in bounded retries or a truthful error. Connection pooling must allow idle connections to drain rather than keeping serverless Azure SQL active unnecessarily. Final pool settings require verification against the Prisma SQL Server adapter in use.
+The application must remain usable within the allowed free production footprint without pretending unavailable infrastructure exists. SQL cold start/auto-pause must result in bounded retries or a truthful error. Connection pooling must allow idle connections to drain rather than keeping serverless Azure SQL active unnecessarily. Final pool settings are implemented in the Kysely MSSQL pool configuration and must be verified against the target Azure SQL behavior.
 
 Cleanup may delete disposable caches/jobs/test state, but never erase webhook replay evidence, financial history, consent/audit records or unresolved payout/refund reconciliation simply to reduce storage.

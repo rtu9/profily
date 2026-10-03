@@ -133,19 +133,15 @@ function output(outputs: TerraformOutputs, key: string): string {
 }
 
 function ensureDatabaseMigrationExists(): void {
-  const migrationsRoot = resolve("packages/db/prisma/migrations");
-  if (!existsSync(migrationsRoot)) throw new Error("Prisma migrations directory is missing");
-  const migrationDirs = readdirSync(migrationsRoot, { withFileTypes: true })
+  const migrationsRoot = resolve("packages/db/migrations");
+  if (!existsSync(migrationsRoot)) throw new Error("Kysely SQL migrations directory is missing");
+  const migrationFiles = readdirSync(migrationsRoot, { withFileTypes: true })
     .filter((entry) => entry.isDirectory())
-    .map((entry) => resolve(migrationsRoot, entry.name));
-  const hasMigration = migrationDirs.some((directory) =>
-    existsSync(resolve(directory, "migration.sql")),
-  );
-  if (!hasMigration) {
-    throw new Error(
-      "No Prisma migration.sql exists. Generate and review the initial SQL Server migration before deployment; refusing to provision an application against an empty schema.",
+    .flatMap((entry) =>
+      readdirSync(resolve(migrationsRoot, entry.name)).filter((file) => file.endsWith(".sql")),
     );
-  }
+  if (!migrationFiles.length)
+    throw new Error("No reviewed SQL migration exists; refusing to provision an empty schema.");
 }
 
 function ensurePublicBuildEnv(): void {
@@ -539,8 +535,7 @@ async function main(): Promise<void> {
   ensureContainerAppExtension();
   ensureAzureProviders();
 
-  // Bootstrap/runtime secrets. Dodo is intentionally configured later in the
-  // owner UI and is not a deployment environment secret.
+  // Bootstrap/runtime secrets are supplied through the deployment environment.
   for (const name of [
     "APP_NAME",
     "APP_TAGLINE",

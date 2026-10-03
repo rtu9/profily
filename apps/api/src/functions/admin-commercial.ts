@@ -1,4 +1,4 @@
-import { getPrisma } from "@app/db";
+import { getDatabase } from "@app/db";
 import { PlanVersionInputSchema } from "@app/domain";
 import { encryptSecret } from "@app/integrations";
 import { getEnv } from "@app/shared";
@@ -6,7 +6,7 @@ import { app } from "@azure/functions";
 import { z } from "zod";
 import { requireAdminPermission } from "../auth.js";
 import { parseBody, success, toError } from "../http.js";
-import { dodo } from "../runtime.js";
+import { razorpay } from "../runtime.js";
 
 const PlanState = z.enum(["enabled", "disabled", "coming_soon"]);
 const CreatePlan = z
@@ -41,18 +41,19 @@ async function markVersionReadyForSales(
   planVersionId: string,
   state: z.infer<typeof PlanState>,
   providerData: {
-    externalProductId?: string;
+    externalProductId?: string | null;
     providerSyncStatus: string;
     providerSyncError?: string | null;
   },
 ) {
-  const prisma = getPrisma();
-  return prisma.$transaction(async (tx) => {
+  const database = getDatabase();
+  return database.$transaction(async (tx) => {
     const current = await tx.planVersion.findUniqueOrThrow({ where: { id: planVersionId } });
     const now = new Date();
     const updated = await tx.planVersion.update({
       where: { id: planVersionId },
       data: {
+        provider: "razorpay",
         ...providerData,
         retiredAt: null,
         purchasableAt: state === "enabled" ? now : null,
@@ -71,42 +72,33 @@ async function markVersionReadyForSales(
 }
 
 async function syncPlanVersion(planVersionId: string, input: PlanSyncDescriptor) {
-  if (input.version.billingMode === "free") {
-    return markVersionReadyForSales(planVersionId, input.state, {
-      providerSyncStatus: "not_required",
-      providerSyncError: null,
-    });
-  }
-  try {
-    const provider = await dodo();
-    const created = await provider.createProduct({
+  if (input.version.billingMode === "recurring") {
+    if (!input.version.interval || !input.version.intervalCount)
+      throw new Error("recurring_plan_requires_interval");
+    const provider = await razorpay();
+    const remotePlan = await provider.createRecurringPlan({
       name: input.displayName,
-      ...(input.description ? { description: input.description } : {}),
-      billingMode: input.version.billingMode,
+      description: input.description ?? null,
       amountMinor: input.version.amountMinor,
       currency: input.version.currency,
       interval: input.version.interval,
       intervalCount: input.version.intervalCount,
-      trialPeriodDays: input.version.trialPeriodDays,
-      metadata: { local_plan_key: input.key, local_plan_version_id: planVersionId },
+      metadata: { planKey: input.key, planVersionId },
     });
     return markVersionReadyForSales(planVersionId, input.state, {
-      externalProductId: created.productId,
+      externalProductId: remotePlan.productId,
       providerSyncStatus: "synced",
       providerSyncError: null,
     });
-  } catch (error) {
-    // Do not retire the prior working version when a replacement fails to sync.
-    return getPrisma().planVersion.update({
-      where: { id: planVersionId },
-      data: {
-        providerSyncStatus: "error",
-        providerSyncError:
-          error instanceof Error ? error.message.slice(0, 1200) : "unknown_sync_error",
-        purchasableAt: null,
-      },
-    });
   }
+
+  // One-time Razorpay payment links are amount-based. Pricing and version
+  // activation remain application-owned, so no remote product is needed.
+  return markVersionReadyForSales(planVersionId, input.state, {
+    externalProductId: null,
+    providerSyncStatus: "not_required",
+    providerSyncError: null,
+  });
 }
 
 app.http("admin-plan-list", {
@@ -117,7 +109,7 @@ app.http("admin-plan-list", {
     try {
       await requireAdminPermission(request, "commercial.manage");
       return success(
-        await getPrisma().planDefinition.findMany({
+        await getDatabase().planDefinition.findMany({
           include: { versions: { orderBy: { version: "desc" } } },
           orderBy: [{ audience: "asc" }, { sortOrder: "asc" }],
         }),
@@ -136,7 +128,7 @@ app.http("admin-plan-create", {
     try {
       const actor = await requireAdminPermission(request, "commercial.manage");
       const input = await parseBody(request, CreatePlan);
-      const created = await getPrisma().$transaction(async (tx) => {
+      const created = await getDatabase().$transaction(async (tx) => {
         if (input.isDefault)
           await tx.planDefinition.updateMany({
             where: { audience: input.audience, isDefault: true },
@@ -165,6 +157,7 @@ app.http("admin-plan-create", {
             trialPeriodDays: input.version.trialPeriodDays,
             accessDurationDays: input.version.accessDurationDays,
             entitlementsText: JSON.stringify(input.version.entitlements),
+            provider: "razorpay",
             providerSyncStatus: input.version.billingMode === "free" ? "not_required" : "pending",
           },
         });
@@ -198,8 +191,8 @@ app.http("admin-plan-version-create", {
       const actor = await requireAdminPermission(request, "commercial.manage");
       const planId = z.string().min(1).parse(request.params.planId);
       const input = await parseBody(request, CreatePlanVersion);
-      const prisma = getPrisma();
-      const created = await prisma.$transaction(async (tx) => {
+      const database = getDatabase();
+      const created = await database.$transaction(async (tx) => {
         const plan = await tx.planDefinition.findUniqueOrThrow({ where: { id: planId } });
         if (plan.isDefault && input.version.billingMode !== "free")
           throw new Error("default_plan_versions_must_be_free");
@@ -221,6 +214,7 @@ app.http("admin-plan-version-create", {
             trialPeriodDays: input.version.trialPeriodDays,
             accessDurationDays: input.version.accessDurationDays,
             entitlementsText: JSON.stringify(input.version.entitlements),
+            provider: "razorpay",
             providerSyncStatus: input.version.billingMode === "free" ? "not_required" : "pending",
           },
         });
@@ -258,12 +252,12 @@ app.http("admin-plan-version-sync", {
       const actor = await requireAdminPermission(request, "commercial.manage");
       const planId = z.string().min(1).parse(request.params.planId);
       const versionId = z.string().min(1).parse(request.params.versionId);
-      const prisma = getPrisma();
-      const plan = await prisma.planDefinition.findUniqueOrThrow({
+      const database = getDatabase();
+      const plan = await database.planDefinition.findUniqueOrThrow({
         where: { id: planId },
         include: { versions: { orderBy: { version: "desc" } } },
       });
-      const version = plan.versions.find((item) => item.id === versionId);
+      const version = plan.versions.find((item: Record<string, unknown>) => item.id === versionId);
       if (!version) throw new Error("plan_version_not_found");
       if (plan.versions[0]?.id !== versionId)
         throw new Error("only_latest_plan_version_can_be_synced_for_new_sales");
@@ -279,7 +273,7 @@ app.http("admin-plan-version-sync", {
         accessDurationDays: version.accessDurationDays,
         entitlements: JSON.parse(version.entitlementsText),
       });
-      await prisma.planVersion.update({
+      await database.planVersion.update({
         where: { id: versionId },
         data: {
           providerSyncStatus: parsed.billingMode === "free" ? "not_required" : "pending",
@@ -293,7 +287,7 @@ app.http("admin-plan-version-sync", {
         state: PlanState.parse(plan.state),
         version: parsed,
       });
-      await prisma.auditLog.create({
+      await database.auditLog.create({
         data: {
           actorIdentityId: actor.identityId,
           action: "commercial.plan.version.sync",
@@ -330,8 +324,8 @@ app.http("admin-plan-update", {
       const actor = await requireAdminPermission(request, "commercial.manage");
       const planId = z.string().min(1).parse(request.params.planId);
       const input = await parseBody(request, UpdatePlan);
-      const prisma = getPrisma();
-      const updated = await prisma.$transaction(async (tx) => {
+      const database = getDatabase();
+      const updated = await database.$transaction(async (tx) => {
         const current = await tx.planDefinition.findUniqueOrThrow({ where: { id: planId } });
         const effectiveDefault = input.isDefault ?? current.isDefault;
         const effectiveState = input.state ?? PlanState.parse(current.state);
@@ -362,7 +356,7 @@ app.http("admin-plan-update", {
         if (input.state !== undefined) {
           await tx.planVersion.updateMany({ where: { planId }, data: { purchasableAt: null } });
           if (input.state === "enabled") {
-            // If a newer version failed Dodo sync, keep selling the newest prior
+            // If a newer version failed Razorpay sync, keep selling the newest prior
             // ready, non-retired version until the replacement synchronizes.
             const ready = await tx.planVersion.findFirst({
               where: {
@@ -371,7 +365,13 @@ app.http("admin-plan-update", {
                 OR: [
                   { billingMode: "free" },
                   {
-                    provider: "dodo",
+                    billingMode: "one_time",
+                    provider: "razorpay",
+                    providerSyncStatus: "not_required",
+                  },
+                  {
+                    billingMode: "recurring",
+                    provider: "razorpay",
                     providerSyncStatus: "synced",
                     externalProductId: { not: null },
                   },
@@ -404,37 +404,32 @@ app.http("admin-plan-update", {
   },
 });
 
-const DodoConfig = z.object({
-  apiKey: z.string().trim().min(1),
-  webhookKey: z.string().trim().min(1),
-  environment: z.enum(["test_mode", "live_mode"]),
+const RazorpayConfig = z.object({
+  keyId: z.string().trim().min(1),
+  keySecret: z.string().trim().min(1),
+  webhookSecret: z.string().trim().min(1),
   enabled: z.boolean().default(true),
 });
 
-app.http("admin-dodo-get", {
+app.http("admin-razorpay-get", {
   methods: ["GET"],
   authLevel: "anonymous",
-  route: "admin/integrations/dodo",
+  route: "admin/integrations/razorpay",
   handler: async (request) => {
     try {
       await requireAdminPermission(request, "integrations.manage");
-      const record = await getPrisma().integrationCredential.findUnique({
-        where: { provider: "dodo" },
+      const record = await getDatabase().integrationCredential.findUnique({
+        where: { provider: "razorpay" },
       });
       if (!record)
         return success({
           configured: false,
           enabled: false,
-          environment: null,
           status: "not_configured",
         });
-      const settings = z
-        .object({ environment: z.enum(["test_mode", "live_mode"]) })
-        .parse(JSON.parse(record.settingsText));
       return success({
         configured: true,
         enabled: record.enabled,
-        environment: settings.environment,
         status: record.status,
         lastValidatedAt: record.lastValidatedAt,
         lastValidationError: record.lastValidationError,
@@ -445,52 +440,142 @@ app.http("admin-dodo-get", {
   },
 });
 
-app.http("admin-dodo-put", {
+app.http("admin-razorpay-put", {
   methods: ["PUT"],
   authLevel: "anonymous",
-  route: "admin/integrations/dodo",
+  route: "admin/integrations/razorpay",
   handler: async (request) => {
     try {
       const actor = await requireAdminPermission(request, "integrations.manage");
-      const input = await parseBody(request, DodoConfig);
+      const input = await parseBody(request, RazorpayConfig);
       const encryptedSecretsText = encryptSecret(
-        JSON.stringify({ apiKey: input.apiKey, webhookKey: input.webhookKey }),
+        JSON.stringify({
+          keyId: input.keyId,
+          keySecret: input.keySecret,
+          webhookSecret: input.webhookSecret,
+        }),
         getEnv("DATA_ENCRYPTION_KEY"),
       );
-      const record = await getPrisma().integrationCredential.upsert({
-        where: { provider: "dodo" },
+      const record = await getDatabase().integrationCredential.upsert({
+        where: { provider: "razorpay" },
         update: {
           encryptedSecretsText,
-          settingsText: JSON.stringify({ environment: input.environment }),
+          settingsText: JSON.stringify({}),
           enabled: input.enabled,
           status: "configured",
           lastValidationError: null,
           updatedByIdentityId: actor.identityId,
         },
         create: {
-          provider: "dodo",
+          provider: "razorpay",
           encryptedSecretsText,
-          settingsText: JSON.stringify({ environment: input.environment }),
+          settingsText: JSON.stringify({}),
           enabled: input.enabled,
           status: "configured",
           updatedByIdentityId: actor.identityId,
         },
       });
-      await getPrisma().auditLog.create({
+      await getDatabase().auditLog.create({
         data: {
           actorIdentityId: actor.identityId,
-          action: "integration.dodo.configure",
+          action: "integration.razorpay.configure",
           entityType: "IntegrationCredential",
           entityId: record.id,
-          metadataText: JSON.stringify({ environment: input.environment, enabled: input.enabled }),
+          metadataText: JSON.stringify({ enabled: input.enabled }),
         },
       });
       return success({
         configured: true,
         enabled: record.enabled,
-        environment: input.environment,
         status: record.status,
       });
+    } catch (error) {
+      return toError(error);
+    }
+  },
+});
+
+const RazorpayXConfig = z.object({
+  keyId: z.string().trim().min(1),
+  keySecret: z.string().trim().min(1),
+  webhookSecret: z.string().trim().min(1),
+  accountNumber: z.string().trim().min(1),
+  enabled: z.boolean().default(true),
+});
+
+app.http("admin-razorpayx-get", {
+  methods: ["GET"],
+  authLevel: "anonymous",
+  route: "admin/integrations/razorpayx",
+  handler: async (request) => {
+    try {
+      await requireAdminPermission(request, "integrations.manage");
+      const record = await getDatabase().integrationCredential.findUnique({
+        where: { provider: "razorpayx" },
+      });
+      return success(
+        record
+          ? {
+              configured: true,
+              enabled: record.enabled,
+              status: record.status,
+              lastValidatedAt: record.lastValidatedAt,
+              lastValidationError: record.lastValidationError,
+            }
+          : { configured: false, enabled: false, status: "not_configured" },
+      );
+    } catch (error) {
+      return toError(error);
+    }
+  },
+});
+
+app.http("admin-razorpayx-put", {
+  methods: ["PUT"],
+  authLevel: "anonymous",
+  route: "admin/integrations/razorpayx",
+  handler: async (request) => {
+    try {
+      const actor = await requireAdminPermission(request, "integrations.manage");
+      const input = await parseBody(request, RazorpayXConfig);
+      const encryptedSecretsText = encryptSecret(
+        JSON.stringify({
+          keyId: input.keyId,
+          keySecret: input.keySecret,
+          webhookSecret: input.webhookSecret,
+          accountNumber: input.accountNumber,
+        }),
+        getEnv("DATA_ENCRYPTION_KEY"),
+      );
+      const record = await getDatabase().integrationCredential.upsert({
+        where: { provider: "razorpayx" },
+        update: {
+          encryptedSecretsText,
+          settingsText: JSON.stringify({}),
+          enabled: input.enabled,
+          status: "configured",
+          lastValidationError: null,
+          updatedByIdentityId: actor.identityId,
+        },
+        create: {
+          provider: "razorpayx",
+          encryptedSecretsText,
+          settingsText: JSON.stringify({}),
+          enabled: input.enabled,
+          status: "configured",
+          updatedByIdentityId: actor.identityId,
+        },
+      });
+      await getDatabase().auditLog.create({
+        data: {
+          actorIdentityId: actor.identityId,
+          action: "integration.razorpayx.configure",
+          entityType: "IntegrationCredential",
+          entityId: record.id,
+          metadataText: JSON.stringify({ enabled: input.enabled }),
+        },
+      });
+      return success({ configured: true, enabled: record.enabled, status: record.status });
     } catch (error) {
       return toError(error);
     }
@@ -503,7 +588,6 @@ const VerificationBillingConfig = z
     collectionApprovalEvidenceReference: z.string().trim().max(1200).optional(),
     disbursementApprovalConfirmed: z.boolean(),
     disbursementApprovalEvidenceReference: z.string().trim().max(1200).optional(),
-    dynamicProductId: z.string().trim().max(255).optional(),
     minAmountMinor: z.number().int().nonnegative().optional(),
     maxAmountMinor: z.number().int().positive().optional(),
   })
@@ -511,17 +595,12 @@ const VerificationBillingConfig = z
     if (value.collectionApprovalConfirmed && !value.collectionApprovalEvidenceReference)
       ctx.addIssue({
         code: "custom",
-        message: "Dodo BGV collection approval evidence/reference is required",
-      });
-    if (value.collectionApprovalConfirmed && !value.dynamicProductId)
-      ctx.addIssue({
-        code: "custom",
-        message: "A Dodo one-time dynamic-pricing product ID is required for BGV checkout",
+        message: "Razorpay BGV collection approval evidence/reference is required",
       });
     if (value.disbursementApprovalConfirmed && !value.disbursementApprovalEvidenceReference)
       ctx.addIssue({
         code: "custom",
-        message: "Dodo provider-disbursement approval evidence/reference is required",
+        message: "Razorpay provider-disbursement approval evidence/reference is required",
       });
     if (
       value.minAmountMinor !== undefined &&
@@ -531,38 +610,37 @@ const VerificationBillingConfig = z
       ctx.addIssue({ code: "custom", message: "Minimum amount cannot exceed maximum amount" });
   });
 
-app.http("admin-dodo-verification-get", {
+app.http("admin-razorpay-verification-get", {
   methods: ["GET"],
   authLevel: "anonymous",
-  route: "admin/integrations/dodo/verification",
+  route: "admin/integrations/razorpay/verification",
   handler: async (request) => {
     try {
       await requireAdminPermission(request, "integrations.manage");
-      const prisma = getPrisma();
+      const database = getDatabase();
       const [collection, disbursement, settings] = await Promise.all([
-        prisma.paymentCapabilityApproval.findUnique({
+        database.paymentCapabilityApproval.findUnique({
           where: {
             provider_capability: {
-              provider: "dodo",
+              provider: "razorpay",
               capability: "verification_marketplace_collection",
             },
           },
         }),
-        prisma.paymentCapabilityApproval.findUnique({
+        database.paymentCapabilityApproval.findUnique({
           where: {
             provider_capability: {
-              provider: "dodo",
+              provider: "razorpayx",
               capability: "verification_provider_disbursement",
             },
           },
         }),
-        prisma.appSetting.findMany({
+        database.appSetting.findMany({
           where: {
             key: {
               in: [
-                "payments.dodo.verification.dynamicProductId",
-                "payments.dodo.verification.minAmountMinor",
-                "payments.dodo.verification.maxAmountMinor",
+                "payments.razorpay.verification.minAmountMinor",
+                "payments.razorpay.verification.maxAmountMinor",
               ],
             },
           },
@@ -579,12 +657,10 @@ app.http("admin-dodo-verification-get", {
           status: disbursement?.status ?? "not_requested",
           evidenceReference: disbursement?.evidenceReference ?? null,
           approvedAt: disbursement?.approvedAt ?? null,
-          publicApiAvailable: false,
         },
-        dynamicProductId: byKey.get("payments.dodo.verification.dynamicProductId") || null,
-        minAmountMinor: Number(byKey.get("payments.dodo.verification.minAmountMinor") || 0),
-        maxAmountMinor: byKey.get("payments.dodo.verification.maxAmountMinor")
-          ? Number(byKey.get("payments.dodo.verification.maxAmountMinor"))
+        minAmountMinor: Number(byKey.get("payments.razorpay.verification.minAmountMinor") || 0),
+        maxAmountMinor: byKey.get("payments.razorpay.verification.maxAmountMinor")
+          ? Number(byKey.get("payments.razorpay.verification.maxAmountMinor"))
           : null,
       });
     } catch (error) {
@@ -593,16 +669,16 @@ app.http("admin-dodo-verification-get", {
   },
 });
 
-app.http("admin-dodo-verification-put", {
+app.http("admin-razorpay-verification-put", {
   methods: ["PUT"],
   authLevel: "anonymous",
-  route: "admin/integrations/dodo/verification",
+  route: "admin/integrations/razorpay/verification",
   handler: async (request) => {
     try {
       const actor = await requireAdminPermission(request, "integrations.manage");
       const input = await parseBody(request, VerificationBillingConfig);
-      const prisma = getPrisma();
-      await prisma.$transaction(async (tx) => {
+      const database = getDatabase();
+      await database.$transaction(async (tx) => {
         for (const capability of [
           {
             key: "verification_marketplace_collection",
@@ -616,7 +692,15 @@ app.http("admin-dodo-verification-put", {
           },
         ]) {
           await tx.paymentCapabilityApproval.upsert({
-            where: { provider_capability: { provider: "dodo", capability: capability.key } },
+            where: {
+              provider_capability: {
+                provider:
+                  capability.key === "verification_provider_disbursement"
+                    ? "razorpayx"
+                    : "razorpay",
+                capability: capability.key,
+              },
+            },
             update: {
               status: capability.approved ? "approved" : "disabled",
               evidenceReference: capability.evidence ?? null,
@@ -624,7 +708,8 @@ app.http("admin-dodo-verification-put", {
               updatedByIdentityId: actor.identityId,
             },
             create: {
-              provider: "dodo",
+              provider:
+                capability.key === "verification_provider_disbursement" ? "razorpayx" : "razorpay",
               capability: capability.key,
               status: capability.approved ? "approved" : "disabled",
               evidenceReference: capability.evidence ?? null,
@@ -634,14 +719,13 @@ app.http("admin-dodo-verification-put", {
           });
         }
         for (const [key, value, type] of [
-          ["payments.dodo.verification.dynamicProductId", input.dynamicProductId ?? "", "string"],
           [
-            "payments.dodo.verification.minAmountMinor",
+            "payments.razorpay.verification.minAmountMinor",
             String(input.minAmountMinor ?? 0),
             "number",
           ],
           [
-            "payments.dodo.verification.maxAmountMinor",
+            "payments.razorpay.verification.maxAmountMinor",
             input.maxAmountMinor === undefined ? "" : String(input.maxAmountMinor),
             "number_optional",
           ],
@@ -660,12 +744,11 @@ app.http("admin-dodo-verification-put", {
         await tx.auditLog.create({
           data: {
             actorIdentityId: actor.identityId,
-            action: "integration.dodo.verification.configure",
+            action: "integration.razorpay.verification.configure",
             entityType: "PaymentCapabilityApproval",
             metadataText: JSON.stringify({
               collectionApprovalConfirmed: input.collectionApprovalConfirmed,
               disbursementApprovalConfirmed: input.disbursementApprovalConfirmed,
-              dynamicProductConfigured: Boolean(input.dynamicProductId),
             }),
           },
         });
@@ -715,82 +798,39 @@ const CouponInput = z
   });
 
 async function validateCouponScope(input: z.infer<typeof CouponInput>) {
-  const prisma = getPrisma();
+  const database = getDatabase();
   if (input.planVersionId) {
-    const version = await prisma.planVersion.findUniqueOrThrow({
+    const version = await database.planVersion.findUniqueOrThrow({
       where: { id: input.planVersionId },
       include: { plan: true },
     });
     if (version.plan.audience !== input.audience) throw new Error("coupon_plan_audience_mismatch");
     if (input.planId && input.planId !== version.planId)
       throw new Error("coupon_plan_scope_mismatch");
-    return { restrictedToProductIds: version.externalProductId ? [version.externalProductId] : [] };
+    return { restrictedToProductIds: [] as string[] };
   }
   if (input.planId) {
-    const plan = await prisma.planDefinition.findUniqueOrThrow({ where: { id: input.planId } });
+    const plan = await database.planDefinition.findUniqueOrThrow({ where: { id: input.planId } });
     if (plan.audience !== input.audience) throw new Error("coupon_plan_audience_mismatch");
   }
   // Plan-family and audience restrictions are additionally enforced server-side
-  // at checkout. Only a version-specific coupon can be safely pinned to a Dodo
+  // at checkout. Only a version-specific coupon can be safely pinned to a Razorpay
   // product ID without making future plan versions unexpectedly ineligible.
   return { restrictedToProductIds: [] as string[] };
 }
 
 async function syncCoupon(couponId: string) {
-  const prisma = getPrisma();
-  const coupon = await prisma.couponDefinition.findUniqueOrThrow({ where: { id: couponId } });
-  const scope = await validateCouponScope({
-    code: coupon.code,
-    audience: z.enum(["candidate", "recruiter"]).parse(coupon.audience),
-    planId: coupon.planId ?? undefined,
-    planVersionId: coupon.planVersionId ?? undefined,
-    percentageBps: Number(coupon.effectValueText),
-    validFrom: coupon.validFrom?.toISOString(),
-    validUntil: coupon.validUntil?.toISOString(),
-    maxRedemptions: coupon.maxRedemptions ?? undefined,
-    perIdentityLimit: coupon.perIdentityLimit,
-    subscriptionCycles: coupon.subscriptionCycles ?? undefined,
-    preserveOnPlanChange: coupon.preserveOnPlanChange,
-    enabled: coupon.enabled,
+  const database = getDatabase();
+  // Coupon enforcement and redemption accounting are application-owned. Razorpay
+  // receives the final discounted amount through the payment link request.
+  return database.couponDefinition.update({
+    where: { id: couponId },
+    data: {
+      providerDiscountId: null,
+      providerSyncStatus: "not_required",
+      providerSyncError: null,
+    },
   });
-  try {
-    const provider = await dodo();
-    const result = await provider.createPercentageDiscount({
-      code: coupon.code,
-      percentageBps: Number(coupon.effectValueText),
-      startsAt: coupon.validFrom,
-      expiresAt: coupon.validUntil,
-      usageLimit: coupon.maxRedemptions,
-      perCustomerUsageLimit: coupon.perIdentityLimit,
-      subscriptionCycles: coupon.subscriptionCycles,
-      restrictedToProductIds: scope.restrictedToProductIds,
-      preserveOnPlanChange: coupon.preserveOnPlanChange,
-      metadata: {
-        local_coupon_id: coupon.id,
-        audience: coupon.audience,
-        ...(coupon.planId ? { local_plan_id: coupon.planId } : {}),
-        ...(coupon.planVersionId ? { local_plan_version_id: coupon.planVersionId } : {}),
-      },
-    });
-    return prisma.couponDefinition.update({
-      where: { id: coupon.id },
-      data: {
-        providerDiscountId: result.discountId,
-        providerSyncStatus: "synced",
-        providerSyncError: null,
-      },
-    });
-  } catch (error) {
-    return prisma.couponDefinition.update({
-      where: { id: coupon.id },
-      data: {
-        providerSyncStatus: "error",
-        providerSyncError:
-          error instanceof Error ? error.message.slice(0, 1200) : "dodo_coupon_sync_failed",
-        enabled: false,
-      },
-    });
-  }
 }
 
 app.http("admin-coupons-list", {
@@ -801,7 +841,7 @@ app.http("admin-coupons-list", {
     try {
       await requireAdminPermission(request, "commercial.manage");
       return success(
-        await getPrisma().couponDefinition.findMany({ orderBy: { createdAt: "desc" } }),
+        await getDatabase().couponDefinition.findMany({ orderBy: { createdAt: "desc" } }),
       );
     } catch (error) {
       return toError(error);
@@ -818,7 +858,7 @@ app.http("admin-coupons-create", {
       const actor = await requireAdminPermission(request, "commercial.manage");
       const input = await parseBody(request, CouponInput);
       await validateCouponScope(input);
-      const coupon = await getPrisma().couponDefinition.create({
+      const coupon = await getDatabase().couponDefinition.create({
         data: {
           code: input.code,
           audience: input.audience,
@@ -837,7 +877,7 @@ app.http("admin-coupons-create", {
         },
       });
       const synced = await syncCoupon(coupon.id);
-      await getPrisma().auditLog.create({
+      await getDatabase().auditLog.create({
         data: {
           actorIdentityId: actor.identityId,
           action: "commercial.coupon.create",
@@ -867,16 +907,16 @@ app.http("admin-coupons-toggle", {
       const actor = await requireAdminPermission(request, "commercial.manage");
       const couponId = z.string().min(1).parse(request.params.couponId);
       const body = await parseBody(request, z.object({ enabled: z.boolean() }));
-      const current = await getPrisma().couponDefinition.findUniqueOrThrow({
+      const current = await getDatabase().couponDefinition.findUniqueOrThrow({
         where: { id: couponId },
       });
       if (body.enabled && current.providerSyncStatus !== "synced")
         throw new Error("coupon_provider_not_synced");
-      const updated = await getPrisma().couponDefinition.update({
+      const updated = await getDatabase().couponDefinition.update({
         where: { id: couponId },
         data: { enabled: body.enabled },
       });
-      await getPrisma().auditLog.create({
+      await getDatabase().auditLog.create({
         data: {
           actorIdentityId: actor.identityId,
           action: "commercial.coupon.toggle",
@@ -900,13 +940,13 @@ app.http("admin-coupons-resync", {
     try {
       const actor = await requireAdminPermission(request, "commercial.manage");
       const couponId = z.string().min(1).parse(request.params.couponId);
-      const current = await getPrisma().couponDefinition.findUniqueOrThrow({
+      const current = await getDatabase().couponDefinition.findUniqueOrThrow({
         where: { id: couponId },
       });
       if (current.providerDiscountId)
         throw new Error("coupon_already_synced_create_new_code_for_term_changes");
       const synced = await syncCoupon(couponId);
-      await getPrisma().auditLog.create({
+      await getDatabase().auditLog.create({
         data: {
           actorIdentityId: actor.identityId,
           action: "commercial.coupon.sync",

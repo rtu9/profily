@@ -5,7 +5,7 @@ This document is the production constraint for the application's database footpr
 ## Production choice
 
 - Use **Azure SQL Database**, General Purpose serverless, with the Azure SQL Database free offer. Do not substitute Azure SQL Managed Instance; its free offer has different limits and is time-bounded.
-- Keep Prisma's `sqlserver` datasource as the application's only ORM/database access layer.
+- Use Kysely's MSSQL dialect as the application's only database access layer.
 - Configure **Behavior when free limit reached** to **Auto-pause the database until next month**. Do not select **Continue using database for additional charges** for the free-only production profile.
 - Treat exhaustion as a controlled service-degradation event, not as permission to provision paid capacity.
 
@@ -40,12 +40,12 @@ Backup/restore capabilities are also constrained under the free offer. The free-
 
 ## Validation boundary
 
-CI validates Prisma's SQL Server schema/migrations against the repository's disposable SQL Server path and validates application contracts without paid Azure resources. That is deterministic repository evidence, not proof of a live Azure SQL deployment.
+CI validates checked-in SQL migrations and Kysely behavior against Floci AZ's managed SQL data plane and validates application contracts without paid Azure resources. That is deterministic repository evidence, not proof of a live Azure SQL deployment.
 
 The following remains an external-only release gate until real Azure resources are supplied and exercised:
 
 - create/identify the target Azure SQL free-offer database with auto-pause-on-limit behavior;
-- apply the committed Prisma migrations to that target;
+- apply the committed Kysely-managed SQL migrations to that target;
 - run a production connectivity and migration smoke test without printing the connection string;
 - verify the target reports the intended free-offer configuration and remaining allowance.
 

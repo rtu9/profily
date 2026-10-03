@@ -323,7 +323,7 @@ export default function Verification() {
                             disabled={busy === ticket.id}
                             onClick={() => void checkout(ticket.id)}
                           >
-                            Pay with Dodo
+                            Pay with Razorpay
                           </button>
                         )}
                       </td>
@@ -460,9 +460,9 @@ export default function Verification() {
 
       <div className="alert alert-info">
         <span>
-          Verifier disbursement remains capability-gated until the owner account has a documented
-          Dodo Distribution recipient/send interface. The application does not invent an unsupported
-          payout endpoint.
+          Verifier disbursement remains capability-gated until the owner records approval evidence
+          and configures a valid RazorpayX recipient. The application does not invent recipient
+          data.
         </span>
       </div>
     </div>

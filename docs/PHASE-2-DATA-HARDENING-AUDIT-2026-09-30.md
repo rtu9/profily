@@ -1,5 +1,7 @@
 # Phase 2 data-hardening audit — 2026-09-30
 
+> Historical audit snapshot. The accepted Kysely ADR and current completion plan supersede its Prisma implementation inventory.
+
 This audit records the next deterministic production-hardening work after the validated CI/CD and Azure SQL operating-envelope increments. It is an implementation inventory, not a claim of live Azure or payment-provider validation.
 
 ## Validated starting point

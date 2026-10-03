@@ -1,11 +1,11 @@
-import { randomUUID } from "node:crypto";
-import { getPrisma } from "@app/db";
+import { createHash, randomUUID } from "node:crypto";
+import { getDatabase } from "@app/db";
 import type { VerifierDisbursementResult } from "@app/integrations";
 import { app } from "@azure/functions";
 import { z } from "zod";
 import { requireAdminPermission } from "../auth.js";
 import { parseBody, success, toError } from "../http.js";
-import { dodoVerifierDisbursements } from "../runtime.js";
+import { razorpayxVerifierDisbursements } from "../runtime.js";
 
 const CreatePayout = z.object({
   verifierId: z.string().min(1),
@@ -45,11 +45,11 @@ app.http("admin-verifier-payout-recipient-put", {
       const actor = await requireAdminPermission(request, "verification.payout.manage");
       const verifierId = z.string().min(1).parse(request.params.verifierId);
       const input = await parseBody(request, RecipientConfig);
-      const prisma = getPrisma();
-      const verifier = await prisma.verifierProfile.update({
+      const database = getDatabase();
+      const verifier = await database.verifierProfile.update({
         where: { id: verifierId },
         data: {
-          payoutProvider: "dodo",
+          payoutProvider: "razorpayx",
           externalPayoutRecipientId: input.externalRecipientId,
           payoutRecipientStatus: input.status,
           payoutCountry: input.country ?? null,
@@ -57,14 +57,14 @@ app.http("admin-verifier-payout-recipient-put", {
           payoutRecipientUpdatedAt: new Date(),
         },
       });
-      await prisma.auditLog.create({
+      await database.auditLog.create({
         data: {
           actorIdentityId: actor.identityId,
           action: "verification.payout.recipient.configure",
           entityType: "VerifierProfile",
           entityId: verifierId,
           metadataText: JSON.stringify({
-            provider: "dodo",
+            provider: "razorpayx",
             status: input.status,
             country: input.country ?? null,
             currency: input.currency ?? null,
@@ -92,9 +92,9 @@ app.http("admin-verifier-payables", {
     try {
       await requireAdminPermission(request, "verification.payout.manage");
       const verifierId = request.query.get("verifierId") ?? undefined;
-      const prisma = getPrisma();
+      const database = getDatabase();
       const [items, adjustments, payouts] = await Promise.all([
-        prisma.verificationTicketCandidate.findMany({
+        database.verificationTicketCandidate.findMany({
           where: {
             verifierPayableStatus: "payable",
             payoutLine: null,
@@ -119,11 +119,11 @@ app.http("admin-verifier-payables", {
           },
           orderBy: { verifierPayableEarnedAt: "asc" },
         }),
-        prisma.verifierBalanceAdjustment.findMany({
+        database.verifierBalanceAdjustment.findMany({
           where: { status: "open", ...(verifierId ? { verifierId } : {}) },
           orderBy: { createdAt: "asc" },
         }),
-        prisma.verifierPayout.findMany({
+        database.verifierPayout.findMany({
           ...(verifierId ? { where: { verifierId } } : {}),
           select: {
             id: true,
@@ -157,8 +157,8 @@ app.http("admin-verifier-payout-create", {
     try {
       const actor = await requireAdminPermission(request, "verification.payout.manage");
       const input = await parseBody(request, CreatePayout);
-      const prisma = getPrisma();
-      const payout = await prisma.$transaction(async (tx) => {
+      const database = getDatabase();
+      const payout = await database.$transaction(async (tx) => {
         const verifier = await tx.verifierProfile.findUniqueOrThrow({
           where: { id: input.verifierId },
         });
@@ -210,7 +210,7 @@ app.http("admin-verifier-payout-create", {
             verifierId: input.verifierId,
             currency,
             amountMinor,
-            provider: "dodo",
+            provider: "razorpayx",
             providerIdempotencyKey: `verification-payout:${randomUUID()}`,
             recipientReferenceSnapshot: verifier.externalPayoutRecipientId,
             status: "draft",
@@ -243,7 +243,7 @@ app.http("admin-verifier-payout-create", {
             entityType: "VerifierPayout",
             entityId: created.id,
             metadataText: JSON.stringify({
-              provider: "dodo",
+              provider: "razorpayx",
               verifierId: input.verifierId,
               amountMinor,
               currency,
@@ -267,8 +267,8 @@ async function blockPayout(
   code: string,
   reason: string,
 ) {
-  const prisma = getPrisma();
-  const blocked = await prisma.verifierPayout.update({
+  const database = getDatabase();
+  const blocked = await database.verifierPayout.update({
     where: { id: payoutId },
     data: {
       status: "blocked",
@@ -277,7 +277,7 @@ async function blockPayout(
       providerFailureReason: reason.slice(0, 1200),
     },
   });
-  await prisma.auditLog.create({
+  await database.auditLog.create({
     data: {
       actorIdentityId,
       action: "verification.payout.blocked",
@@ -297,9 +297,9 @@ app.http("admin-verifier-payout-submit", {
     try {
       const actor = await requireAdminPermission(request, "verification.payout.manage");
       const payoutId = z.string().min(1).parse(request.params.payoutId);
-      const prisma = getPrisma();
+      const database = getDatabase();
       const [payout, capability] = await Promise.all([
-        prisma.verifierPayout.findUniqueOrThrow({
+        database.verifierPayout.findUniqueOrThrow({
           where: { id: payoutId },
           include: {
             verifier: true,
@@ -307,10 +307,10 @@ app.http("admin-verifier-payout-submit", {
             adjustments: true,
           },
         }),
-        prisma.paymentCapabilityApproval.findUnique({
+        database.paymentCapabilityApproval.findUnique({
           where: {
             provider_capability: {
-              provider: "dodo",
+              provider: "razorpayx",
               capability: "verification_provider_disbursement",
             },
           },
@@ -319,12 +319,12 @@ app.http("admin-verifier-payout-submit", {
       if (!new Set(["draft", "blocked", "failed"]).has(payout.status))
         throw new Error("payout_not_submittable");
       if (capability?.status !== "approved")
-        throw new Error("dodo_verifier_disbursement_not_approved");
+        throw new Error("razorpay_verifier_disbursement_not_approved");
       if (
         !payout.verifier.externalPayoutRecipientId ||
         !new Set(["verified", "active"]).has(payout.verifier.payoutRecipientStatus)
       )
-        throw new Error("verifier_dodo_recipient_not_ready");
+        throw new Error("verifier_razorpay_recipient_not_ready");
       if (
         payout.recipientReferenceSnapshot &&
         payout.recipientReferenceSnapshot !== payout.verifier.externalPayoutRecipientId
@@ -335,7 +335,7 @@ app.http("admin-verifier-payout-submit", {
       // effect. A refund, dispute, consent withdrawal or moderation action may
       // have happened after this draft was created.
       const invalidLine = payout.lines.find(
-        (line) =>
+        (line: any) =>
           line.ticketCandidate.verifierPayableStatus !== "allocated" ||
           line.ticketCandidate.verificationStatus === "cancelled" ||
           line.ticketCandidate.refundAmountMinor > 0 ||
@@ -355,7 +355,7 @@ app.http("admin-verifier-payout-submit", {
         );
       }
       const invalidAdjustment = payout.adjustments.find(
-        (adjustment) =>
+        (adjustment: any) =>
           adjustment.status !== "allocated" ||
           adjustment.settledPayoutId !== payout.id ||
           adjustment.currency !== payout.currency,
@@ -372,9 +372,13 @@ app.http("admin-verifier-payout-submit", {
       }
       const recomputedAmount =
         payout.lines.reduce(
-          (sum, line) => sum + line.verifierAmountMinor + line.adjustmentMinor,
+          (sum: number, line: any) => sum + line.verifierAmountMinor + line.adjustmentMinor,
           0,
-        ) + payout.adjustments.reduce((sum, adjustment) => sum + adjustment.amountMinor, 0);
+        ) +
+        payout.adjustments.reduce(
+          (sum: number, adjustment: any) => sum + adjustment.amountMinor,
+          0,
+        );
       if (recomputedAmount !== payout.amountMinor || recomputedAmount <= 0) {
         return success(
           await blockPayout(
@@ -388,35 +392,11 @@ app.http("admin-verifier-payout-submit", {
 
       const recipientReference =
         payout.recipientReferenceSnapshot ?? payout.verifier.externalPayoutRecipientId;
-      const provider = await dodoVerifierDisbursements();
-      if (!provider.publicApiAvailable) {
-        const blocked = await prisma.verifierPayout.update({
-          where: { id: payoutId },
-          data: {
-            status: "blocked",
-            providerStatus: "api_unavailable",
-            recipientReferenceSnapshot: recipientReference,
-            providerFailureCode: "DODO_DISBURSEMENT_API_UNAVAILABLE",
-            providerFailureReason:
-              "Dodo Distribution is the required second-leg provider, but the verified public SDK/API contract for merchant-initiated third-party disbursement is not available to this adapter yet.",
-            requestedByIdentityId: actor.identityId,
-          },
-        });
-        await prisma.auditLog.create({
-          data: {
-            actorIdentityId: actor.identityId,
-            action: "verification.payout.blocked",
-            entityType: "VerifierPayout",
-            entityId: payoutId,
-            metadataText: JSON.stringify({ reason: blocked.providerFailureCode }),
-          },
-        });
-        return success(blocked);
-      }
+      const provider = await razorpayxVerifierDisbursements();
 
-      // Claim before the Dodo side effect. Retrying the same batch retains the
+      // Claim before the Razorpay side effect. Retrying the same batch retains the
       // same provider idempotency key; a second admin click cannot submit it.
-      const claimed = await prisma.verifierPayout.updateMany({
+      const claimed = await database.verifierPayout.updateMany({
         where: {
           id: payoutId,
           status: { in: ["draft", "blocked", "failed"] },
@@ -448,23 +428,23 @@ app.http("admin-verifier-payout-submit", {
         // Submission errors may be ambiguous after the request left our process.
         // Keep the idempotency key fixed so provider reconciliation/retry cannot
         // double-pay the verifier.
-        await prisma.verifierPayout.update({
+        await database.verifierPayout.update({
           where: { id: payoutId },
           data: {
             status: "failed",
             providerStatus: "submission_unknown",
-            providerFailureCode: "DODO_DISBURSEMENT_SUBMIT_FAILED",
+            providerFailureCode: "RAZORPAYX_DISBURSEMENT_SUBMIT_FAILED",
             providerFailureReason:
               cause instanceof Error
                 ? cause.message.slice(0, 1200)
-                : "Unknown Dodo disbursement submission failure",
+                : "Unknown Razorpay disbursement submission failure",
           },
         });
         throw cause;
       }
 
       const settled = result.status === "succeeded";
-      const updated = await prisma.$transaction(async (tx) => {
+      const updated = await database.$transaction(async (tx) => {
         const row = await tx.verifierPayout.update({
           where: { id: payoutId },
           data: {
@@ -479,14 +459,14 @@ app.http("admin-verifier-payout-submit", {
         if (settled) {
           await tx.verificationTicketCandidate.updateMany({
             where: {
-              id: { in: payout.lines.map((line) => line.ticketCandidateId) },
+              id: { in: payout.lines.map((line: any) => line.ticketCandidateId) },
               verifierPayableStatus: "allocated",
             },
             data: { verifierPayableStatus: "paid" },
           });
           if (payout.adjustments.length) {
             await tx.verifierBalanceAdjustment.updateMany({
-              where: { id: { in: payout.adjustments.map((adjustment) => adjustment.id) } },
+              where: { id: { in: payout.adjustments.map((adjustment: any) => adjustment.id) } },
               data: { status: "settled", settledAt: new Date() },
             });
           }
@@ -498,7 +478,7 @@ app.http("admin-verifier-payout-submit", {
             entityType: "VerifierPayout",
             entityId: payoutId,
             metadataText: JSON.stringify({
-              provider: "dodo",
+              provider: "razorpayx",
               providerPayoutId: result.providerPayoutId,
               providerStatus: result.status,
             }),
@@ -521,8 +501,8 @@ app.http("admin-verifier-payout-cancel", {
     try {
       const actor = await requireAdminPermission(request, "verification.payout.manage");
       const payoutId = z.string().min(1).parse(request.params.payoutId);
-      const prisma = getPrisma();
-      await prisma.$transaction(async (tx) => {
+      const database = getDatabase();
+      await database.$transaction(async (tx) => {
         const payout = await tx.verifierPayout.findUniqueOrThrow({
           where: { id: payoutId },
           include: { lines: true, adjustments: true },
@@ -531,14 +511,14 @@ app.http("admin-verifier-payout-cancel", {
           throw new Error("payout_cannot_be_cancelled");
         await tx.verificationTicketCandidate.updateMany({
           where: {
-            id: { in: payout.lines.map((line) => line.ticketCandidateId) },
+            id: { in: payout.lines.map((line: any) => line.ticketCandidateId) },
             verifierPayableStatus: "allocated",
           },
           data: { verifierPayableStatus: "payable" },
         });
         if (payout.adjustments.length) {
           await tx.verifierBalanceAdjustment.updateMany({
-            where: { id: { in: payout.adjustments.map((adjustment) => adjustment.id) } },
+            where: { id: { in: payout.adjustments.map((adjustment: any) => adjustment.id) } },
             data: { status: "open", settledPayoutId: null },
           });
         }
@@ -554,6 +534,174 @@ app.http("admin-verifier-payout-cancel", {
       });
       return success({ cancelled: true });
     } catch (error) {
+      return toError(error);
+    }
+  },
+});
+
+const RazorpayXPayoutWebhook = z.object({
+  type: z.enum([
+    "payout.processed",
+    "payout.failed",
+    "payout.reversed",
+    "payout.cancelled",
+    "payout.queued",
+    "payout.pending",
+    "payout.processing",
+  ]),
+  timestamp: z.date(),
+  data: z.object({
+    payout_id: z.string().min(1),
+    status: z.string().min(1),
+    amount: z.number().int().nonnegative(),
+    currency: z.string().length(3),
+    metadata: z.record(z.string(), z.string()),
+  }),
+});
+
+app.http("razorpayx-payout-webhook", {
+  methods: ["POST"],
+  authLevel: "anonymous",
+  route: "billing/razorpayx/webhook",
+  handler: async (request) => {
+    const database = getDatabase();
+    let receiptId: string | undefined;
+    try {
+      const raw = await request.text();
+      const headers = Object.fromEntries(request.headers.entries());
+      const provider = await razorpayxVerifierDisbursements();
+      const event = RazorpayXPayoutWebhook.parse(provider.verifyWebhook(raw, headers));
+      const externalEventId = z.string().min(1).parse(headers["x-razorpay-event-id"]);
+      const payloadHash = createHash("sha256").update(raw).digest("hex");
+      const receipt = await database.webhookReceipt.upsert({
+        where: { provider_externalEventId: { provider: "razorpayx", externalEventId } },
+        update: {},
+        create: {
+          provider: "razorpayx",
+          externalEventId,
+          eventType: event.type,
+          payloadHash,
+          providerTimestamp: event.timestamp,
+          status: "pending",
+        },
+      });
+      receiptId = receipt.id;
+      if (receipt.payloadHash !== payloadHash) throw new Error("webhook_id_payload_mismatch");
+      if (receipt.status === "processed" && receipt.processedAt)
+        return success({ duplicate: true });
+
+      const claimed = await database.webhookReceipt.updateMany({
+        where: {
+          id: receipt.id,
+          OR: [
+            { status: { in: ["pending", "failed"] } },
+            {
+              status: "processing",
+              processingStartedAt: { lt: new Date(Date.now() - 5 * 60_000) },
+            },
+          ],
+        },
+        data: { status: "processing", processingStartedAt: new Date(), lastError: null },
+      });
+      if (claimed.count !== 1) return success({ received: true, processing: true });
+
+      await database.$transaction(async (tx) => {
+        const payout = await tx.verifierPayout.findUnique({
+          where: { providerPayoutId: event.data.payout_id },
+          include: { lines: true, adjustments: true },
+        });
+        if (!payout) throw new Error("razorpayx_payout_not_found");
+        if (payout.provider !== "razorpayx") throw new Error("payout_provider_mismatch");
+        if (payout.amountMinor !== event.data.amount)
+          throw new Error("razorpayx_payout_amount_mismatch");
+        if (payout.currency !== event.data.currency)
+          throw new Error("razorpayx_payout_currency_mismatch");
+
+        const isProcessed = event.type === "payout.processed";
+        const isReversed = event.type === "payout.reversed";
+        const isFailed = event.type === "payout.failed" || event.type === "payout.cancelled";
+        const nextStatus = isProcessed
+          ? "paid"
+          : isReversed
+            ? "reversed"
+            : isFailed
+              ? "failed"
+              : "processing";
+        await tx.verifierPayout.update({
+          where: { id: payout.id },
+          data: {
+            status: nextStatus,
+            providerStatus: event.data.status,
+            ...(isProcessed
+              ? { settledAt: payout.settledAt ?? new Date(), providerFailureCode: null }
+              : isReversed
+                ? {
+                    providerFailureCode: "RAZORPAYX_PAYOUT_REVERSED",
+                    providerFailureReason: "Provider reversed a previously submitted payout",
+                  }
+                : isFailed
+                  ? {
+                      providerFailureCode: "RAZORPAYX_PAYOUT_FAILED",
+                      providerFailureReason: "Provider reported a terminal payout failure",
+                    }
+                  : {}),
+          },
+        });
+        if (isProcessed) {
+          await tx.verificationTicketCandidate.updateMany({
+            where: {
+              id: {
+                in: payout.lines.map(
+                  (line: { ticketCandidateId: string }) => line.ticketCandidateId,
+                ),
+              },
+              verifierPayableStatus: "allocated",
+            },
+            data: { verifierPayableStatus: "paid" },
+          });
+          if (payout.adjustments.length) {
+            await tx.verifierBalanceAdjustment.updateMany({
+              where: {
+                id: { in: payout.adjustments.map((adjustment: { id: string }) => adjustment.id) },
+              },
+              data: { status: "settled", settledAt: payout.settledAt ?? new Date() },
+            });
+          }
+        }
+        await tx.auditLog.create({
+          data: {
+            action: "verification.payout.webhook",
+            entityType: "VerifierPayout",
+            entityId: payout.id,
+            metadataText: JSON.stringify({
+              provider: "razorpayx",
+              providerPayoutId: event.data.payout_id,
+              eventType: event.type,
+              providerStatus: event.data.status,
+            }),
+          },
+        });
+        await tx.webhookReceipt.update({
+          where: { id: receipt.id },
+          data: { status: "processed", processedAt: new Date(), lastError: null },
+        });
+      });
+      return success({ received: true });
+    } catch (error) {
+      if (receiptId) {
+        try {
+          await database.webhookReceipt.update({
+            where: { id: receiptId },
+            data: {
+              status: "failed",
+              lastError:
+                error instanceof Error ? error.message.slice(0, 1200) : "unknown_webhook_error",
+            },
+          });
+        } catch {
+          // Preserve the provider error so it can retry the same event.
+        }
+      }
       return toError(error);
     }
   },
