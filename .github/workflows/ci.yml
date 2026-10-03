@@ -29,11 +29,10 @@ env:
   NEXT_PUBLIC_API_BASE_URL: /api
   APP_ORIGIN: http://127.0.0.1:3000
   CORS_ALLOWED_ORIGINS: http://127.0.0.1:3000,http://localhost:3000
-  SESSION_SECRET: ci-session-secret-that-is-longer-than-thirty-two-characters
-  DATA_ENCRYPTION_KEY: dGVzdC10ZXN0LXRlc3QtdGVzdC10ZXN0LXRlc3QtdGVzdC10ZXN0LXRlc3Q=
-  DATABASE_URL: "sqlserver://127.0.0.1:1433;database=app;user=sa;password=CiSql!2026-Strong-Pass;encrypt=true;trustServerCertificate=true"
-  AZURE_STORAGE_CONNECTION_STRING: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMh0==;BlobEndpoint=http://127.0.0.1:4577/devstoreaccount1;QueueEndpoint=http://127.0.0.1:4577/devstoreaccount1-queue;TableEndpoint=http://127.0.0.1:4577/devstoreaccount1-table;"
+  AZURE_STORAGE_CONNECTION_STRING: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=ZmFrZS1sb2NhbC1rZXk=;BlobEndpoint=http://127.0.0.1:4577/devstoreaccount1;QueueEndpoint=http://127.0.0.1:4577/devstoreaccount1-queue;TableEndpoint=http://127.0.0.1:4577/devstoreaccount1-table;"
   FLOCI_AZ_IMAGE: floci/floci-az:0.13.0
+  FLOCI_SQL_SERVER: app-ci
+  FLOCI_SQL_DATABASE: app
 
 jobs:
   floci-ci:
@@ -50,21 +49,28 @@ jobs:
         with:
           node-version-file: .node-version
 
-      - name: Start Azure and SQL emulators
+      - name: Create ephemeral CI credentials
+        shell: bash
+        run: |
+          set -euo pipefail
+          session_secret=$(openssl rand -hex 32)
+          encryption_key=$(openssl rand -base64 32 | tr -d '\n')
+          sql_password="Ci-Aa1!$(openssl rand -hex 12)"
+          echo "::add-mask::$session_secret"
+          echo "::add-mask::$encryption_key"
+          echo "::add-mask::$sql_password"
+          {
+            echo "SESSION_SECRET=$session_secret"
+            echo "DATA_ENCRYPTION_KEY=$encryption_key"
+            echo "FLOCI_SQL_PASSWORD=$sql_password"
+          } >> "$GITHUB_ENV"
+
+      - name: Start Floci AZ
         shell: bash
         run: |
           set -euo pipefail
           mkdir -p artifacts
-          docker run -d --name app-sql \
-            -e ACCEPT_EULA=Y \
-            -e MSSQL_SA_PASSWORD='CiSql!2026-Strong-Pass' \
-            -p 1433:1433 \
-            mcr.microsoft.com/mssql/server:2022-latest
-          docker run -d --name floci-az \
-            -p 4577:4577 \
-            -v /var/run/docker.sock:/var/run/docker.sock \
-            -e FLOCI_AZ_STORAGE_MODE=memory \
-            "$FLOCI_AZ_IMAGE"
+          docker run -d --name floci-az             -p 4577:4577             -v /var/run/docker.sock:/var/run/docker.sock             -e FLOCI_AZ_STORAGE_MODE=memory             -e FLOCI_AZ_DOCKER_ENDPOINT_MODE=published             -e FLOCI_AZ_SERVICES_SQL_ACCEPT_EULA=Y             -e FLOCI_AZ_SERVICES_SQL_DATA_PLANE_PROVIDER=managed             "$FLOCI_AZ_IMAGE"
 
       - name: Install dependencies
         run: npm ci
@@ -83,47 +89,77 @@ jobs:
           docker logs floci-az
           exit 1
 
-      - name: Wait for SQL Server and create database
+      - name: Provision Azure SQL through Floci AZ
         shell: bash
         run: |
           set -euo pipefail
 
-          sql_ready() {
-            docker exec app-sql /opt/mssql-tools18/bin/sqlcmd \
-              -C -S localhost -U sa -P 'CiSql!2026-Strong-Pass' -Q 'SELECT 1' > /dev/null 2>&1
-          }
+          base="http://127.0.0.1:4577"
+          subscription="00000000-0000-0000-0000-000000000001"
+          resource_group="ci-rg"
+          server_url="$base/subscriptions/$subscription/resourceGroups/$resource_group/providers/Microsoft.Sql/servers/$FLOCI_SQL_SERVER"
+          create_body=$(jq -nc             --arg password "$FLOCI_SQL_PASSWORD"             '{location:"eastus",properties:{administratorLogin:"sa",administratorLoginPassword:$password}}')
 
-          recreate_sql() {
-            docker logs app-sql > /tmp/sql-first-attempt.log 2>&1 || true
-            docker rm -f app-sql > /dev/null 2>&1 || true
-            docker run -d --name app-sql \
-              -e ACCEPT_EULA=Y \
-              -e MSSQL_SA_PASSWORD='CiSql!2026-Strong-Pass' \
-              -p 1433:1433 \
-              mcr.microsoft.com/mssql/server:2022-latest > /dev/null
-          }
+          status=$(curl --silent --show-error             -D /tmp/floci-sql-create.headers             -o /tmp/floci-sql-create.json             -w '%{http_code}'             -X PUT "$server_url?api-version=2021-11-01"             -H 'Content-Type: application/json'             --data "$create_body")
 
-          for startup_attempt in 1 2; do
-            for readiness_attempt in {1..45}; do
-              if sql_ready; then
-                docker exec app-sql /opt/mssql-tools18/bin/sqlcmd \
-                  -C -S localhost -U sa -P 'CiSql!2026-Strong-Pass' \
-                  -Q "IF DB_ID('app') IS NULL CREATE DATABASE app"
-                exit 0
+          if [[ "$status" != "200" && "$status" != "201" && "$status" != "202" ]]; then
+            cat /tmp/floci-sql-create.json
+            exit 1
+          fi
+
+          if [[ "$status" == "202" ]]; then
+            location=$(awk 'BEGIN{IGNORECASE=1} /^Location:/ {sub(/^[^:]+:[[:space:]]*/, ""); sub(/\r$/, ""); print; exit}' /tmp/floci-sql-create.headers)
+            if [[ -z "$location" ]]; then
+              echo "Floci AZ returned 202 without a SQL provisioning Location header."
+              exit 1
+            fi
+
+            for attempt in {1..120}; do
+              operation=$(curl --fail --silent --show-error "$location")
+              operation_status=$(jq -er '.status' <<<"$operation")
+              if [[ "$operation_status" == "Succeeded" ]]; then
+                break
+              fi
+              if [[ "$operation_status" == "Failed" || "$operation_status" == "Canceled" ]]; then
+                jq . <<<"$operation"
+                exit 1
+              fi
+              if [[ "$attempt" == "120" ]]; then
+                echo "Floci AZ managed Azure SQL provisioning did not finish in time."
+                jq . <<<"$operation"
+                exit 1
               fi
               sleep 2
             done
+          fi
 
-            if [[ "$startup_attempt" == "1" ]]; then
-              echo "SQL Server did not become ready on the first disposable start; recreating once."
-              recreate_sql
+          child="floci-az-sql-$FLOCI_SQL_SERVER"
+          for attempt in {1..60}; do
+            if docker exec "$child" /opt/mssql-tools18/bin/sqlcmd               -C -S localhost -U sa -P "$FLOCI_SQL_PASSWORD" -Q 'SELECT 1' > /dev/null 2>&1; then
+              break
             fi
+            if [[ "$attempt" == "60" ]]; then
+              echo "Floci AZ managed Azure SQL data plane did not become queryable."
+              docker logs "$child" || true
+              exit 1
+            fi
+            sleep 2
           done
 
-          echo "SQL Server failed both disposable startup attempts."
-          cat /tmp/sql-first-attempt.log 2>/dev/null || true
-          docker logs app-sql || true
-          exit 1
+          docker exec "$child" /opt/mssql-tools18/bin/sqlcmd             -C -S localhost -U sa -P "$FLOCI_SQL_PASSWORD"             -Q "IF DB_ID(N'$FLOCI_SQL_DATABASE') IS NULL CREATE DATABASE [$FLOCI_SQL_DATABASE]"
+
+          curl --fail --silent --show-error             -X PUT "$server_url/databases/$FLOCI_SQL_DATABASE?api-version=2021-11-01"             -H 'Content-Type: application/json'             --data '{"location":"eastus","sku":{"name":"Free","tier":"Free"},"properties":{}}'             > /tmp/floci-sql-database.json
+
+          connection=$(curl --fail --silent --show-error             "$base/devstoreaccount1-sql/servers/$FLOCI_SQL_SERVER/databases/$FLOCI_SQL_DATABASE/connect")
+          host=$(jq -er '.host' <<<"$connection")
+          port=$(jq -er '.port' <<<"$connection")
+
+          if [[ "$host" != "localhost" && "$host" != "127.0.0.1" ]]; then
+            echo "Floci AZ published SQL endpoint returned unexpected host: $host"
+            exit 1
+          fi
+
+          printf 'DATABASE_URL=sqlserver://127.0.0.1:%s;database=%s;user=sa;password=%s;encrypt=true;trustServerCertificate=true\n'             "$port" "$FLOCI_SQL_DATABASE" "$FLOCI_SQL_PASSWORD" >> "$GITHUB_ENV"
 
       - name: Apply Prisma migrations
         run: npm run db:migrate
@@ -158,7 +194,7 @@ jobs:
         run: |
           mkdir -p artifacts
           docker logs floci-az > artifacts/floci-az.log 2>&1 || true
-          docker logs app-sql > artifacts/sql-server.log 2>&1 || true
+          docker logs "floci-az-sql-$FLOCI_SQL_SERVER" > artifacts/floci-az-sql.log 2>&1 || true
 
       - name: Upload CI evidence
         if: always()

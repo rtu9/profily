@@ -87,6 +87,9 @@ if (!existsSync(ciWorkflowPath)) {
   for (const fragment of [
     "floci/floci-az:0.13.0",
     "/_floci/health",
+    "FLOCI_AZ_SERVICES_SQL_ACCEPT_EULA=Y",
+    "FLOCI_AZ_SERVICES_SQL_DATA_PLANE_PROVIDER=managed",
+    "devstoreaccount1-sql",
     "npm run test:e2e:floci",
     "retention-days: 1",
     "permissions:",
@@ -95,6 +98,17 @@ if (!existsSync(ciWorkflowPath)) {
     if (!ciWorkflow.includes(fragment)) {
       failures.push(
         `.github/workflows/ci.yml is missing required CI contract fragment: ${fragment}`,
+      );
+    }
+  }
+  for (const forbiddenFragment of [
+    "--name app-sql",
+    "mcr.microsoft.com/mssql/server:2022-latest",
+    "mcr.microsoft.com/mssql/server:2025-latest",
+  ]) {
+    if (ciWorkflow.includes(forbiddenFragment)) {
+      failures.push(
+        `.github/workflows/ci.yml must provision Azure SQL through Floci AZ, not a standalone SQL container: ${forbiddenFragment}`,
       );
     }
   }
