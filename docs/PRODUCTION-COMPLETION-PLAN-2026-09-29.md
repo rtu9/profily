@@ -1,12 +1,12 @@
 # Production completion plan — 2026-09-29
 
-This checklist is the working acceptance record for the production hardening branch. A checkbox is marked complete only after the corresponding code/documentation change is committed and the stated validation evidence has passed.
+This checklist is the working acceptance record for production hardening. Active implementation and release-candidate work is performed on `main`; `production/razorpay-floci-hardening` is retained as a historical checkpoint. A checkbox is marked complete only after the corresponding code/documentation change is committed and the stated validation evidence has passed.
 
 ## Binding constraints
 
 - Azure-first, free-forever deployment profile: Azure Static Web Apps Free (static Next.js export + managed HTTP API where supported) and Azure SQL free offer. Do not silently introduce a paid runtime dependency.
-- Prisma remains the only application ORM/database access layer for Azure SQL.
-- Floci AZ is the required Azure-compatible local/CI emulator. CI must exercise the Floci-backed path, not only mocks.
+- Kysely is the target application database/query layer for Azure SQL. `ADR-2026-10-03-DATABASE-ACCESS-KYSELY.md` supersedes the earlier Prisma-only constraint; Prisma is transitional only until the validated migration removes it.
+- Floci AZ is the single Azure-centered local/CI integration surface. Production-path CI must use Floci-managed Azure SQL and Floci-hosted Azure Functions; do not start a separate MSSQL service or bypass the serverless boundary. The web artifact under test must be the built Azure Static Web Apps-shaped export, not `next dev`.
 - GitHub Actions artifacts and test reports must use a one-day retention period.
 - Payment intake uses Razorpay; verifier payouts use RazorpayX.
 - Payment and payout providers must be behind replaceable application ports so a future merchant-of-record implementation can replace the adapters without changing domain workflows.
@@ -53,16 +53,20 @@ Validation evidence:
 
 ## Phase 2 — database and free-tier data architecture
 
-- [ ] Keep Prisma with the SQL Server provider and Azure SQL-compatible migrations.
+- [ ] Migrate application database access from Prisma to Kysely/MSSQL while preserving the existing Azure SQL physical schema and historical data.
+- [ ] Remove Prisma runtime/tooling only after Kysely call sites and deterministic migrations are validated; no Prisma fallback or parallel production data path may remain.
+- [x] Run the empty-database/migration path against Floci AZ managed Azure SQL with no separately started SQL Server.
 - [ ] Remove provider-specific payment defaults from the schema.
 - [ ] Add idempotency/uniqueness/indexing required for payment webhooks, payout attempts, reconciliation, and high-read paths.
 - [ ] Ensure financial ledger history is append-only or safely state-transitioned; duplicate/reordered events must not double-charge/double-pay.
-- [ ] Confirm pooled/reused Prisma client behavior for serverless request execution.
+- [ ] Confirm pooled/reused Kysely/MSSQL connection behavior for serverless request execution.
 - [ ] Document Azure SQL free-offer limits and auto-pause tradeoffs.
 - [ ] Add migration/seed validation to CI without requiring paid Azure resources.
 
 Validation evidence:
-- Prisma generate/validate
+- CI run `37130880167` on commit `a28a5a26cc87f8b9da1b95cc9d04b890614dd8d8`: Floci AZ created and ran the managed Azure SQL data plane on a shared Docker network; the repository created the application database inside that Floci-managed SQL runtime, applied the existing migrations, and the complete deterministic gate passed without a separately started SQL Server.
+- artifact `ci-evidence-37130880167-1` created `2026-10-03T14:52:47Z` and expires `2026-10-04T14:52:46Z`, confirming one-day retention.
+- Kysely typecheck/build with no Prisma-generated runtime types after migration completion
 - migration SQL review
 - repository/contract tests covering duplicate/reordered financial events
 
@@ -171,7 +175,7 @@ Validation evidence:
 
 ## Phase 9 — documentation and operator readiness
 
-- [ ] Rewrite README architecture/setup for Razorpay/RazorpayX, Vercel AI SDK, Prisma, Floci AZ, Azure SWA, and Azure SQL.
+- [ ] Rewrite README architecture/setup for Razorpay/RazorpayX, the AgentOrbit OpenAI-compatible AI abstraction, Kysely, Floci AZ, Azure SWA, and Azure SQL.
 - [ ] Update architecture, payments, deployment, configuration, security/privacy, CI, validation, verification, and handoff docs.
 - [ ] Add ADR-style provider-boundary documentation and replacement instructions for a future merchant of record.
 - [ ] Add local setup and Floci AZ one-command validation instructions.

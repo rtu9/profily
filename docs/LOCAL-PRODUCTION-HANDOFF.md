@@ -1,7 +1,8 @@
 # Local production-readiness handoff
 
 Date: 2026-10-03
-Branch: `production/razorpay-floci-hardening`
+Active branch: `main`
+Historical checkpoint: `production/razorpay-floci-hardening` (preserve; do not continue normal development there)
 
 This is the authoritative local-agent continuation checklist for work that requires local CLI/browser credentials or live infrastructure. Read it together with `PRODUCTION-COMPLETION-PLAN-2026-09-29.md`, `ADR-2026-10-03-DATABASE-ACCESS-KYSELY.md`, `NO-FALLBACKS.md`, `AGENTS.md`, and the latest validation receipts. Where the older completion plan says Prisma is binding, the Kysely ADR supersedes that single constraint.
 
@@ -10,7 +11,7 @@ This is the authoritative local-agent continuation checklist for work that requi
 - Work only from the latest remote head; fetch before changing anything and do not overwrite newer work.
 - Never commit credentials, `.env` contents, cloud tokens, provider secrets, browser profiles, Terraform state containing secrets, or generated secret-bearing deployment output.
 - Keep Azure Static Web Apps + Azure SQL within the intended free-only footprint. Do not silently provision a paid always-on service.
-- Keep Floci AZ as the Azure-centered deterministic CI integration path.
+- Keep Floci AZ as the single Azure-centered deterministic CI integration surface. Production-path CI must use Floci-managed Azure SQL and Floci-hosted Azure Functions; do not start a separate MSSQL container or bypass Functions with an ad-hoc API server.
 - GitHub Actions artifacts/log bundles uploaded by repository workflows must retain exactly one day.
 - Production failures must be explicit. Do not add dummy/sample data, silent provider/config fallbacks, synthetic success, or a legacy fallback path to make a smoke test pass.
 
@@ -31,9 +32,9 @@ This is the authoritative local-agent continuation checklist for work that requi
 
 - [ ] Fresh install succeeds from lockfile.
 - [ ] Repository contract and stale-provider/no-fallback scans pass.
-- [ ] Kysely database typecheck/build and empty-database migration path pass against disposable SQL Server.
+- [ ] Kysely database typecheck/build and empty-database migration path pass against the Floci AZ managed Azure SQL data plane; no separately started SQL Server is allowed.
 - [ ] Database tests cover transactions, uniqueness/idempotency, duplicate/reordered webhooks, payout concurrency, and financial state transitions.
-- [ ] Lint, typecheck, unit, integration, contract, production build, deterministic desktop/mobile Playwright, accessibility assertions, and Floci AZ production-path tests all pass.
+- [ ] Lint, typecheck, unit, integration, contract, production build, deterministic desktop/mobile Playwright, accessibility assertions, and Floci AZ production-path tests all pass through the SWA/static-export + Floci Functions + Floci Azure SQL topology. Do not use `next dev`, a source-level API bridge, or an ad-hoc API server as production evidence.
 - [ ] Static export size/file-count and Azure SWA free-profile constraints pass.
 - [ ] Security/configuration/secret scans pass.
 - [ ] GitHub Actions final branch run is green; inspect every job rather than relying only on the overall badge.

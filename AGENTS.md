@@ -9,8 +9,9 @@ Use this order when instructions conflict:
 3. `docs/PRODUCTION-COMPLETION-PLAN-2026-09-29.md` for the active implementation checklist and evidence gates.
 4. `docs/ADR-2026-10-03-DATABASE-ACCESS-KYSELY.md` for the database-access decision.
 5. `docs/LOCAL-PRODUCTION-HANDOFF.md` for live-cloud/provider work that requires local credentials or browser access.
-6. `docs/START-HERE.md`, current architecture/security/payment/configuration/UX/validation docs, current source, and latest GitHub Actions evidence.
-7. Historical plans, old handoff prompts and dated receipts only as context. Never restore superseded decisions from them.
+6. `UNIVERSAL-AGENTIC-ENGINEERING-PLAYBOOK.md` for the repository-wide zero-fallback engineering operating standard. Project-specific rules in this file, the completion plan, and accepted ADRs take precedence where the universal playbook is more generic or conflicts with an explicit project constraint.
+7. `docs/START-HERE.md`, current architecture/security/payment/configuration/UX/validation docs, current source, and latest GitHub Actions evidence.
+8. Historical plans, old handoff prompts and dated receipts only as context. Never restore superseded decisions from them.
 
 Before editing, inspect the current `main` head, affected files, latest CI run, and the first incomplete checklist item. Continue the existing implementation; do not restart it or replace working modules for appearance.
 
