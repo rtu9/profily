@@ -70,7 +70,16 @@ jobs:
         run: |
           set -euo pipefail
           mkdir -p artifacts
-          docker run -d --name floci-az             -p 4577:4577             -v /var/run/docker.sock:/var/run/docker.sock             -e FLOCI_AZ_STORAGE_MODE=memory             -e FLOCI_AZ_DOCKER_ENDPOINT_MODE=published             -e FLOCI_AZ_SERVICES_SQL_ACCEPT_EULA=Y             -e FLOCI_AZ_SERVICES_SQL_DATA_PLANE_PROVIDER=managed             "$FLOCI_AZ_IMAGE"
+          docker network create floci-ci > /dev/null
+          docker run -d --name floci-az \
+            --network floci-ci \
+            -p 4577:4577 \
+            -v /var/run/docker.sock:/var/run/docker.sock \
+            -e FLOCI_AZ_STORAGE_MODE=memory \
+            -e FLOCI_AZ_SERVICES_DOCKER_NETWORK=floci-ci \
+            -e FLOCI_AZ_SERVICES_SQL_ACCEPT_EULA=Y \
+            -e FLOCI_AZ_SERVICES_SQL_DATA_PLANE_PROVIDER=managed \
+            "$FLOCI_AZ_IMAGE"
 
       - name: Install dependencies
         run: npm ci
@@ -150,16 +159,24 @@ jobs:
 
           curl --fail --silent --show-error             -X PUT "$server_url/databases/$FLOCI_SQL_DATABASE?api-version=2021-11-01"             -H 'Content-Type: application/json'             --data '{"location":"eastus","sku":{"name":"Free","tier":"Free"},"properties":{}}'             > /tmp/floci-sql-database.json
 
-          connection=$(curl --fail --silent --show-error             "$base/devstoreaccount1-sql/servers/$FLOCI_SQL_SERVER/databases/$FLOCI_SQL_DATABASE/connect")
-          host=$(jq -er '.host' <<<"$connection")
-          port=$(jq -er '.port' <<<"$connection")
-
-          if [[ "$host" != "localhost" && "$host" != "127.0.0.1" ]]; then
-            echo "Floci AZ published SQL endpoint returned unexpected host: $host"
+          connection=$(curl --fail --silent --show-error \
+            "$base/devstoreaccount1-sql/servers/$FLOCI_SQL_SERVER/databases/$FLOCI_SQL_DATABASE/connect")
+          floci_host=$(jq -er '.host' <<<"$connection")
+          floci_port=$(jq -er '.port' <<<"$connection")
+          if [[ "$floci_host" != "$child" || "$floci_port" != "1433" ]]; then
+            echo "Unexpected Floci AZ managed SQL endpoint: $floci_host:$floci_port"
             exit 1
           fi
 
-          printf 'DATABASE_URL=sqlserver://127.0.0.1:%s;database=%s;user=sa;password=%s;encrypt=true;trustServerCertificate=true\n'             "$port" "$FLOCI_SQL_DATABASE" "$FLOCI_SQL_PASSWORD" >> "$GITHUB_ENV"
+          published=$(docker port "$child" 1433/tcp | head -n 1)
+          port="${published##*:}"
+          if ! [[ "$port" =~ ^[0-9]+$ ]]; then
+            echo "Could not resolve the host-published port for Floci AZ managed SQL."
+            exit 1
+          fi
+
+          printf 'DATABASE_URL=sqlserver://127.0.0.1:%s;database=%s;user=sa;password=%s;encrypt=true;trustServerCertificate=true\n' \
+            "$port" "$FLOCI_SQL_DATABASE" "$FLOCI_SQL_PASSWORD" >> "$GITHUB_ENV"
 
       - name: Apply Prisma migrations
         run: npm run db:migrate
