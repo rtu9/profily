@@ -138,12 +138,12 @@ async function materializeFlociSqlDatabase(
           throw new Error("floci_sql_connection_invalid");
         }
         const result = spawnSync(
-          "docker",
+          "nix",
           [
-            "exec",
-            "-e",
-            `SQLCMDPASSWORD=${sqlPassword}`,
-            host,
+            "run",
+            ".#floci-az-managed",
+            "--",
+            "sql-exec",
             sqlcmdPath,
             "-C",
             "-S",
@@ -155,7 +155,10 @@ async function materializeFlociSqlDatabase(
             "-Q",
             query,
           ],
-          { stdio: "ignore", env: environment },
+          {
+            stdio: "ignore",
+            env: { ...environment, FLOCI_SQL_PASSWORD: sqlPassword, FLOCI_SQL_SERVER: serverName },
+          },
         );
         if (result.status === 0) {
           console.log("Floci AZ managed SQL database is queryable.");
@@ -248,6 +251,7 @@ async function ensureFlociResources(
 }
 
 const endpoint = new URL(required("FLOCI_AZ_ENDPOINT"));
+if (process.env.FLOCI_AZ_TLS_ENABLED === "true") endpoint.protocol = "https:";
 const subscriptions = await json("subscriptions");
 const subscription = (subscriptions.value as Array<Record<string, unknown>> | undefined)?.[0];
 if (!subscription) throw new Error("floci_subscription_missing");
@@ -262,7 +266,7 @@ const sqlPassword = required("FLOCI_SQL_PASSWORD");
 
 const environment: NodeJS.ProcessEnv = {
   ...process.env,
-  TERRAFORM_DIRECTORY: "infra/terraform/floci",
+  TERRAFORM_DIRECTORY: process.env.FLOCI_TERRAFORM_DIRECTORY?.trim() || "infra/terraform/floci",
   TERRAFORM_REMOTE_STATE: "false",
   TF_VAR_metadata_host: `${endpoint.hostname}:${endpoint.port || (endpoint.protocol === "https:" ? "443" : "80")}`,
   TF_VAR_arm_endpoint: endpoint.origin,

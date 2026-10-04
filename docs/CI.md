@@ -1,16 +1,19 @@
 # CI contract
 
-The application is CI-provider neutral. Source-hosting repository owner/name and provider-specific CI identifiers do not belong in `.env` or runtime application configuration.
+The repository is CI-provider neutral. Source-hosting repository owner/name and provider-specific CI identifiers do not belong in `.env` or runtime application configuration.
 
-A CI runner should install Node 22 and dependencies, install the Playwright browser required by its runner image, then run the complete local gate before creating a remote run or pushing a release commit:
+The checked-in `flake.nix` and `flake.lock` are the source of truth for the validation toolchain and the pinned `floci-nix` input. They provide Node 22, Terraform, Playwright prerequisites, and the `floci-az-managed` launcher for supported Linux systems:
 
 ```sh
-npm ci
-npx playwright install --with-deps chromium
-npm run validate:completion
+nix flake check --no-build
+nix develop .#ci --command npm ci
+nix develop .#ci --command npx playwright install --with-deps chromium
+nix develop .#ci --command npm run validate:completion
 ```
 
-The Floci gate creates the Docker network, provisions the declared resources through the checked-in Terraform target, and materializes the declared database in Floci's SQL data plane when the emulator needs that readiness step. This is not a second SQL service or an application fallback. The SQL command path is supplied as `FLOCI_SQLCMD_PATH`, not embedded in application runtime configuration.
+The launcher owns Floci image loading, network creation, container lifecycle, and the required managed SQL/Functions environment. The Actions workflow invokes that launcher and does not contain ad-hoc image, network, or container commands. Real Floci Functions and managed Azure SQL still require a Docker-compatible daemon socket; Nix makes that runtime dependency pinned and reproducible, but does not pretend the upstream runtime is container-free. No mocked Functions mode, dummy database, standalone SQL service, direct API server, or fallback provider path is permitted.
+
+The Floci gate provisions the declared resources through the checked-in Terraform target and materializes the declared database in Floci's managed SQL data plane. Terraform and SQL materialization are invoked through the Nix toolchain; there is no Terraform-container fallback or direct Docker command in repository provisioning code. The SQL command path is supplied as `FLOCI_SQLCMD_PATH`, not embedded in application runtime configuration. `FLOCI_AZ_SERVICES_SQL_DATA_PLANE_PROVIDER=managed` is enforced by the Nix launcher.
 
 Production deployment is `npm run deploy:azure -- --environment production`. Terraform owns the Azure resource graph, including the optional SWA custom-domain binding and optional worker job; the SWA CLI only uploads the already-built static/managed-Functions artifact. Azure authentication is supplied by the CI provider using its preferred short-lived/federated mechanism. Terraform state is remote, protected, and never committed.
 

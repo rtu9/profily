@@ -1,0 +1,49 @@
+{
+  "nodes": {
+    "floci-nix": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1790855547,
+        "narHash": "sha256-AF0Vnk33NdDLW4cyIYpFErMfgradIKeBjxQCvp/Flvg=",
+        "owner": "imxade",
+        "repo": "floci-nix",
+        "rev": "61275724df52191b0da829d2434d3b2924b1fcd1",
+        "type": "github"
+      },
+      "original": {
+        "owner": "imxade",
+        "repo": "floci-nix",
+        "rev": "61275724df52191b0da829d2434d3b2924b1fcd1",
+        "type": "github"
+      }
+    },
+    "nixpkgs": {
+      "locked": {
+        "lastModified": 1791048980,
+        "narHash": "sha256-KgItSKML8Xvte0B7/uGnBDsYzSnnKHcOaiUbgWBXLXw=",
+        "owner": "NixOS",
+        "repo": "nixpkgs",
+        "rev": "a7868a727837f3c09cee2ce0ca671c76b1589fed",
+        "type": "github"
+      },
+      "original": {
+        "owner": "NixOS",
+        "ref": "nixos-unstable",
+        "repo": "nixpkgs",
+        "type": "github"
+      }
+    },
+    "root": {
+      "inputs": {
+        "floci-nix": "floci-nix",
+        "nixpkgs": "nixpkgs"
+      }
+    }
+  },
+  "root": "root",
+  "version": 7
+}

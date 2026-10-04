@@ -1,7 +1,5 @@
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { writeFileSync } from "node:fs";
 
 const action = process.argv[2];
 const supportedActions = new Set(["validate", "plan", "apply", "output", "state-list", "import"]);
@@ -21,58 +19,21 @@ const importId = process.argv[4] ?? "";
 const extraArgs = action === "plan" || action === "apply" ? process.argv.slice(3) : [];
 
 const directory = process.env.TERRAFORM_DIRECTORY?.trim() || "infra/terraform";
-const dockerImage = process.env.TERRAFORM_DOCKER_IMAGE?.trim() || "hashicorp/terraform:1.9.8";
 const useRemoteState = process.env.TERRAFORM_REMOTE_STATE === "true";
 const backendConfig = process.env.TERRAFORM_BACKEND_CONFIG?.trim();
 if (useRemoteState && !backendConfig) {
   throw new Error("TERRAFORM_BACKEND_CONFIG_required_for_remote_state");
 }
-const hasNativeTerraform =
+const hasTerraform =
   spawnSync(process.platform === "win32" ? "where" : "which", ["terraform"], { stdio: "ignore" })
     .status === 0;
+if (!hasTerraform) throw new Error("terraform_required_on_path_run_inside_nix_develop");
 
 function runTerraform(args: string[], captureOutput = false) {
   const stdio: "inherit" | ["ignore", "pipe", "inherit"] = captureOutput
     ? ["ignore", "pipe", "inherit"]
     : "inherit";
-  if (hasNativeTerraform) {
-    return spawnSync("terraform", [`-chdir=${directory}`, ...args], { stdio });
-  }
-  const root = resolve(process.cwd());
-  const caCertificate = process.env.TERRAFORM_CA_CERTIFICATE?.trim();
-  const envDirectory = mkdtempSync(join(tmpdir(), "terraform-env-"));
-  const envFile = join(envDirectory, "variables.env");
-  const terraformVariables = Object.entries(process.env)
-    .filter(
-      ([name, value]) =>
-        (name.startsWith("TF_VAR_") || name.startsWith("ARM_")) && value !== undefined,
-    )
-    .map(([name, value]) => `${name}=${value}`)
-    .join("\n");
-  writeFileSync(envFile, `${terraformVariables}\n`, { mode: 0o600 });
-  try {
-    return spawnSync(
-      "docker",
-      [
-        "run",
-        "--rm",
-        "--network=host",
-        "--env-file",
-        envFile,
-        "-v",
-        `${root}:/workspace`,
-        ...(caCertificate ? ["-v", `${caCertificate}:/workspace/.terraform-ca.crt:ro`] : []),
-        ...(caCertificate ? ["-e", "SSL_CERT_FILE=/workspace/.terraform-ca.crt"] : []),
-        "-w",
-        `/workspace/${directory}`,
-        dockerImage,
-        ...args,
-      ],
-      { stdio },
-    );
-  } finally {
-    rmSync(envDirectory, { recursive: true, force: true });
-  }
+  return spawnSync("terraform", [`-chdir=${directory}`, ...args], { stdio });
 }
 
 const init = runTerraform([

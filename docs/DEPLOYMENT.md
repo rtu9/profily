@@ -10,7 +10,7 @@ The generated package can also be projected into the Azure Static Web Apps manag
 
 ## Local Floci validation
 
-Set the required identity, Floci image/endpoint, storage, Better Auth secret, and SQL values in an untracked `.env`. Start Floci AZ with Functions enabled and the managed SQL data plane. Then run migrations, build the workspaces/static export, package Functions, and run the Floci E2E command. The command must stop when Floci, SQL, or required environment values are unavailable; do not substitute a standalone MSSQL container or a mock Functions host.
+Set the required identity, Floci endpoint, storage, Better Auth secret, and SQL values in an untracked `.env`. Enter the Nix development shell and start Floci AZ through the pinned `floci-az-managed` launcher with Functions enabled and the managed SQL data plane. Then run migrations, build the workspaces/static export, package Functions, and run the Floci E2E command. The command must stop when Floci, SQL, or required environment values are unavailable; do not substitute a standalone MSSQL container or a mock Functions host.
 
 ```sh
 npm ci
@@ -19,7 +19,7 @@ npm run build
 npm run test:e2e:floci
 ```
 
-The CI workflow is the canonical reproducible recipe because it creates the Floci Docker network, provisions Floci-managed SQL, applies checked-in Kysely migrations, and records one-day evidence artifacts.
+The CI workflow is the canonical reproducible recipe because the pinned Nix launcher creates the Floci runtime network, provisions Floci-managed SQL through Terraform, applies checked-in Kysely migrations, and records one-day evidence artifacts.
 
 ## Azure release flow
 

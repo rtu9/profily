@@ -29,6 +29,10 @@ provider "azurerm" {
 
 provider "azapi" {
   environment                = "custom"
+  subscription_id            = var.subscription_id
+  tenant_id                  = var.tenant_id
+  client_id                  = var.client_id
+  client_secret              = var.client_secret
   disable_instance_discovery = true
   use_cli                    = false
   skip_provider_registration = true

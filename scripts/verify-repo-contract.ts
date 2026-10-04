@@ -92,18 +92,23 @@ if (!existsSync(ciWorkflowPath)) {
 } else {
   const ciWorkflow = readFileSync(ciWorkflowPath, "utf8");
   for (const fragment of [
-    "floci/floci-az:0.13.0",
+    "DeterminateSystems/nix-installer-action@",
+    "nix flake check --no-build",
+    "nix develop .#ci --command nixfmt --check flake.nix",
+    "nix run .#floci-az-managed -- start",
+    "nix develop .#ci",
     "/_floci/health",
-    "FLOCI_AZ_BASE_URL",
-    "FLOCI_AZ_SERVICES_SQL_ACCEPT_EULA=Y",
-    "FLOCI_AZ_SERVICES_SQL_DATA_PLANE_PROVIDER=managed",
-    "FLOCI_AZ_SERVICES_DOCKER_NETWORK",
+    "FLOCI_AZ_ENDPOINT:",
+    "FLOCI_AZ_SERVICES_FUNCTIONS_ENABLED:",
+    "FLOCI_AZ_SERVICES_SQL_ACCEPT_EULA:",
+    "FLOCI_AZ_SERVICES_SQL_DATA_PLANE_PROVIDER:",
+    "FLOCI_AZ_NETWORK_NAME:",
     "FLOCI_SQLCMD_PATH",
-    'docker network create "$FLOCI_AZ_NETWORK_NAME"',
     "npm run infra:floci",
     "FLOCI_TERRAFORM_ENVIRONMENT: ci",
-    "FLOCI_AZ_TLS_ENABLED=true",
+    "FLOCI_AZ_TLS_ENABLED:",
     "npm run db:seed",
+    "npm run verify:nix",
     "npm run test:e2e:floci",
     "retention-days: 1",
     "permissions:",
@@ -112,6 +117,19 @@ if (!existsSync(ciWorkflowPath)) {
     if (!ciWorkflow.includes(fragment)) {
       failures.push(
         `.github/workflows/ci.yml is missing required CI contract fragment: ${fragment}`,
+      );
+    }
+  }
+  for (const forbiddenFragment of [
+    "floci/floci-az:",
+    "docker run",
+    "docker network create",
+    "FLOCI_AZ_SERVICES_SQL_DATA_PLANE_PROVIDER=mock",
+    "FLOCI_AZ_SERVICES_FUNCTIONS_MODE=mock",
+  ]) {
+    if (ciWorkflow.includes(forbiddenFragment)) {
+      failures.push(
+        `.github/workflows/ci.yml must use the pinned Nix launcher, not unmanaged or mocked runtime orchestration: ${forbiddenFragment}`,
       );
     }
   }
@@ -141,6 +159,17 @@ requireText(".env.example", [
   "NEXT_PUBLIC_DEFAULT_THEME=",
   "BETTER_AUTH_SECRET=",
   "GOOGLE_CLIENT_ID=",
+]);
+requireText("flake.nix", [
+  "floci-az-managed",
+  "FLOCI_AZ_SERVICES_SQL_DATA_PLANE_PROVIDER",
+  "FLOCI_AZ_SERVICES_FUNCTIONS_ENABLED",
+]);
+requireText("flake.lock", ['"floci-nix"', '"nixpkgs"']);
+requireText("scripts/verify-nix-parity.ts", [
+  "nix flake check --no-build",
+  "FLOCI_AZ_SERVICES_SQL_DATA_PLANE_PROVIDER",
+  "npm run test:e2e:floci",
 ]);
 requireText(".gitignore", ["DNS-PRO[FI]LY-UNTRACKED.md", "*.tfstate*", ".terraform-ca.crt"]);
 requireText("AGENTS.md", [
@@ -220,7 +249,22 @@ requireText("infra/terraform/floci/main.tf", [
   "useFreeLimit                     = true",
   'freeLimitExhaustionBehavior      = "AutoPause"',
 ]);
-requireText("scripts/terraform.ts", ["TERRAFORM_REMOTE_STATE", '"-auto-approve"']);
+requireText("scripts/terraform.ts", [
+  "TERRAFORM_REMOTE_STATE",
+  '"-auto-approve"',
+  "terraform_required_on_path_run_inside_nix_develop",
+]);
+const terraformScript = readFileSync(join(root, "scripts/terraform.ts"), "utf8");
+const flociProvisionScript = readFileSync(
+  join(root, "scripts/provision-floci-terraform.ts"),
+  "utf8",
+);
+if (terraformScript.includes("TERRAFORM_DOCKER_IMAGE") || terraformScript.includes('"docker"')) {
+  failures.push("Terraform orchestration must use the Nix-provided Terraform binary, not Docker.");
+}
+if (flociProvisionScript.includes('"docker"')) {
+  failures.push("Floci Terraform provisioning must use the Nix-owned SQL launcher, not Docker.");
+}
 requireText("scripts/deploy-azure.ts", ["terraformBackendArgs", '"-chdir=infra/terraform"']);
 requireText(".github/workflows/deploy-production.yml", [
   "id-token: write",
@@ -239,7 +283,6 @@ const activeNoDemoPaths = [
   "apps/web/src/app/billing/page.tsx",
   "apps/web/src/app/page.tsx",
   "apps/web/package.json",
-  "docker-compose.yml",
 ];
 for (const path of activeNoDemoPaths) {
   const text = readFileSync(join(root, path), "utf8");
@@ -247,6 +290,9 @@ for (const path of activeNoDemoPaths) {
     if (text.includes(fragment))
       failures.push(`${path} contains forbidden active fallback/demo fragment: ${fragment}`);
   }
+}
+if (existsSync(join(root, "docker-compose.yml"))) {
+  failures.push("docker-compose.yml is obsolete; use the pinned Nix flake and Floci launcher.");
 }
 if (readFileSync(join(root, "apps/api/package.json"), "utf8").includes('"jose"')) {
   failures.push("apps/api/package.json must not retain the legacy JWT jose dependency");

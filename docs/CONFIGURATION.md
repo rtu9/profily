@@ -2,9 +2,9 @@
 
 ## Identity and naming
 
-`APP_NAME`, `APP_TAGLINE`, and `APP_SLUG` are user-facing/configuration values. `RESOURCE_PREFIX`, `APP_COOKIE_PREFIX`, and `COMPOSE_PROJECT_NAME` derive logical and infrastructure names. `NEXT_PUBLIC_APP_NAME`, `NEXT_PUBLIC_APP_TAGLINE`, and `NEXT_PUBLIC_APP_SLUG` are build-time public equivalents. Keep the internal `@app/*` package scope neutral.
+`APP_NAME`, `APP_TAGLINE`, and `APP_SLUG` are user-facing/configuration values. `RESOURCE_PREFIX` and `APP_COOKIE_PREFIX` derive logical and infrastructure names. `NEXT_PUBLIC_APP_NAME`, `NEXT_PUBLIC_APP_TAGLINE`, and `NEXT_PUBLIC_APP_SLUG` are build-time public equivalents. Keep the internal `@app/*` package scope neutral.
 
-No application source may hard-code a product name, deployment hostname, database name, queue name, storage account, or resource identifier. Floci image, endpoint, storage account, Functions app name, and Azure custom domain are supplied by environment/workflow configuration.
+No application source may hard-code a product name, deployment hostname, database name, queue name, storage account, or resource identifier. The pinned Floci runtime comes from `flake.nix`; endpoint, storage account, Functions app name, and Azure custom domain are supplied by environment/workflow configuration.
 
 ## Database and runtime
 
@@ -37,6 +37,6 @@ Plan names, prices, currencies, intervals, entitlements, coupons, verifier offer
 - `AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN` is the requested custom hostname input. The value is not required for local CI and must not be copied into tracked configuration.
 - `AUTO_APPLY_SUPPORT_ENABLED` is an explicit boolean capability gate. Keep it `false` on the free-only profile unless the operator has separately enabled and validated the worker capability; no queue or browser-worker fallback is implied when it is false.
 - `NEXT_PUBLIC_API_BASE_URL` remains a relative `/api` path in the static artifact so hosting controls the Functions route.
-- `FLOCI_AZ_IMAGE` is pinned by the CI workflow and supplied locally through `.env`.
+- `flake.nix` and `flake.lock` pin the Floci runtime and validation toolchain. Do not reintroduce a mutable image variable or an ad-hoc Terraform-container path.
 
 See `.env.example` for names without secret values. Never commit `.env`, provider credentials, browser profiles, deployment output containing secrets, or Terraform state.

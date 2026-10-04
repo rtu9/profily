@@ -126,7 +126,7 @@ Verify the narrowest viable Gmail restricted scope, encrypted refresh-token stor
 
 ## Infrastructure/local emulation/deployment
 
-Use Docker Compose Watch and Floci-AZ; no Nix/flake. `FLOCI_AZ_IMAGE` is configuration-driven. Resolve and record a known-good pinned image for reproducible verification if feasible.
+Use the checked-in Nix flake and pinned `imxade/floci-nix` input with Floci-AZ. Do not reintroduce Docker Compose or a mutable `FLOCI_AZ_IMAGE` variable. The Nix-owned launcher must keep real Functions and managed SQL on the declared Floci network and fail closed when its Docker-compatible daemon socket is unavailable.
 
 Run real Terraform validation:
 - `terraform fmt -check -recursive infra/terraform`
@@ -136,7 +136,7 @@ Run real Terraform validation:
 
 Exercise Floci-AZ only for services/provider behavior it actually supports. Document emulator gaps instead of changing the production architecture to fit the emulator.
 
-Verify the Static Web Apps managed-Functions build/staging path for this npm-workspace monorepo, including private `@app/*` packages and generated Prisma artifacts. If staging is needed, make it deterministic and generated at build time; do not commit generated JavaScript into source/public.
+Verify the Static Web Apps managed-Functions build/staging path for this npm-workspace monorepo, including private `@app/*` packages and checked-in Kysely types/migrations. If staging is needed, make it deterministic and generated at build time; do not commit generated JavaScript into source/public.
 
 The authoritative production interface remains:
 
