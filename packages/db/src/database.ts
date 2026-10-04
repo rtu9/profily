@@ -872,7 +872,7 @@ class Delegate {
             "=",
             tableRef(this.table, relation.localKey) as never,
           )
-          .limit(1);
+          .top(1);
         query = query.orderBy(sql`(${subquery})` as never, nestedDirection as "asc" | "desc");
       } else
         query = query.orderBy(tableRef(this.table, column) as never, direction as "asc" | "desc");
@@ -933,8 +933,21 @@ class Delegate {
     let query: any = this.base().selectAll();
     query = this.applyWhere(query, args.where);
     query = this.applyOrder(query, args.orderBy);
-    if (args.skip !== undefined) query = query.offset(args.skip);
-    if (args.take !== undefined) query = query.limit(args.take);
+    if (args.skip !== undefined) {
+      // SQL Server requires an ORDER BY before OFFSET. An explicit primary-key
+      // order keeps compatibility reads deterministic when callers only ask
+      // for pagination bounds.
+      if (
+        !args.orderBy ||
+        (Array.isArray(args.orderBy) ? !args.orderBy.length : !Object.keys(args.orderBy).length)
+      ) {
+        query = query.orderBy(tableRef(this.table, "id") as never, "asc");
+      }
+      query = query.offset(args.skip);
+      if (args.take !== undefined) query = query.fetch(args.take);
+    } else if (args.take !== undefined) {
+      query = query.top(args.take);
+    }
     const rows = (await query.execute()) as Row[];
     return Promise.all(rows.map((row) => this.includeRow(row, args.include, args.select)));
   }
