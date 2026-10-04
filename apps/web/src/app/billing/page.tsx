@@ -143,7 +143,7 @@ export default function Billing() {
       ) : (
         <div className="grid md:grid-cols-2 xl:grid-cols-3 gap-4">
           {sortedPlans.map((plan) => (
-            <div
+            <article
               key={plan.id}
               className={`card bg-base-200 border ${plan.isDefault ? "border-primary" : "border-base-300"}`}
             >
@@ -182,7 +182,7 @@ export default function Billing() {
                   )}
                 </div>
               </div>
-            </div>
+            </article>
           ))}
         </div>
       )}

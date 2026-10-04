@@ -1,6 +1,6 @@
 "use client";
 
-import { type FormEvent, useEffect, useState } from "react";
+import { type FormEvent, useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 
 type PlanVersion = {
@@ -32,7 +32,9 @@ function planVersionFromForm(form: FormData) {
   return {
     billingMode,
     amountMinor: Math.round(Number(form.get("amountMajor") || 0) * 100),
-    currency: String(form.get("currency") || "USD"),
+    currency: String(form.get("currency") || "")
+      .trim()
+      .toUpperCase(),
     interval: billingMode === "recurring" ? String(form.get("interval")) : null,
     intervalCount: billingMode === "recurring" ? Number(form.get("intervalCount") || 1) : null,
     trialPeriodDays: Number(form.get("trialDays") || 0),
@@ -81,9 +83,10 @@ function BillingFields() {
           <span className="label-text">Currency</span>
           <input
             name="currency"
-            defaultValue="USD"
+            required
             maxLength={3}
             className="input input-bordered uppercase"
+            placeholder="ISO 4217 code"
           />
         </label>
       </div>
@@ -178,13 +181,13 @@ export default function PlansAdmin() {
   const [message, setMessage] = useState("");
   const [saving, setSaving] = useState(false);
 
-  async function refresh() {
+  const refresh = useCallback(async () => {
     try {
       setPlans(await api<Plan[]>("admin/commercial/plans"));
     } catch (error) {
       setError(error instanceof Error ? error.message : "Could not load plans");
     }
-  }
+  }, []);
 
   useEffect(() => {
     void refresh();
@@ -195,7 +198,8 @@ export default function PlansAdmin() {
     setSaving(true);
     setError("");
     setMessage("");
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     try {
       await api("admin/commercial/plans", {
         method: "POST",
@@ -209,7 +213,7 @@ export default function PlansAdmin() {
           version: planVersionFromForm(form),
         }),
       });
-      event.currentTarget.reset();
+      formElement.reset();
       setMessage(
         "Plan created. Paid plans use application-owned pricing and become purchasable when enabled.",
       );
@@ -226,14 +230,15 @@ export default function PlansAdmin() {
     setSaving(true);
     setError("");
     setMessage("");
-    const form = new FormData(event.currentTarget);
+    const formElement = event.currentTarget;
+    const form = new FormData(formElement);
     const planId = String(form.get("planId"));
     try {
       await api(`admin/commercial/plans/${encodeURIComponent(planId)}/versions`, {
         method: "POST",
         body: JSON.stringify({ version: planVersionFromForm(form) }),
       });
-      event.currentTarget.reset();
+      formElement.reset();
       setMessage(
         "A new immutable plan version was created. Existing subscribers remain attached to their previous version unless explicitly migrated.",
       );

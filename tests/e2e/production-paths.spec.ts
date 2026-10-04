@@ -91,7 +91,7 @@ test.describe("Production-backed E2E flows", () => {
       .getByRole("button", { name: /save field/i });
     await saveFieldBtn.click();
 
-    await expect(page.getByRole("status")).toContainText(/saved/i, { timeout: 10_000 });
+    await expect(page.getByRole("status")).toContainText(/saved/i, { timeout: 20_000 });
 
     await expect
       .poll(

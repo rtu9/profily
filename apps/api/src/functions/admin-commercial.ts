@@ -9,6 +9,23 @@ import { parseBody, success, toError } from "../http.js";
 import { razorpay } from "../runtime.js";
 
 const PlanState = z.enum(["enabled", "disabled", "coming_soon"]);
+
+function providerReadyForPlanVersion(version: {
+  billingMode: string;
+  provider: string;
+  providerSyncStatus: string;
+  externalProductId: string | null;
+}): boolean {
+  if (version.billingMode === "free") return true;
+  if (version.provider !== "razorpay") return false;
+  if (version.billingMode === "one_time") return version.providerSyncStatus === "not_required";
+  return (
+    version.billingMode === "recurring" &&
+    version.providerSyncStatus === "synced" &&
+    Boolean(version.externalProductId)
+  );
+}
+
 const CreatePlan = z
   .object({
     key: z
@@ -71,20 +88,38 @@ async function markVersionReadyForSales(
   });
 }
 
+async function markVersionSyncError(planVersionId: string): Promise<void> {
+  await getDatabase().planVersion.update({
+    where: { id: planVersionId },
+    data: {
+      provider: "razorpay",
+      providerSyncStatus: "error",
+      providerSyncError: "provider_sync_failed",
+      purchasableAt: null,
+    },
+  });
+}
+
 async function syncPlanVersion(planVersionId: string, input: PlanSyncDescriptor) {
   if (input.version.billingMode === "recurring") {
     if (!input.version.interval || !input.version.intervalCount)
       throw new Error("recurring_plan_requires_interval");
-    const provider = await razorpay();
-    const remotePlan = await provider.createRecurringPlan({
-      name: input.displayName,
-      description: input.description ?? null,
-      amountMinor: input.version.amountMinor,
-      currency: input.version.currency,
-      interval: input.version.interval,
-      intervalCount: input.version.intervalCount,
-      metadata: { planKey: input.key, planVersionId },
-    });
+    let remotePlan: { productId: string };
+    try {
+      const provider = await razorpay();
+      remotePlan = await provider.createRecurringPlan({
+        name: input.displayName,
+        description: input.description ?? null,
+        amountMinor: input.version.amountMinor,
+        currency: input.version.currency,
+        interval: input.version.interval,
+        intervalCount: input.version.intervalCount,
+        metadata: { planKey: input.key, planVersionId },
+      });
+    } catch {
+      await markVersionSyncError(planVersionId);
+      throw new Error("provider_sync_failed");
+    }
     return markVersionReadyForSales(planVersionId, input.state, {
       externalProductId: remotePlan.productId,
       providerSyncStatus: "synced",
@@ -194,6 +229,14 @@ app.http("admin-plan-version-create", {
       const database = getDatabase();
       const created = await database.$transaction(async (tx) => {
         const plan = await tx.planDefinition.findUniqueOrThrow({ where: { id: planId } });
+        const now = new Date();
+        // A new version is an explicit replacement candidate. If provider
+        // synchronization fails, stop new sales rather than silently selling
+        // an older price.
+        await tx.planVersion.updateMany({
+          where: { planId, purchasableAt: { not: null }, retiredAt: null },
+          data: { purchasableAt: null, retiredAt: now },
+        });
         if (plan.isDefault && input.version.billingMode !== "free")
           throw new Error("default_plan_versions_must_be_free");
         const latest = await tx.planVersion.findFirst({
@@ -356,32 +399,23 @@ app.http("admin-plan-update", {
         if (input.state !== undefined) {
           await tx.planVersion.updateMany({ where: { planId }, data: { purchasableAt: null } });
           if (input.state === "enabled") {
-            // If a newer version failed Razorpay sync, keep selling the newest prior
-            // ready, non-retired version until the replacement synchronizes.
-            const ready = await tx.planVersion.findFirst({
-              where: {
-                planId,
-                retiredAt: null,
-                OR: [
-                  { billingMode: "free" },
-                  {
-                    billingMode: "one_time",
-                    provider: "razorpay",
-                    providerSyncStatus: "not_required",
-                  },
-                  {
-                    billingMode: "recurring",
-                    provider: "razorpay",
-                    providerSyncStatus: "synced",
-                    externalProductId: { not: null },
-                  },
-                ],
-              },
+            const latest = await tx.planVersion.findFirst({
+              where: { planId },
               orderBy: { version: "desc" },
             });
-            if (ready)
+            if (
+              latest &&
+              providerReadyForPlanVersion({
+                billingMode: String(latest.billingMode),
+                provider: String(latest.provider),
+                providerSyncStatus: String(latest.providerSyncStatus),
+                externalProductId:
+                  typeof latest.externalProductId === "string" ? latest.externalProductId : null,
+              }) &&
+              !latest.retiredAt
+            )
               await tx.planVersion.update({
-                where: { id: ready.id },
+                where: { id: latest.id },
                 data: { purchasableAt: new Date() },
               });
           }

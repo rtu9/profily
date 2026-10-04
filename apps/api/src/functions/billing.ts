@@ -969,16 +969,7 @@ app.http("billing-plan-list", {
         orderBy: [{ sortOrder: "asc" }, { createdAt: "asc" }],
       });
       const publicPlans = plans.flatMap((plan) => {
-        const newest = plan.versions[0];
-        const version =
-          plan.state === "enabled"
-            ? (plan.versions.find(
-                (candidate: Record<string, unknown>) =>
-                  Boolean(candidate.purchasableAt) &&
-                  !candidate.retiredAt &&
-                  providerReadyForPlanVersion(candidate),
-              ) ?? newest)
-            : newest;
+        const version = plan.versions[0];
         if (!version) return [];
         const providerReady = providerReadyForPlanVersion(version as Record<string, unknown>);
         const purchasable =

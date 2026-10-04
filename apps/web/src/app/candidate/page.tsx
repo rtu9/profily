@@ -91,8 +91,8 @@ export default function Candidate() {
           value: values[field.id] ?? "",
         }),
       });
-      setMessage(`${field.label} saved.`);
       await load();
+      setMessage(`${field.label} saved.`);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : `Could not save ${field.label}`);
     } finally {

@@ -674,6 +674,87 @@ test.describe("True HTTP Production-backed E2E flows", () => {
       .toBeTruthy();
 
     await expect(page.locator("table")).toContainText(`Certified Cert ${uid}`);
+
+    // 6. Owner-managed recruiter payment test plan: the amount is persisted
+    // as integer minor units and is the only source used by checkout.
+    await page.goto("/admin/plans");
+    await expect(page.getByRole("heading", { name: /^plans$/i })).toBeVisible();
+
+    const recruiterPlanKey = `recruiter.payment.test.${uid}`;
+    const planForm = page.locator("form").filter({ has: page.locator("input[name='key']") });
+    await planForm.getByLabel("Internal key").fill(recruiterPlanKey);
+    await planForm.getByLabel("Display name").fill(`Recruiter payment test ${uid}`);
+    await planForm.locator("select[name='audience']").selectOption("recruiter");
+    await planForm.locator("select[name='state']").selectOption("enabled");
+    await planForm.locator("select[name='billingMode']").selectOption("one_time");
+    await planForm.locator("input[name='amountMajor']").fill("1");
+    await planForm.locator("input[name='currency']").fill("INR");
+    await planForm.getByRole("button", { name: /create plan/i }).click();
+
+    await expect(page.locator(".alert-success")).toContainText(/plan created/i, {
+      timeout: 10_000,
+    });
+    const recruiterPlan = await database.planDefinition.findUnique({
+      where: { key: recruiterPlanKey },
+      include: { versions: true },
+    });
+    expect(recruiterPlan?.audience).toBe("recruiter");
+    expect(recruiterPlan?.state).toBe("enabled");
+    expect(recruiterPlan?.versions).toHaveLength(1);
+    expect(recruiterPlan?.versions[0]?.amountMinor).toBe(100);
+    expect(recruiterPlan?.versions[0]?.currency).toBe("INR");
+    expect(recruiterPlan?.versions[0]?.providerSyncStatus).toBe("not_required");
+    expect(recruiterPlan?.versions[0]?.purchasableAt).toBeTruthy();
+    if (!recruiterPlan) throw new Error("recruiter_test_plan_not_created");
+
+    await page.goto("/billing");
+    await page.getByRole("button", { name: /^recruiter$/i }).click();
+    const recruiterPlanCard = page.locator("article").filter({
+      hasText: `Recruiter payment test ${uid}`,
+    });
+    await expect(recruiterPlanCard).toContainText(/₹1\.00|INR/);
+    await expect(
+      recruiterPlanCard.getByRole("button", { name: /continue to checkout/i }),
+    ).toBeEnabled();
+
+    // A replacement that needs an unavailable provider must not reactivate the
+    // prior version as a hidden fallback.
+    await page.goto("/admin/plans");
+    const versionForm = page.locator("form").filter({
+      has: page.locator("select[name='planId']"),
+    });
+    await versionForm.locator("select[name='planId']").selectOption(recruiterPlan.id);
+    await versionForm.locator("select[name='billingMode']").selectOption("recurring");
+    await versionForm.locator("input[name='amountMajor']").fill("1");
+    await versionForm.locator("input[name='currency']").fill("INR");
+    await versionForm.locator("select[name='interval']").selectOption("Month");
+    await versionForm.locator("input[name='intervalCount']").fill("1");
+    await versionForm.getByRole("button", { name: /create new version/i }).click();
+    await expect(page.locator(".alert-error")).toBeVisible({ timeout: 10_000 });
+
+    const planAfterFailedSync = await database.planDefinition.findUnique({
+      where: { key: recruiterPlanKey },
+      include: { versions: true },
+    });
+    const latestVersion = [...(planAfterFailedSync?.versions ?? [])].sort(
+      (left, right) => right.version - left.version,
+    )[0];
+    const previousVersion = [...(planAfterFailedSync?.versions ?? [])].sort(
+      (left, right) => right.version - left.version,
+    )[1];
+    expect(latestVersion?.providerSyncStatus).toBe("error");
+    expect(latestVersion?.purchasableAt).toBeNull();
+    expect(previousVersion?.purchasableAt).toBeNull();
+    expect(previousVersion?.retiredAt).toBeTruthy();
+
+    await page.goto("/billing");
+    await page.getByRole("button", { name: /^recruiter$/i }).click();
+    const unavailablePlanCard = page.locator("article").filter({
+      hasText: `Recruiter payment test ${uid}`,
+    });
+    await expect(
+      unavailablePlanCard.getByRole("button", { name: /temporarily unavailable/i }),
+    ).toBeDisabled();
   });
 
   test("Responsive, theme switcher and accessibility across mobile and desktop", async ({
