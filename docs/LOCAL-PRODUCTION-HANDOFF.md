@@ -9,8 +9,8 @@ This is the authoritative local-agent continuation checklist for work that requi
 ## Current verified state at handoff
 
 - Active development/release-candidate branch: `main`. Preserve `production/razorpay-floci-hardening` as historical state only.
-- The latest remote `main` inspected before this increment was `ac81e0c5489afd6b9923aaff703aaac5c5d4ce53`. Its newest Actions run was `37169158908`, which was cancelled under the local-validation-before-push policy and is not green evidence.
-- Implementation commit `4b4f1f5` (`Prevent stale recruiter search results`) follows the exact-gate-tested deployment increment and closes the recruiter search/hide request-order race. Targeted standard desktop/mobile and Floci HTTP suites pass with the guard; the final documentation-bearing release commit must repeat the complete local gate before push.
+- The latest remote `main` inspected before this increment is `1bb38987b4ac1e121e78a86f9c67138d781a4222`. Its newest Actions run is `37211580268`, which failed before executing validation steps and is not green evidence; the latest prior green run is `37191252806` on `468d2c4c749726502700d135c61dbfe588fa2ac8`.
+- Implementation commit `de4f267` (`test: make browser validation ports configurable`) follows the Kysely/Floci hardening and recruiter race fix. The full local gate passed with this source content, including the isolated browser port needed by this workspace; the final documentation-bearing release commit must repeat the complete gate before push.
 - Floci AZ owns the deterministic SQL and Functions runtime. No standalone MSSQL container, direct API server, `next dev`, synthetic Functions mode, dummy data, or silent fallback was used.
 - Kysely/MSSQL migration is complete and Prisma runtime/tooling has been removed. Active payment intake is Razorpay, verifier payout is RazorpayX, and AgentOrbit is behind the application AI port; live account capabilities remain external gates.
 - Live Azure evidence is recorded in the dated production-hardening validation receipt: the Free SWA serves both the default hostname and the requested custom hostname, the custom hostname is `Ready`, and `/api/health` returns a real 200 through the managed Functions boundary.
@@ -52,11 +52,11 @@ Read and obey, in order: `AGENTS.md`, `docs/PRODUCTION-COMPLETION-PLAN-2026-09-2
 - [ ] Complete bounded pagination, retries/backoff, free-tier runtime limits, Azure SQL auto-pause/error behavior, security/privacy hardening, CSP/CORS/callback validation, authorization, sanitized errors, and abuse bounds.
 - [ ] Complete professional desktop/mobile UX and accessibility/edge-state coverage, especially financial/destructive in-flight states, stale tabs, retry/double-click, network loss, session expiry, and recoverable form errors.
 - [x] Update README/operator/configuration/security/payment/payout/AI/deployment/incident/reconciliation docs to match the current implementation and retain dated validation evidence.
-- [ ] Add/finish Terraform or equivalent reproducible IaC for the free-only Azure resources without embedding secrets or state. Pin/record provider/tool versions and document teardown/recovery.
+- [x] Add/finish Terraform or equivalent reproducible IaC for the free-only Azure resources without embedding secrets or state. Pin/record provider/tool versions and document teardown/recovery.
 
 ## Deterministic validation required before live deployment
 
-- [ ] Fresh install succeeds from lockfile.
+- [x] Fresh install succeeds from lockfile.
 - [x] Repository contract and stale-provider/no-fallback scans pass.
 - [x] Kysely database typecheck/build and empty-database migration path pass against the Floci AZ managed Azure SQL data plane; no separately started SQL Server is allowed.
 - [x] Database tests cover transactions, uniqueness/idempotency, duplicate/reordered webhooks, payout concurrency, and financial state transitions exercised by the deterministic suites.
@@ -67,17 +67,19 @@ Read and obey, in order: `AGENTS.md`, `docs/PRODUCTION-COMPLETION-PLAN-2026-09-2
 - [ ] Inspect CI artifact metadata and confirm exactly one-day retention.
 - [x] Final repository search confirms no active Prisma, Dodo, LiteLLM, debug-only production path, committed secret, dummy production data, or silent fallback remains.
 
+Local evidence for this increment: `npm ci` completed from the lockfile; native Terraform `1.9.8` applied the Floci target with `azurerm 5.5.0` and `azapi 2.12.0`; the managed Floci SQL database was queryable; `npm run validate:completion` passed with 214 static files, 22 standard desktop/mobile tests, Floci Queue lifecycle, and 6 Floci HTTP tests. Terraform state, generated certificates, and the DNS runbook remain ignored/untracked.
+
 ## Live Azure deployment and validation
 
 Use the logged-in Azure CLI/browser and repository IaC. Do not claim these checks from CI emulation alone.
 
 - [x] Confirm the intended Azure subscription/tenant before applying anything.
-- [ ] Provision/verify Azure Static Web Apps Free and Azure SQL free offer only. SWA Free is verified; the SQL free-offer database operation failed asynchronously with a provider error, so this gate remains blocked without a paid fallback.
+- [ ] Provision/verify Azure Static Web Apps Free and Azure SQL free offer only. The Free SWA and the hostname supplied through `AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN` are verified; the SQL free-offer database operation failed asynchronously with a provider error, so this gate remains blocked without a paid fallback.
 - [x] Configure the live SWA settings through the authenticated Azure mechanism; no secrets were written to source control.
 - [ ] Apply the reviewed Azure SQL migrations and verify schema/indexes/constraints on the real target.
 - [ ] Verify connection pooling/reuse, cold/resume behavior, free-offer exhaustion/auto-pause behavior, and explicit user-visible/server-side errors when SQL is unavailable.
 - [x] Deploy the static web app and managed API; verify health/readiness and production configuration with no development/test fallback enabled.
-- [x] Validate custom domain/DNS/TLS and production security headers/CORS/callback allowlists for the requested custom hostname.
+- [x] Validate custom domain/DNS/TLS and production security headers/CORS/callback allowlists for the configured custom hostname; operator DNS instructions remain in ignored `DNS-PRO[FI]LY-UNTRACKED.md`.
 
 ## Live provider validation
 

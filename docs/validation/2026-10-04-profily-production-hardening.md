@@ -6,11 +6,10 @@ completion plan or claim external provider capabilities that were not exercised.
 
 ## Release-candidate validation
 
-- Deployment increment: `f3a83b5` (`Deploy managed Functions through Static Web Apps`).
-- Regression increment: `4b4f1f5` (`Prevent stale recruiter search results`).
-- Local gate: `npm run validate:completion` passed on the exact deployment increment; after the regression fix, the standard desktop/mobile suite (22) and Floci HTTP suite (6) were rerun and passed without retries. The final documentation-bearing release commit must repeat the complete local gate before push.
+- Release-candidate source increment: `de4f267` (`test: make browser validation ports configurable`), following the deployment hardening commit `3a36bbe` and recruiter fix `1bb3898`.
+- Local gate: `npm run validate:completion` passed with CI determinism enabled and the isolated browser port; the final documentation-bearing release commit must repeat the complete local gate before push.
 - Repository contract, lint, typecheck, domain tests (12), integration tests
-  (9), contract tests (9), production build, static export verification (219
+  (9), contract tests (9), production build, static export verification (214
   files), standard desktop/mobile Playwright (22), Floci Queue lifecycle, and
   Floci HTTP Playwright (6) all passed.
 - The only lint output was the repository's existing 43 warning-level
@@ -19,6 +18,11 @@ completion plan or claim external provider capabilities that were not exercised.
   wildcard Functions → Floci-managed SQL. No standalone MSSQL, direct API
   server, `next dev`, mock production Functions, or dummy production data was
   used.
+- Terraform evidence: native Terraform `1.9.8` with locked `azurerm 5.5.0` and
+  `azapi 2.12.0` applied the dynamic Floci resource graph; the managed SQL
+  database became queryable and Kysely migrations plus the explicit CI seed
+  completed. No state or secret-bearing output is tracked.
+- Fresh-install evidence: `npm ci` completed successfully from the lockfile.
 
 ## Live Azure evidence
 
@@ -28,8 +32,8 @@ completion plan or claim external provider capabilities that were not exercised.
   resource group and East Asia region.
 - Static Web App default hostname:
   `black-mud-0459e0f00.3.azurestaticapps.net`.
-- Requested custom hostname: Azure hostname status was `Ready` and the
-  deployed artifact served successfully.
+- Requested custom hostname from `AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN`: Azure
+  hostname status was `Ready` and the deployed artifact served successfully.
 - Both hostnames returned HTTP 200 for `/api/health` with the sanitized
   application result `{ "ok": true, "data": { "status": "ok" } }`.
 - Headless browser smoke validation on both hostnames returned the expected
@@ -40,7 +44,7 @@ completion plan or claim external provider capabilities that were not exercised.
   default/custom origins received credentialed CORS responses; an unlisted
   origin received no CORS grant.
 - The DNS instructions and Azure TXT validation value remain only in the
-  ignored local DNS runbook file.
+  ignored local DNS runbook file `DNS-PRO[FI]LY-UNTRACKED.md`.
 
 ## Genuine blockers
 
@@ -57,5 +61,6 @@ completion plan or claim external provider capabilities that were not exercised.
   test was attempted.
 - The final remote CI run is intentionally pending: repository policy requires
   the post-documentation local completion gate to pass before the single
-  release push. The earlier remote run was cancelled under that policy and is
-  not treated as green evidence.
+  release push. Remote run `37211580268` on `1bb3898` failed before validation
+  steps; prior green run `37191252806` on `468d2c4` is historical evidence, not
+  evidence for the release candidate.
