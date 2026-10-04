@@ -213,6 +213,7 @@
               docker
               bash
               nixfmt-rfc-style
+              actionlint
             ]
             ++ [ terraform ];
         in

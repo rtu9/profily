@@ -72,6 +72,9 @@ jobs:
       - name: Check Nix formatting
         run: nix develop .#ci --command nixfmt --check flake.nix
 
+      - name: Validate GitHub Actions workflow
+        run: nix develop .#ci --command actionlint .github/workflows/ci.yml
+
       - name: Create ephemeral CI credentials
         shell: bash
         run: |

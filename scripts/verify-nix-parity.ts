@@ -45,6 +45,7 @@ const workflowFragments = [
   "DeterminateSystems/nix-installer-action@",
   "nix flake check --no-build",
   "nix develop .#ci --command nixfmt --check flake.nix",
+  "nix develop .#ci --command actionlint .github/workflows/ci.yml",
   "nix run .#floci-az-managed -- start",
   "nix develop .#ci",
   "FLOCI_AZ_ENDPOINT:",
