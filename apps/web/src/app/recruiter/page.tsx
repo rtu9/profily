@@ -1,7 +1,7 @@
 "use client";
 
 import Link from "next/link";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { Stat } from "@/components/stat";
 import { api } from "@/lib/api";
 import { demoDb } from "@/lib/demo-db";
@@ -31,8 +31,15 @@ export default function Recruiter() {
   const [verified, setVerified] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
+  const searchVersion = useRef(0);
+  const pendingSearch = useRef<AbortController | null>(null);
 
   const search = useCallback(async () => {
+    const version = searchVersion.current + 1;
+    searchVersion.current = version;
+    pendingSearch.current?.abort();
+    const controller = new AbortController();
+    pendingSearch.current = controller;
     setLoading(true);
     setError("");
     try {
@@ -40,26 +47,37 @@ export default function Recruiter() {
         const db = await demoDb();
         const result = await db.query<Candidate>("select * from candidate");
         const needle = q.toLowerCase();
-        setRows(
-          result.rows.filter(
-            (row) =>
-              (!verified || row.verified) &&
-              `${row.name} ${row.title} ${row.location} ${row.skills}`
-                .toLowerCase()
-                .includes(needle),
-          ),
-        );
+        if (version === searchVersion.current) {
+          setRows(
+            result.rows.filter(
+              (row) =>
+                (!verified || row.verified) &&
+                `${row.name} ${row.title} ${row.location} ${row.skills}`
+                  .toLowerCase()
+                  .includes(needle),
+            ),
+          );
+        }
         return;
       }
 
       const params = new URLSearchParams();
       if (q) params.set("q", q);
       if (verified) params.set("verified", "true");
-      setRows(await api<Candidate[]>(`recruiter/candidates?${params}`));
+      const nextRows = await api<Candidate[]>(`recruiter/candidates?${params}`, {
+        signal: controller.signal,
+      });
+      if (version === searchVersion.current) setRows(nextRows);
     } catch (cause) {
-      setError(cause instanceof Error ? cause.message : "Could not search candidates");
+      if (cause instanceof Error && cause.name === "AbortError") return;
+      if (version === searchVersion.current) {
+        setError(cause instanceof Error ? cause.message : "Could not search candidates");
+      }
     } finally {
-      setLoading(false);
+      if (version === searchVersion.current) {
+        pendingSearch.current = null;
+        setLoading(false);
+      }
     }
   }, [q, verified, isDemo]);
 
@@ -69,6 +87,9 @@ export default function Recruiter() {
   }, [search]);
 
   async function hide(id: string) {
+    searchVersion.current += 1;
+    pendingSearch.current?.abort();
+    pendingSearch.current = null;
     setError("");
     try {
       if (!isDemo) await api(`recruiter/candidates/${id}/hide`, { method: "POST" });
