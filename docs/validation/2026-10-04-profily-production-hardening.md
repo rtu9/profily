@@ -6,8 +6,9 @@ completion plan or claim external provider capabilities that were not exercised.
 
 ## Release-candidate validation
 
-- Commit: `f3a83b5` (`Deploy managed Functions through Static Web Apps`)
-- Local gate: `npm run validate:completion` passed on the exact commit.
+- Deployment increment: `f3a83b5` (`Deploy managed Functions through Static Web Apps`).
+- Regression increment: `4b4f1f5` (`Prevent stale recruiter search results`).
+- Local gate: `npm run validate:completion` passed on the exact deployment increment; after the regression fix, the standard desktop/mobile suite (22) and Floci HTTP suite (6) were rerun and passed without retries. The final documentation-bearing release commit must repeat the complete local gate before push.
 - Repository contract, lint, typecheck, domain tests (12), integration tests
   (9), contract tests (9), production build, static export verification (219
   files), standard desktop/mobile Playwright (22), Floci Queue lifecycle, and
