@@ -1,5 +1,10 @@
 import { defineConfig, devices } from "@playwright/test";
 
+const testPort = Number(process.env.SWA_STATIC_PORT ?? "3000");
+if (!Number.isInteger(testPort) || testPort < 1 || testPort > 65_535) {
+  throw new Error("SWA_STATIC_PORT_invalid");
+}
+
 export default defineConfig({
   testDir: "./tests/e2e",
   testIgnore: ["**/production-http.spec.ts"],
@@ -9,12 +14,12 @@ export default defineConfig({
   workers: process.env.CI ? 1 : undefined,
   reporter: "list",
   use: {
-    baseURL: process.env.PLAYWRIGHT_TEST_BASE_URL || "http://127.0.0.1:3000",
+    baseURL: process.env.PLAYWRIGHT_TEST_BASE_URL || `http://127.0.0.1:${testPort}`,
     trace: "on-first-retry",
   },
   webServer: {
     command: "npx tsx scripts/serve-swa-static.ts",
-    port: 3000,
+    port: testPort,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },

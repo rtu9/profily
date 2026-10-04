@@ -17,6 +17,12 @@ function functionsUrl(routePath: string): string {
 test.describe("True HTTP Production-backed E2E flows", () => {
   test.describe.configure({ mode: "serial" });
 
+  const testPort = Number(process.env.SWA_STATIC_PORT ?? "3000");
+  const allowedOrigin =
+    process.env.PLAYWRIGHT_ALLOWED_ORIGIN?.trim() || `http://localhost:${testPort}`;
+  const browserBaseURL =
+    process.env.PLAYWRIGHT_TEST_BASE_URL?.trim() || `http://127.0.0.1:${testPort}`;
+
   test("Candidate flow: signup, onboarding, profile edit, persisted reload, settings and history", async ({
     page,
     context,
@@ -701,12 +707,12 @@ test.describe("True HTTP Production-backed E2E flows", () => {
   }) => {
     // 1. Health endpoint over real HTTP
     const healthRes = await request.get(functionsUrl("health"), {
-      headers: { Origin: "http://localhost:3000" },
+      headers: { Origin: allowedOrigin },
     });
     expect(healthRes.status()).toBe(200);
     const healthJson = await healthRes.json();
     expect(healthJson.data?.status || healthJson.status).toBe("ok");
-    expect(healthRes.headers()["access-control-allow-origin"]).toBe("http://localhost:3000");
+    expect(healthRes.headers()["access-control-allow-origin"]).toBe(allowedOrigin);
     expect(healthRes.headers()["access-control-allow-credentials"]).toBe("true");
     expect(healthRes.headers().vary).toMatch(/^origin$/i);
 
@@ -723,14 +729,14 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     const allowedOpt = await request.fetch(functionsUrl("health"), {
       method: "OPTIONS",
       headers: {
-        Origin: "http://localhost:3000",
+        Origin: allowedOrigin,
         "Access-Control-Request-Method": "GET",
       },
     });
     // The Functions gateway owns preflight status; accepted responses are empty
     // and may use the gateway's 200 or 204 convention.
     expect([200, 204]).toContain(allowedOpt.status());
-    expect(allowedOpt.headers()["access-control-allow-origin"]).toBe("http://localhost:3000");
+    expect(allowedOpt.headers()["access-control-allow-origin"]).toBe(allowedOrigin);
 
     const deniedOpt = await request.fetch(functionsUrl("health"), {
       method: "OPTIONS",
@@ -757,7 +763,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     expect(unauthJson.error.code).toBe("unauthorized");
 
     // 6. POST/PATCH body parsing and query params over real HTTP via web proxy
-    const proxyHealthRes = await request.get("http://127.0.0.1:3000/api/health");
+    const proxyHealthRes = await request.get(new URL("/api/health", browserBaseURL).toString());
     expect(proxyHealthRes.status()).toBe(200);
     const proxyHealthJson = await proxyHealthRes.json();
     expect(proxyHealthJson.data?.status || proxyHealthJson.status).toBe("ok");
