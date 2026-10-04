@@ -7,9 +7,9 @@ import {
   googleOAuthClient,
 } from "@app/integrations";
 import { cookieName, getEnv } from "@app/shared";
-import { app } from "@azure/functions";
 import { z } from "zod";
 import { clearSessionCookie, sessionCookie, signSession } from "../auth.js";
+import { app } from "../floci-app.js";
 import { json, toError } from "../http.js";
 
 function googleClient() {

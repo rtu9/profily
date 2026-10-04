@@ -1,6 +1,19 @@
 export function getAllowedOrigins(): string[] {
   const envOrigins = process.env.CORS_ALLOWED_ORIGINS;
   if (!envOrigins) return [];
+
+  try {
+    const parsed = JSON.parse(envOrigins) as unknown;
+    if (Array.isArray(parsed)) {
+      return parsed
+        .filter((origin): origin is string => typeof origin === "string")
+        .map((origin) => origin.trim())
+        .filter(Boolean);
+    }
+  } catch {
+    // The comma-delimited form remains supported for local application tests.
+  }
+
   return envOrigins
     .split(",")
     .map((origin) => origin.trim())

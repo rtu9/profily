@@ -2,14 +2,16 @@ import { execFileSync } from "node:child_process";
 import {
   cpSync,
   createWriteStream,
+  existsSync,
   mkdirSync,
   mkdtempSync,
+  readdirSync,
   readFileSync,
   rmSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, resolve } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { ZipArchive } from "archiver";
 
@@ -47,21 +49,52 @@ function runtimeDependencies(): Record<string, string> {
   return dependencies;
 }
 
+function rewriteRelativeJsImports(directory: string): void {
+  const files: string[] = [];
+  const visit = (current: string): void => {
+    for (const entry of readdirSync(current, { withFileTypes: true })) {
+      const path = join(current, entry.name);
+      if (entry.isDirectory()) visit(path);
+      else if (entry.isFile() && path.endsWith(".js")) files.push(path);
+    }
+  };
+  visit(directory);
+
+  for (const file of files) {
+    const source = readFileSync(file, "utf8");
+    const rewritten = source.replace(
+      /(\bfrom\s*|\bimport\s*\(\s*)(["'])(\.[^"']+)(["'])/g,
+      (match, prefix: string, opening: string, specifier: string, closing: string) => {
+        if (specifier.endsWith(".js") || specifier.endsWith(".json")) return match;
+        const target = resolve(dirname(file), specifier);
+        if (existsSync(`${target}.js`)) {
+          return `${prefix}${opening}${specifier}.js${closing}`;
+        }
+        if (existsSync(join(target, "index.js"))) {
+          return `${prefix}${opening}${specifier}/index.js${closing}`;
+        }
+        return match;
+      },
+    );
+    if (rewritten !== source) writeFileSync(file, rewritten);
+  }
+}
+
 function createPackage(): string {
   const directory = mkdtempSync(join(tmpdir(), `${appSlug}-floci-functions-`));
   mkdirSync(join(directory, "src"), { recursive: true });
-  mkdirSync(join(directory, "node_modules", "@app"), { recursive: true });
 
   cpSync(join(root, "apps/api/dist/src"), join(directory, "src"), { recursive: true });
-  mkdirSync(join(directory, "http"), { recursive: true });
+  rewriteRelativeJsImports(join(directory, "src"));
   writeFileSync(
-    join(directory, "http/index.js"),
-    'export { handler } from "../src/floci-handler.js";\n',
+    join(directory, "index.cjs"),
+    'module.exports = require("./src/floci-handler.js");\n',
   );
-  writeFileSync(join(directory, "host.json"), JSON.stringify({ version: "2.0" }));
   writeFileSync(
-    join(directory, "http/function.json"),
+    join(directory, "function.json"),
     JSON.stringify({
+      scriptFile: "index.cjs",
+      entryPoint: "handler",
       bindings: [
         {
           authLevel: "anonymous",
@@ -75,22 +108,6 @@ function createPackage(): string {
       ],
     }),
   );
-
-  for (const name of workspacePackageNames()) {
-    const source = join(root, "packages", name);
-    const target = join(directory, "node_modules", "@app", name);
-    mkdirSync(target, { recursive: true });
-    cpSync(join(source, "dist"), join(target, "dist"), { recursive: true });
-    const packageJson = JSON.parse(readFileSync(join(source, "package.json"), "utf8")) as Record<
-      string,
-      unknown
-    >;
-    packageJson.exports = { ".": "./dist/src/index.js" };
-    packageJson.main = "./dist/src/index.js";
-    delete packageJson.scripts;
-    delete packageJson.devDependencies;
-    writeFileSync(join(target, "package.json"), JSON.stringify(packageJson));
-  }
 
   writeFileSync(
     join(directory, "package.json"),
@@ -109,6 +126,25 @@ function createPackage(): string {
       stdio: "inherit",
     },
   );
+
+  // npm install prunes undeclared packages, so copy the private workspace
+  // packages only after installing the external runtime dependencies.
+  for (const name of workspacePackageNames()) {
+    const source = join(root, "packages", name);
+    const target = join(directory, "node_modules", "@app", name);
+    mkdirSync(target, { recursive: true });
+    cpSync(join(source, "dist"), join(target, "dist"), { recursive: true });
+    const packageJson = JSON.parse(readFileSync(join(source, "package.json"), "utf8")) as Record<
+      string,
+      unknown
+    >;
+    packageJson.exports = { ".": "./dist/index.js" };
+    packageJson.main = "./dist/index.js";
+    delete packageJson.scripts;
+    delete packageJson.devDependencies;
+    writeFileSync(join(target, "package.json"), JSON.stringify(packageJson));
+    rewriteRelativeJsImports(join(target, "dist"));
+  }
 
   return directory;
 }
@@ -136,6 +172,7 @@ function functionEnvironment(): Record<string, string> {
     "APP_COOKIE_PREFIX",
     "APP_ORIGIN",
     "CORS_ALLOWED_ORIGINS",
+    "CORS_SUPPORT_CREDENTIALS",
     "SESSION_SECRET",
     "DATA_ENCRYPTION_KEY",
     "DATABASE_URL",

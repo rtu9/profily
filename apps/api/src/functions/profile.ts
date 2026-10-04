@@ -1,8 +1,8 @@
 import { CandidateRepository, getDatabase, IdentityRepository, SchemaRepository } from "@app/db";
 import { PersonaSchema, VerificationCategorySchema } from "@app/domain";
-import { app, type HttpRequest } from "@azure/functions";
 import { z } from "zod";
 import { requireSession, sessionCookie, signSession } from "../auth.js";
+import { app, type HttpRequest } from "../floci-app.js";
 import { parseBody, success, toError } from "../http.js";
 
 const FieldUpdate = z.object({

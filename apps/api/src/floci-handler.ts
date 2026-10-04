@@ -3,25 +3,13 @@ import azFuncPkg, {
   type HttpRequest as AzureHttpRequest,
   type HttpResponseInit,
 } from "@azure/functions";
+import { routes } from "./floci-app.js";
 import { toError } from "./http.js";
-import { getCorsHeaders } from "./security.js";
 
-const { app, HttpRequest } = azFuncPkg as unknown as {
-  app: Record<string, unknown>;
+import "./index.js";
+
+const { HttpRequest } = azFuncPkg as unknown as {
   HttpRequest: new (init: Record<string, unknown>) => AzureHttpRequest;
-};
-
-type RegisteredHandler = (
-  request: AzureHttpRequest,
-  context: unknown,
-) => Promise<HttpResponseInit | null | undefined>;
-
-type RegisteredRoute = {
-  methods: string[];
-  route: string;
-  handler: RegisteredHandler;
-  regex: RegExp;
-  paramNames: string[];
 };
 
 type FlociRequest = {
@@ -35,34 +23,6 @@ type FlociRequest = {
 };
 
 const FLOCI_ROUTE_QUERY = "__floci_route";
-
-const routes: RegisteredRoute[] = [];
-const originalHttp = app.http as ((name: string, options: unknown) => void) | undefined;
-app.http = (
-  _name: string,
-  options: {
-    methods?: string[];
-    route?: string;
-    handler: RegisteredHandler;
-  },
-) => {
-  const route = (options.route ?? _name).replace(/^\//, "");
-  const paramNames: string[] = [];
-  const pattern = route.replace(/{([^}]+)}/g, (_match, name: string) => {
-    paramNames.push(name);
-    return "([^/]+)";
-  });
-  routes.push({
-    methods: (options.methods ?? ["GET", "POST"]).map((method) => method.toUpperCase()),
-    route,
-    handler: options.handler,
-    regex: new RegExp(`^/?(?:api/)?${pattern}/?$`),
-    paramNames,
-  });
-  if (typeof originalHttp === "function") originalHttp.call(app, _name, options);
-};
-
-await import("./index.js");
 
 function normalizeRequestPath(value: string): string {
   let path = value.split("?", 1)[0] ?? "";
@@ -95,17 +55,17 @@ function requestQuery(query: FlociRequest["query"]): URLSearchParams {
 }
 
 function requestPath(request: FlociRequest): string {
-  const captured = request.params?.route;
-  if (captured) return normalizeRequestPath(captured);
   const flociRoute = queryValue(request.query, FLOCI_ROUTE_QUERY);
   if (flociRoute) return normalizeRequestPath(flociRoute);
+  const captured = request.params?.route;
+  if (captured) return normalizeRequestPath(captured);
   return normalizeRequestPath(new URL(request.url ?? "http://floci.invalid/").pathname);
 }
 
-function responseForFunctionsHost(response: HttpResponseInit | null | undefined, origin?: string) {
+function responseForFunctionsHost(response: HttpResponseInit | null | undefined) {
   return {
     status: response?.status ?? 200,
-    headers: getCorsHeaders(origin, response?.headers as Record<string, string | string[]>),
+    headers: response?.headers as Record<string, string | string[]> | undefined,
     body: response?.jsonBody === undefined ? response?.body : JSON.stringify(response.jsonBody),
   };
 }
@@ -120,11 +80,11 @@ export async function handler(
     return candidate.methods.includes(method) && candidate.regex.test(path);
   });
   if (!matchRoute) {
-    context.res = {
+    context.res = responseForFunctionsHost({
       status: 404,
       headers: { "Content-Type": "application/json; charset=utf-8" },
-      body: JSON.stringify({ ok: false, error: { message: "Route not found" } }),
-    };
+      jsonBody: { ok: false, error: { message: "Route not found" } },
+    });
     return context.res;
   }
 
@@ -150,9 +110,9 @@ export async function handler(
     const response = await matchRoute.handler(azureRequest, {
       invocationId: context.invocationId ?? randomUUID(),
     });
-    context.res = responseForFunctionsHost(response, request?.headers?.origin);
+    context.res = responseForFunctionsHost(response);
   } catch (error) {
-    context.res = responseForFunctionsHost(toError(error), request?.headers?.origin);
+    context.res = responseForFunctionsHost(toError(error));
   }
   return context.res;
 }

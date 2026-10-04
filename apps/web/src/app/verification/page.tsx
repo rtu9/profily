@@ -111,10 +111,8 @@ export default function Verification() {
   const refresh = useCallback(async () => {
     setError("");
     try {
-      const [nextData, nextOfferings] = await Promise.all([
-        api<VerificationData>("verifications/me"),
-        api<Offering[]>("verifications/offerings"),
-      ]);
+      const nextData = await api<VerificationData>("verifications/me");
+      const nextOfferings = await api<Offering[]>("verifications/offerings");
       setData(nextData);
       setOfferings(nextOfferings);
     } catch (cause) {

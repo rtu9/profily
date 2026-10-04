@@ -43,10 +43,8 @@ export default function VerificationCommercialAdmin() {
 
   async function refresh() {
     try {
-      const [policyRows, settingsRow] = await Promise.all([
-        api<CommissionPolicy[]>("admin/verification/commission-policies"),
-        api<Settings>("admin/verification/commercial-settings"),
-      ]);
+      const policyRows = await api<CommissionPolicy[]>("admin/verification/commission-policies");
+      const settingsRow = await api<Settings>("admin/verification/commercial-settings");
       setPolicies(policyRows);
       setSettings(settingsRow);
     } catch (cause) {

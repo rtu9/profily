@@ -1,9 +1,9 @@
 import { createHash, randomUUID } from "node:crypto";
 import { getDatabase } from "@app/db";
 import type { VerifierDisbursementResult } from "@app/integrations";
-import { app } from "@azure/functions";
 import { z } from "zod";
 import { requireAdminPermission } from "../auth.js";
+import { app } from "../floci-app.js";
 import { parseBody, success, toError } from "../http.js";
 import { razorpayxVerifierDisbursements } from "../runtime.js";
 

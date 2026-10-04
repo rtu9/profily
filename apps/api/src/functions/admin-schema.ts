@@ -4,9 +4,9 @@ import {
   ProfileFieldStateSchema,
   ProfileFieldTypeSchema,
 } from "@app/domain";
-import { app, type HttpRequest } from "@azure/functions";
 import { z } from "zod";
 import { requireAdminPermission } from "../auth.js";
+import { app, type HttpRequest } from "../floci-app.js";
 import { parseBody, success, toError } from "../http.js";
 
 const FieldInput = z

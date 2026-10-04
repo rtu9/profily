@@ -51,10 +51,8 @@ export default function CouponsAdmin() {
 
   async function refresh() {
     try {
-      const [planRows, couponRows] = await Promise.all([
-        api<Plan[]>("admin/commercial/plans"),
-        api<Coupon[]>("admin/coupons"),
-      ]);
+      const planRows = await api<Plan[]>("admin/commercial/plans");
+      const couponRows = await api<Coupon[]>("admin/coupons");
       setPlans(planRows);
       setCoupons(couponRows);
     } catch (cause) {

@@ -1,8 +1,8 @@
 import { getDatabase } from "@app/db";
 import { CommissionPolicyBaseSchema } from "@app/domain";
-import { app } from "@azure/functions";
 import { z } from "zod";
 import { requireAdminPermission } from "../auth.js";
+import { app } from "../floci-app.js";
 import { parseBody, success, toError } from "../http.js";
 
 const PolicyCreate = CommissionPolicyBaseSchema.extend({

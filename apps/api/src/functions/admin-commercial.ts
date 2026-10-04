@@ -2,9 +2,9 @@ import { getDatabase } from "@app/db";
 import { PlanVersionInputSchema } from "@app/domain";
 import { encryptSecret } from "@app/integrations";
 import { getEnv } from "@app/shared";
-import { app } from "@azure/functions";
 import { z } from "zod";
 import { requireAdminPermission } from "../auth.js";
+import { app } from "../floci-app.js";
 import { parseBody, success, toError } from "../http.js";
 import { razorpay } from "../runtime.js";
 

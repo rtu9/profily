@@ -13,8 +13,12 @@ No application source may hard-code a product name, deployment hostname, databas
 - `AZURE_STORAGE_CONNECTION_STRING`: Azure Queue/Blob connection for the configured environment.
 - `APPLICATION_QUEUE_NAME`, `DISCOVERY_QUEUE_NAME`, and `APPLICATION_DEAD_LETTER_QUEUE_NAME`: optional queue overrides; otherwise names derive from `RESOURCE_PREFIX`.
 - `SESSION_SECRET` and `DATA_ENCRYPTION_KEY`: required server-side secrets; generate them outside the repository.
+- `CORS_ALLOWED_ORIGINS`: exact origin allowlist. The Azure Functions host expects a JSON array (for example, a deployment-generated array of canonical origins); the application security contract also reads comma-delimited values for local tests.
+- `CORS_SUPPORT_CREDENTIALS`: explicit Azure Functions host boolean for credentialed browser requests. Keep it enabled only when the configured exact allowlist is intentional.
 
 CI additionally supplies `FLOCI_AZ_ENDPOINT`, `FLOCI_STORAGE_ACCOUNT_NAME`, and a Functions-specific SQL/storage endpoint so the packaged Functions host joins the Floci network while the test runner uses the published SQL port.
+
+When Floci AZ is used locally or in CI, its gateway must receive the equivalent `QUARKUS_HTTP_CORS_ORIGINS` and `QUARKUS_HTTP_CORS_ACCESS_CONTROL_ALLOW_CREDENTIALS` settings. Those configure the emulator gateway; they do not replace the application/Functions CORS allowlist.
 
 ## Provider configuration
 

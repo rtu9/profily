@@ -1,5 +1,5 @@
 import { appSlug } from "@app/shared";
-import { app } from "@azure/functions";
+import { app } from "../floci-app.js";
 import { success } from "../http.js";
 
 app.http("health", {

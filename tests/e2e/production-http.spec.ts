@@ -3,6 +3,16 @@ import { getDatabase, IdentityRepository } from "@app/db";
 import { cookieName } from "@app/shared";
 import { expect, test } from "@playwright/test";
 import { signSession } from "../../apps/api/src/auth";
+import { browserOrigin } from "./browser-origin";
+
+const functionsInvokeUrl = process.env.FLOCI_FUNCTIONS_INVOKE_URL?.trim();
+if (!functionsInvokeUrl) throw new Error("FLOCI_FUNCTIONS_INVOKE_URL_required_for_production_e2e");
+
+function functionsUrl(routePath: string): string {
+  const target = new URL(routePath, `${functionsInvokeUrl.replace(/\/$/, "")}/`);
+  target.searchParams.set("__floci_route", routePath);
+  return target.toString();
+}
 
 test.describe("True HTTP Production-backed E2E flows", () => {
   test.describe.configure({ mode: "serial" });
@@ -88,8 +98,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
       {
         name: cookieName("session"),
         value: token,
-        domain: "127.0.0.1",
-        path: "/",
+        url: browserOrigin(test.info()),
       },
     ]);
 
@@ -214,8 +223,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
       {
         name: cookieName("session"),
         value: recruiterToken,
-        domain: "127.0.0.1",
-        path: "/",
+        url: browserOrigin(test.info()),
       },
     ]);
 
@@ -354,6 +362,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
         identityId: verIdentity.id,
         organizationName: `Global Verify Org ${uid}`,
         approvalStatus: "approved",
+        payoutProvider: "razorpayx",
         supportedLocationsText: JSON.stringify(["India", "Global"]),
         supportedCategoriesText: JSON.stringify(["employment", "education"]),
       },
@@ -379,8 +388,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
       {
         name: cookieName("session"),
         value: recToken,
-        domain: "127.0.0.1",
-        path: "/",
+        url: browserOrigin(test.info()),
       },
     ]);
 
@@ -446,8 +454,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
       {
         name: cookieName("session"),
         value: candToken,
-        domain: "127.0.0.1",
-        path: "/",
+        url: browserOrigin(test.info()),
       },
     ]);
 
@@ -476,8 +483,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
       {
         name: cookieName("session"),
         value: verToken,
-        domain: "127.0.0.1",
-        path: "/",
+        url: browserOrigin(test.info()),
       },
     ]);
 
@@ -533,8 +539,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
       {
         name: cookieName("session"),
         value: candToken,
-        domain: "127.0.0.1",
-        path: "/",
+        url: browserOrigin(test.info()),
       },
     ]);
 
@@ -584,6 +589,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
         identityId: verIdentity.id,
         organizationName: `Audit Corp ${uid}`,
         approvalStatus: "pending",
+        payoutProvider: "razorpayx",
         supportedLocationsText: JSON.stringify(["Global"]),
         supportedCategoriesText: JSON.stringify(["employment"]),
       },
@@ -594,8 +600,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
       {
         name: cookieName("session"),
         value: adminToken,
-        domain: "127.0.0.1",
-        path: "/",
+        url: browserOrigin(test.info()),
       },
     ]);
 
@@ -705,7 +710,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     request,
   }) => {
     // 1. Health endpoint over real HTTP
-    const healthRes = await request.get("http://127.0.0.1:7071/api/health", {
+    const healthRes = await request.get(functionsUrl("health"), {
       headers: { Origin: "http://localhost:3000" },
     });
     expect(healthRes.status()).toBe(200);
@@ -713,29 +718,31 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     expect(healthJson.data?.status || healthJson.status).toBe("ok");
     expect(healthRes.headers()["access-control-allow-origin"]).toBe("http://localhost:3000");
     expect(healthRes.headers()["access-control-allow-credentials"]).toBe("true");
-    expect(healthRes.headers().vary).toBe("Origin");
+    expect(healthRes.headers().vary).toMatch(/^origin$/i);
 
     // 2. CORS: Disallowed origin does not receive credentialed CORS
-    const disallowedRes = await request.get("http://127.0.0.1:7071/api/health", {
+    const disallowedRes = await request.get(functionsUrl("health"), {
       headers: { Origin: "https://evil-unauthorized-site.attacker.test" },
     });
-    expect(disallowedRes.status()).toBe(200);
+    expect(disallowedRes.status()).toBe(403);
     expect(disallowedRes.headers()["access-control-allow-origin"]).toBeUndefined();
     expect(disallowedRes.headers()["access-control-allow-credentials"]).toBeUndefined();
-    expect(disallowedRes.headers().vary).toBe("Origin");
+    expect(disallowedRes.headers().vary).toMatch(/^origin$/i);
 
     // 3. Preflight OPTIONS: allowed vs disallowed
-    const allowedOpt = await request.fetch("http://127.0.0.1:7071/api/health", {
+    const allowedOpt = await request.fetch(functionsUrl("health"), {
       method: "OPTIONS",
       headers: {
         Origin: "http://localhost:3000",
         "Access-Control-Request-Method": "GET",
       },
     });
-    expect(allowedOpt.status()).toBe(204);
+    // The Functions gateway owns preflight status; accepted responses are empty
+    // and may use the gateway's 200 or 204 convention.
+    expect([200, 204]).toContain(allowedOpt.status());
     expect(allowedOpt.headers()["access-control-allow-origin"]).toBe("http://localhost:3000");
 
-    const deniedOpt = await request.fetch("http://127.0.0.1:7071/api/health", {
+    const deniedOpt = await request.fetch(functionsUrl("health"), {
       method: "OPTIONS",
       headers: {
         Origin: "https://evil-unauthorized-site.attacker.test",
@@ -746,14 +753,14 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     expect(deniedOpt.headers()["access-control-allow-origin"]).toBeUndefined();
 
     // 4. API 404 endpoint over real HTTP
-    const notFoundRes = await request.get("http://127.0.0.1:7071/api/nonexistent-endpoint-xyz");
+    const notFoundRes = await request.get(functionsUrl("nonexistent-endpoint-xyz"));
     expect(notFoundRes.status()).toBe(404);
     const notFoundJson = await notFoundRes.json();
     expect(notFoundJson.ok).toBe(false);
     expect(notFoundJson.error.message).toContain("Route not found");
 
     // 5. Auth 401 boundary over real HTTP (unauthenticated request to candidate profile)
-    const unauthRes = await request.get("http://127.0.0.1:7071/api/candidate/profile");
+    const unauthRes = await request.get(functionsUrl("candidate/profile"));
     expect(unauthRes.status()).toBe(401);
     const unauthJson = await unauthRes.json();
     expect(unauthJson.ok).toBe(false);

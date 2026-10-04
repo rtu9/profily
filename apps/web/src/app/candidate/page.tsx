@@ -81,11 +81,9 @@ export default function Candidate() {
         return;
       }
 
-      const [dashboard, schema, profile] = await Promise.all([
-        api<Dashboard>("candidate/dashboard"),
-        api<FieldDefinition[]>("schema"),
-        api<CandidateProfile>("candidate/profile"),
-      ]);
+      const dashboard = await api<Dashboard>("candidate/dashboard");
+      const schema = await api<FieldDefinition[]>("schema");
+      const profile = await api<CandidateProfile>("candidate/profile");
       setData(dashboard);
       setDefinitions(schema.filter((field) => field.state !== "disabled"));
       setValues(

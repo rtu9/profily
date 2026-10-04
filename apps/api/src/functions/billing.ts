@@ -2,9 +2,9 @@ import { createHash } from "node:crypto";
 import { getDatabase } from "@app/db";
 import { addBillingPeriod } from "@app/domain";
 import { getEnv } from "@app/shared";
-import { app } from "@azure/functions";
 import { z } from "zod";
 import { requireSession } from "../auth.js";
+import { app } from "../floci-app.js";
 import { parseBody, success, toError } from "../http.js";
 import { razorpay } from "../runtime.js";
 

@@ -1,7 +1,7 @@
 import { getDatabase } from "@app/db";
-import { app, type HttpRequest } from "@azure/functions";
 import { z } from "zod";
 import { requireAdminPermission } from "../auth.js";
+import { app, type HttpRequest } from "../floci-app.js";
 import { parseBody, success, toError } from "../http.js";
 
 const ApprovalStatus = z.enum(["pending", "approved", "suspended", "rejected"]);

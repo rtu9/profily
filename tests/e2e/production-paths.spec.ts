@@ -3,6 +3,7 @@ import { getDatabase, IdentityRepository } from "@app/db";
 import { cookieName } from "@app/shared";
 import { expect, test } from "@playwright/test";
 import { signSession } from "../../apps/api/src/auth";
+import { browserOrigin } from "./browser-origin";
 
 test.describe("Production-backed E2E flows", () => {
   test("candidate production flow: loads profile, saves dynamic fields, and persists toggles", async ({
@@ -45,8 +46,7 @@ test.describe("Production-backed E2E flows", () => {
       {
         name: cookieName("session"),
         value: token,
-        domain: "127.0.0.1",
-        path: "/",
+        url: browserOrigin(test.info()),
       },
     ]);
 
@@ -160,8 +160,7 @@ test.describe("Production-backed E2E flows", () => {
       {
         name: cookieName("session"),
         value: token,
-        domain: "127.0.0.1",
-        path: "/",
+        url: browserOrigin(test.info()),
       },
     ]);
 
@@ -252,8 +251,7 @@ test.describe("Production-backed E2E flows", () => {
       {
         name: cookieName("session"),
         value: token,
-        domain: "127.0.0.1",
-        path: "/",
+        url: browserOrigin(test.info()),
       },
     ]);
 
@@ -310,8 +308,7 @@ test.describe("Production-backed E2E flows", () => {
       {
         name: cookieName("session"),
         value: token,
-        domain: "127.0.0.1",
-        path: "/",
+        url: browserOrigin(test.info()),
       },
     ]);
 
@@ -368,8 +365,7 @@ test.describe("Production-backed E2E flows", () => {
       {
         name: cookieName("session"),
         value: token,
-        domain: "127.0.0.1",
-        path: "/",
+        url: browserOrigin(test.info()),
       },
     ]);
 

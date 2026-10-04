@@ -32,11 +32,11 @@ export default function IntegrationsAdmin() {
 
   async function refresh() {
     try {
-      const [razorpayStatus, razorpayXStatusValue, verificationStatus] = await Promise.all([
-        api<RazorpayStatus>("admin/integrations/razorpay"),
-        api<RazorpayXStatus>("admin/integrations/razorpayx"),
-        api<VerificationRazorpayStatus>("admin/integrations/razorpay/verification"),
-      ]);
+      const razorpayStatus = await api<RazorpayStatus>("admin/integrations/razorpay");
+      const razorpayXStatusValue = await api<RazorpayXStatus>("admin/integrations/razorpayx");
+      const verificationStatus = await api<VerificationRazorpayStatus>(
+        "admin/integrations/razorpay/verification",
+      );
       setStatus(razorpayStatus);
       setRazorpayXStatus(razorpayXStatusValue);
       setVerification(verificationStatus);

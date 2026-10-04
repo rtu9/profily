@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
 import { getDatabase } from "@app/db";
-import { app } from "@azure/functions";
 import { z } from "zod";
 import { requireAdminPermission } from "../auth.js";
+import { app } from "../floci-app.js";
 import { success, toError } from "../http.js";
 import { razorpay } from "../runtime.js";
 
@@ -283,24 +283,26 @@ app.http("admin-verification-refunds-list", {
   },
 });
 
-// Each timer invocation intentionally processes at most one refund. This keeps
-// the serverless unit of work bounded and lets Azure scale invocations without
-// coupling unrelated customer refunds into one long-running function.
-app.timer("verification-refund-sweeper", {
-  schedule: "0 * * * * *",
-  runOnStartup: false,
-  handler: async () => {
-    const candidate = await getDatabase().verificationTicketCandidate.findFirst({
-      where: { financialStatus: "refund_due", refundRequests: { none: {} } },
-      select: { id: true },
-      orderBy: { id: "asc" },
-    });
-    if (!candidate) return;
+// Floci's Functions boundary is HTTP-triggered. Keep the sweep bounded to one
+// candidate and expose it as an explicit admin action instead of silently
+// registering a timer that the deployed boundary cannot execute.
+app.http("admin-verification-refunds-sweep", {
+  methods: ["POST"],
+  authLevel: "anonymous",
+  route: "admin/verification-refunds/sweep",
+  handler: async (request) => {
     try {
+      await requireAdminPermission(request, "billing.manage");
+      const candidate = await getDatabase().verificationTicketCandidate.findFirst({
+        where: { financialStatus: "refund_due", refundRequests: { none: {} } },
+        select: { id: true },
+        orderBy: { id: "asc" },
+      });
+      if (!candidate) return success({ processed: false });
       await submitCandidateRefund(candidate.id, null, false);
-    } catch {
-      // Failure state is persisted by submitCandidateRefund. Timer retries are
-      // intentionally not used for a financial POST with an ambiguous outcome.
+      return success({ processed: true, ticketCandidateId: candidate.id });
+    } catch (error) {
+      return toError(error);
     }
   },
 });
