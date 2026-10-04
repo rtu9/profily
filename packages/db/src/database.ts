@@ -621,6 +621,48 @@ const RELATIONS: Record<string, Record<string, Relation>> = {
   },
 };
 
+const CREATED_AT_TABLES = new Set([
+  "Identity",
+  "OAuthCredential",
+  "Session",
+  "AdminRole",
+  "AdminMembership",
+  "AuditLog",
+  "ProfileFieldDefinition",
+  "CandidateProfile",
+  "CandidateDocumentLink",
+  "RecruiterProfile",
+  "RecruiterContact",
+  "RecruiterCandidateBlacklist",
+  "VerifierProfile",
+  "VerifierOffering",
+  "VerificationCommissionPolicy",
+  "VerificationTicket",
+  "Portal",
+  "AnswerSet",
+  "GeneratedAnswer",
+  "ApplicationLedger",
+  "ApplicationQueueItem",
+  "PortalCredential",
+  "PlanDefinition",
+  "PlanVersion",
+  "EntitlementGrant",
+  "PaymentCustomer",
+  "PaymentRecord",
+  "RefundRecord",
+  "VerificationRefundRequest",
+  "DisputeRecord",
+  "SubscriptionRecord",
+  "CouponDefinition",
+  "CouponReservation",
+  "WebhookReceipt",
+  "Report",
+  "VerifierPayout",
+  "VerifierPayoutLine",
+  "VerifierBalanceAdjustment",
+  "IntegrationCredential",
+]);
+
 const UPDATED_AT_TABLES = new Set([
   "Identity",
   "OAuthCredential",
@@ -997,7 +1039,8 @@ class Delegate {
     }
     if (!scalar.id && this.table !== "AppSetting") scalar.id = randomUUID();
     const now = new Date();
-    if ("createdAt" in scalar === false && this.table !== "AppSetting") scalar.createdAt = now;
+    if (CREATED_AT_TABLES.has(this.table) && "createdAt" in scalar === false)
+      scalar.createdAt = now;
     if (UPDATED_AT_TABLES.has(this.table) && !scalar.updatedAt) scalar.updatedAt = now;
     if (parent && !scalar.id && this.table !== "AppSetting") scalar.id = randomUUID();
     return { scalar, nested };

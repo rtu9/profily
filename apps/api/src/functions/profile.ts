@@ -112,6 +112,7 @@ export async function verifierProfileHandler(request: HttpRequest) {
           organizationName: input.organizationName,
           supportedLocationsText: JSON.stringify(input.supportedLocations),
           supportedCategoriesText: JSON.stringify(input.supportedCategories),
+          payoutProvider: "razorpayx",
         },
       }),
     );
