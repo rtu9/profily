@@ -1,6 +1,6 @@
 # Local production-readiness handoff
 
-Date: 2026-10-04
+Date: 2026-10-05
 Active branch: `main`
 Historical checkpoint: `production/razorpay-floci-hardening` (preserve; do not continue normal development there)
 
@@ -9,8 +9,8 @@ This is the authoritative local-agent continuation checklist for work that requi
 ## Current verified state at handoff
 
 - Active development/release-candidate branch: `main`. Preserve `production/razorpay-floci-hardening` as historical state only.
-- The latest remote `main` inspected before this increment is `1bb38987b4ac1e121e78a86f9c67138d781a4222`. Its newest Actions run is `37211580268`, which failed before executing validation steps and is not green evidence; the latest prior green run is `37191252806` on `468d2c4c749726502700d135c61dbfe588fa2ac8`.
-- Implementation commit `de4f267` (`test: make browser validation ports configurable`) follows the Kysely/Floci hardening and recruiter race fix. The full local gate passed with this source content, including the isolated browser port needed by this workspace; the final documentation-bearing release commit must repeat the complete gate before push.
+- The latest remote `main` inspected before this increment is `cf13eecb909b435e9daf686a78033cad59f013b9`. Its newest Actions run is `37222538548`, which failed before validation because the GitHub account billing/spending limit prevented job execution; it is not green evidence. The latest prior green run is `37191252806` on `468d2c4c749726502700d135c61dbfe588fa2ac8`.
+- Implementation commit `37c0624` (`fix: harden owner-managed payment plans`) follows the Kysely/Floci hardening, recruiter race fix, and browser-port fix. Its complete local gate passed, including the owner dashboard recruiter-plan flow and fail-closed replacement-version path; the final documentation-bearing release commit must repeat the complete gate before push.
 - Floci AZ owns the deterministic SQL and Functions runtime. No standalone MSSQL container, direct API server, `next dev`, synthetic Functions mode, dummy data, or silent fallback was used.
 - Kysely/MSSQL migration is complete and Prisma runtime/tooling has been removed. Active payment intake is Razorpay, verifier payout is RazorpayX, and AgentOrbit is behind the application AI port; live account capabilities remain external gates.
 - Live Azure evidence is recorded in the dated production-hardening validation receipt: the Free SWA serves both the default hostname and the requested custom hostname, the custom hostname is `Ready`, and `/api/health` returns a real 200 through the managed Functions boundary.
@@ -27,6 +27,12 @@ Floci-managed SQL data plane, serves the export through an SWA-shaped shell, and
 drives the application over HTTP with desktop/mobile Playwright. The package
 also projects the same handler into the named-function layout required by a
 managed Azure Static Web Apps API deployment.
+
+The owner-managed payment path is validated locally through the same production-shaped boundary:
+the owner creates an enabled recruiter plan at `1` major unit in `INR`, the database records `100`
+minor units, the billing card is purchasable, and a recurring replacement that cannot synchronize
+with the configured provider leaves both versions unavailable rather than falling back to an older
+price. This validates configuration and fail-closed behavior; it is not a real provider charge.
 
 ### Required reading order for the local agent
 
@@ -67,7 +73,7 @@ Read and obey, in order: `AGENTS.md`, `docs/PRODUCTION-COMPLETION-PLAN-2026-09-2
 - [ ] Inspect CI artifact metadata and confirm exactly one-day retention.
 - [x] Final repository search confirms no active Prisma, Dodo, LiteLLM, debug-only production path, committed secret, dummy production data, or silent fallback remains.
 
-Local evidence for this increment: `npm ci` completed from the lockfile; native Terraform `1.9.8` applied the Floci target with `azurerm 5.5.0` and `azapi 2.12.0`; the managed Floci SQL database was queryable; `npm run validate:completion` passed with 214 static files, 22 standard desktop/mobile tests, Floci Queue lifecycle, and 6 Floci HTTP tests. Terraform state, generated certificates, and the DNS runbook remain ignored/untracked.
+Local evidence for this increment: `npm ci` completed from the lockfile; native Terraform `1.9.8` applied the Floci target with `azurerm 5.5.0` and `azapi 2.12.0`; the managed Floci SQL database was queryable; `npm run validate:completion` passed on `37c0624` with 214 static files, 22 standard desktop/mobile tests, Floci Queue lifecycle, and 6 Floci HTTP tests. The owner dashboard recruiter-plan flow persisted the requested test amount as minor units and the provider-sync failure path stayed unavailable without an older-version fallback. Terraform state, generated certificates, and the DNS runbook remain ignored/untracked.
 
 ## Live Azure deployment and validation
 

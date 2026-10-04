@@ -84,6 +84,7 @@ Validation evidence:
 - payment adapter unit/contract tests
 - webhook replay and ordering tests
 - repository search showing no active Dodo dependency/reference outside migration/history notes, if any are intentionally retained
+- local production-shaped owner flow on `37c0624`: an enabled recruiter test plan created at `1` major unit in `INR` persisted `100` minor units, rendered as purchasable billing data, and failed closed when a recurring replacement could not synchronize with the configured provider; no older version was used as a fallback
 
 ## Phase 4 — RazorpayX verifier payouts
 
@@ -198,7 +199,7 @@ Validation evidence:
 - [ ] Open a pull request with an implementation/validation summary.
 - [ ] Do not merge while required deterministic CI is failing.
 
-Current increment evidence: local `npm ci` and the complete `npm run validate:completion` gate passed on source commit `de4f267` with the Terraform/Floci-managed SQL topology, built static export, Floci-hosted Functions, 214 static files, 22 standard desktop/mobile tests, Floci Queue lifecycle, and 6 Floci HTTP tests. The latest remote run inspected before the release push is `37211580268` on `1bb3898` (failed before validation steps); prior green run `37191252806` on `468d2c4` remains historical evidence. The final documentation-bearing commit still requires the local gate before the single push.
+Current increment evidence: local `npm ci` and the complete `npm run validate:completion` gate passed on implementation commit `37c0624` with the Terraform/Floci-managed SQL topology, built static export, Floci-hosted Functions, 214 static files, 22 standard desktop/mobile tests, Floci Queue lifecycle, and 6 Floci HTTP tests. The owner dashboard recruiter-plan flow persisted `1` INR major unit as `100` minor units and verified fail-closed provider synchronization without an older-version fallback. The latest remote run inspected before the release push is `37222538548` on `cf13eec` (failed before validation because of the GitHub account billing/spending limit); prior green run `37191252806` on `468d2c4` remains historical evidence. The final documentation-bearing commit still requires the local gate before the single push.
 
 ## External-only gates that cannot be fabricated
 
@@ -224,3 +225,4 @@ These remain unchecked until real credentials/resources are supplied:
 | 2026-10-04 | `de4f267` | — | Local release-candidate completion gate | pass | `npm ci` and exact-source `npm run validate:completion` passed with Terraform/Floci-managed SQL, packaged Floci Functions, static export (214 files), desktop/mobile Playwright (22), queue lifecycle, and 6 HTTP tests. The final documentation commit still requires the same gate before push. |
 | 2026-10-04 | `1bb3898` | `37211580268` | Latest remote main inspection | failed before steps | Remote CI failed before validation steps; it is not green evidence. Prior green run `37191252806` on `468d2c4` remains historical evidence. |
 | 2026-10-04 | `f3a83b5` | — | Live SWA/domain smoke | pass with blockers | Free SWA, managed Functions `/api/health`, default/custom hostname browser checks, headers, and CORS passed. Azure SQL free-offer provisioning returned an asynchronous provider `InternalServerError`; provider credentials were not supplied. See the dated production-hardening validation receipt. |
+| 2026-10-05 | `37c0624` | — | Owner-managed payment-plan hardening | pass locally | Full Terraform/Floci completion gate passed. Owner-created recruiter pricing persisted in minor units, rendered through billing, and the failed recurring-provider replacement path stayed unavailable without silently selling an older version. |

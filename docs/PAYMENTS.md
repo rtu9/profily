@@ -34,6 +34,21 @@ redemption limits, and reservation concurrency are enforced locally. The final d
 is sent to Razorpay. A coupon that would reduce a payment to zero is rejected because a free plan
 entitlement must be created through the explicit free-plan flow, not a zero-value payment.
 
+### Owner-managed recruiter payment test
+
+An owner can exercise the payment boundary from Admin → Plans without editing configuration or
+source code. Create an enabled recruiter plan with the intended amount in major currency units
+(for the deterministic test, `1`) and enter the ISO 4217 currency explicitly (for the deterministic
+test, `INR`). The API stores the amount as integer minor units (`100` for that test input), and the
+billing page reads the current immutable version from the API before checkout. It never accepts a
+browser-supplied price or uses an implicit currency default.
+
+Creating a replacement version retires the previously sellable version before provider
+synchronization. If synchronization fails, the new version is marked unavailable and no prior
+version is silently reactivated; the billing page exposes an unavailable action until the owner
+resolves the provider/configuration issue. This is the required fail-closed behavior for live
+payment testing.
+
 ## Verification economics
 
 The requester pays the quoted BGV total to the Razorpay merchant account. The quote snapshots the
