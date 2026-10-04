@@ -38,7 +38,7 @@ env:
   FLOCI_AZ_PORT: "4577"
   FLOCI_AZ_NETWORK_NAME: floci-ci
   FLOCI_AZ_SQL_CONTAINER_PREFIX: floci-az
-  FLOCI_AZ_DATA_DIRECTORY: ${{ runner.temp }}/floci-data
+  FLOCI_AZ_DATA_DIRECTORY: ${{ github.workspace }}/.ci-floci-data
   FLOCI_AZ_LOCATION: eastus
   FLOCI_TERRAFORM_ENVIRONMENT: ci
   FLOCI_SQL_ADMIN_LOGIN: sa
@@ -76,6 +76,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # shellcheck disable=SC2016
           nix develop .#ci --command bash -euo pipefail -c '
             better_auth_secret=$(openssl rand -hex 32)
             encryption_key=$(openssl rand -base64 32 | tr -d "\\n")
@@ -105,6 +106,7 @@ jobs:
         run: |
           set -euo pipefail
           for attempt in {1..60}; do
+            : "$attempt"
             if nix run .#floci-az-managed -- wait >/dev/null 2>&1 && \
               nix develop .#ci --command curl --fail --silent --show-error \
                 "$FLOCI_AZ_ENDPOINT/_floci/health" > /tmp/floci-health.json; then
@@ -131,6 +133,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          # shellcheck disable=SC2016
           nix develop .#ci --command bash -euo pipefail -c '
             storage_name="$(printf "%s%sst" "$APP_SLUG" "$FLOCI_TERRAFORM_ENVIRONMENT" | tr -cd "[:alnum:]" | cut -c1-24)"
             echo "FLOCI_STORAGE_ACCOUNT_NAME=$storage_name" >> "$GITHUB_ENV"
