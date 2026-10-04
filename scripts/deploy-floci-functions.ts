@@ -1,5 +1,6 @@
 import { execFileSync } from "node:child_process";
 import {
+  copyFileSync,
   cpSync,
   createWriteStream,
   existsSync,
@@ -7,7 +8,10 @@ import {
   mkdtempSync,
   readdirSync,
   readFileSync,
+  realpathSync,
   rmSync,
+  statSync,
+  unlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -16,11 +20,12 @@ import { fileURLToPath } from "node:url";
 import { ZipArchive } from "archiver";
 
 const root = resolve(fileURLToPath(new URL("..", import.meta.url)));
-const endpoint = required("FLOCI_AZ_ENDPOINT").replace(/\/$/, "");
-const storageAccount = required("FLOCI_STORAGE_ACCOUNT_NAME");
+const packageOnly = process.env.FUNCTION_PACKAGE_ONLY === "true";
+const endpoint = packageOnly ? "" : required("FLOCI_AZ_ENDPOINT").replace(/\/$/, "");
+const storageAccount = packageOnly ? "" : required("FLOCI_STORAGE_ACCOUNT_NAME");
 const appSlug = required("APP_SLUG");
 const functionApp = process.env.FLOCI_FUNCTION_APP_NAME?.trim() || `${appSlug}-functions`;
-const functionsBase = `${endpoint}/${storageAccount}-functions`;
+const functionsBase = endpoint ? `${endpoint}/${storageAccount}-functions` : "";
 
 function required(name: string): string {
   const value = process.env[name]?.trim();
@@ -77,6 +82,19 @@ function rewriteRelativeJsImports(directory: string): void {
       },
     );
     if (rewritten !== source) writeFileSync(file, rewritten);
+  }
+}
+
+function materializeSymlinks(directory: string): void {
+  for (const entry of readdirSync(directory, { withFileTypes: true })) {
+    const path = join(directory, entry.name);
+    if (entry.isSymbolicLink()) {
+      const target = realpathSync(path);
+      unlinkSync(path);
+      cpSync(target, path, { recursive: statSync(target).isDirectory(), dereference: true });
+    } else if (entry.isDirectory()) {
+      materializeSymlinks(path);
+    }
   }
 }
 
@@ -147,6 +165,16 @@ function createPackage(): string {
   }
 
   return directory;
+}
+
+function createStaticWebAppsManagedFunctionLayout(directory: string): void {
+  mkdirSync(join(directory, "http"), { recursive: true });
+  writeFileSync(join(directory, "host.json"), JSON.stringify({ version: "2.0" }));
+  writeFileSync(
+    join(directory, "http", "index.cjs"),
+    'module.exports = require("../src/floci-handler.js");\n',
+  );
+  copyFileSync(join(directory, "function.json"), join(directory, "http", "function.json"));
 }
 
 async function createZip(directory: string, zipPath: string): Promise<void> {
@@ -220,20 +248,38 @@ async function putJson(url: string, body: unknown): Promise<void> {
 async function main(): Promise<void> {
   const directory = createPackage();
   const zipPath = join(tmpdir(), `${appSlug}-floci-functions-${Date.now()}.zip`);
+  const packageOutputDirectory = process.env.FUNCTION_PACKAGE_OUTPUT_DIR?.trim();
   try {
-    await createZip(directory, zipPath);
-    await putJson(`${functionsBase}/admin/apps/${encodeURIComponent(functionApp)}`, {
-      runtime: "node",
-      linuxFxVersion: "Node|22",
-      environment: functionEnvironment(),
-    });
-    const zipBase64 = readFileSync(zipPath).toString("base64");
-    await putJson(`${functionsBase}/admin/apps/${encodeURIComponent(functionApp)}/functions/http`, {
-      handler: "index.handler",
-      timeoutSeconds: 120,
-      zipBase64,
-    });
-    process.stdout.write(`${functionsBase}/api/${functionApp}/http\n`);
+    if (packageOnly && !packageOutputDirectory) {
+      throw new Error("FUNCTION_PACKAGE_OUTPUT_DIR_required_for_package_only");
+    }
+    if (packageOutputDirectory) {
+      rmSync(packageOutputDirectory, { recursive: true, force: true });
+      mkdirSync(packageOutputDirectory, { recursive: true });
+      cpSync(directory, packageOutputDirectory, { recursive: true });
+      materializeSymlinks(packageOutputDirectory);
+      createStaticWebAppsManagedFunctionLayout(packageOutputDirectory);
+    }
+    if (!packageOnly) {
+      await createZip(directory, zipPath);
+      await putJson(`${functionsBase}/admin/apps/${encodeURIComponent(functionApp)}`, {
+        runtime: "node",
+        linuxFxVersion: "Node|22",
+        environment: functionEnvironment(),
+      });
+      const zipBase64 = readFileSync(zipPath).toString("base64");
+      await putJson(
+        `${functionsBase}/admin/apps/${encodeURIComponent(functionApp)}/functions/http`,
+        {
+          handler: "index.handler",
+          timeoutSeconds: 120,
+          zipBase64,
+        },
+      );
+      process.stdout.write(`${functionsBase}/api/${functionApp}/http\n`);
+    } else {
+      process.stdout.write(`${packageOutputDirectory}\n`);
+    }
   } finally {
     rmSync(directory, { recursive: true, force: true });
     rmSync(zipPath, { force: true });

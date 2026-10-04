@@ -15,6 +15,12 @@ env:
   APP_MODE: production
   NEXT_PUBLIC_APP_MODE: production
   NEXT_PUBLIC_API_BASE_URL: /api
+  APP_NAME: ${{ vars.APP_NAME }}
+  APP_TAGLINE: ${{ vars.APP_TAGLINE }}
+  APP_SLUG: ${{ vars.APP_SLUG }}
+  NEXT_PUBLIC_APP_NAME: ${{ vars.NEXT_PUBLIC_APP_NAME || vars.APP_NAME }}
+  NEXT_PUBLIC_APP_TAGLINE: ${{ vars.NEXT_PUBLIC_APP_TAGLINE || vars.APP_TAGLINE }}
+  NEXT_PUBLIC_APP_SLUG: ${{ vars.NEXT_PUBLIC_APP_SLUG || vars.APP_SLUG }}
 
 jobs:
   deploy:
@@ -39,6 +45,30 @@ jobs:
           DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
           set -euo pipefail
+          test -n "$APP_NAME" || {
+            echo "APP_NAME is not configured as a production environment variable."
+            exit 1
+          }
+          test -n "$APP_TAGLINE" || {
+            echo "APP_TAGLINE is not configured as a production environment variable."
+            exit 1
+          }
+          test -n "$APP_SLUG" || {
+            echo "APP_SLUG is not configured as a production environment variable."
+            exit 1
+          }
+          test -n "$NEXT_PUBLIC_APP_NAME" || {
+            echo "NEXT_PUBLIC_APP_NAME is not configured as a production environment variable."
+            exit 1
+          }
+          test -n "$NEXT_PUBLIC_APP_TAGLINE" || {
+            echo "NEXT_PUBLIC_APP_TAGLINE is not configured as a production environment variable."
+            exit 1
+          }
+          test -n "$NEXT_PUBLIC_APP_SLUG" || {
+            echo "NEXT_PUBLIC_APP_SLUG is not configured as a production environment variable."
+            exit 1
+          }
           test -n "$AZURE_STATIC_WEB_APPS_API_TOKEN" || {
             echo "AZURE_STATIC_WEB_APPS_API_TOKEN is not configured for the production environment."
             exit 1
@@ -59,13 +89,18 @@ jobs:
       - name: Build production application
         run: npm run build
 
-      - name: Deploy static web app and managed API
-        uses: Azure/static-web-apps-deploy@v1
-        with:
-          azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
-          repo_token: ${{ secrets.GITHUB_TOKEN }}
-          action: upload
-          app_location: apps/web/out
-          api_location: apps/api
-          output_location: ""
-          skip_app_build: true
+      - name: Package and deploy static web app and managed Functions
+        shell: bash
+        env:
+          SWA_CLI_DEPLOYMENT_TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
+        run: |
+          set -euo pipefail
+          api_directory="${RUNNER_TEMP}/${APP_SLUG}-swa-functions"
+          FUNCTION_PACKAGE_ONLY=true \
+            FUNCTION_PACKAGE_OUTPUT_DIR="$api_directory" \
+            npm run deploy:floci-functions
+          npx swa deploy apps/web/out \
+            --api-location "$api_directory" \
+            --api-language node \
+            --api-version 22 \
+            --env production

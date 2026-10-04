@@ -1,7 +1,7 @@
 import { spawnSync } from "node:child_process";
-import { existsSync, readdirSync, readFileSync } from "node:fs";
-import { homedir } from "node:os";
-import { resolve } from "node:path";
+import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { join, resolve } from "node:path";
 
 interface CliOptions {
   environment: string;
@@ -180,8 +180,12 @@ function configureStaticWebApp(outputs: TerraformOutputs): void {
   const name = output(outputs, "static_web_app_name");
   const resourceGroup = output(outputs, "resource_group_name");
   const hostname = output(outputs, "static_web_app_hostname");
-  const origin = `https://${hostname}`;
+  const customDomain = process.env.AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN?.trim();
+  const origin = `https://${customDomain || hostname}`;
   const redirectUri = `${origin}/api/auth/google/callback`;
+  const configuredCorsOrigins = process.env.CORS_ALLOWED_ORIGINS?.trim();
+  const corsOrigins = configuredCorsOrigins || JSON.stringify([origin]);
+  const corsCredentials = process.env.CORS_SUPPORT_CREDENTIALS?.trim() || "true";
 
   const settings: Record<string, string> = {
     APP_MODE: "production",
@@ -191,6 +195,8 @@ function configureStaticWebApp(outputs: TerraformOutputs): void {
     RESOURCE_PREFIX: process.env.RESOURCE_PREFIX?.trim() || required("APP_SLUG"),
     APP_COOKIE_PREFIX: process.env.APP_COOKIE_PREFIX?.trim() || required("APP_SLUG"),
     APP_ORIGIN: origin,
+    CORS_ALLOWED_ORIGINS: corsOrigins,
+    CORS_SUPPORT_CREDENTIALS: corsCredentials,
     OWNER_GOOGLE_EMAIL: required("OWNER_GOOGLE_EMAIL"),
     SESSION_SECRET: required("SESSION_SECRET"),
     DATA_ENCRYPTION_KEY: required("DATA_ENCRYPTION_KEY"),
@@ -227,6 +233,18 @@ function configureStaticWebApp(outputs: TerraformOutputs): void {
     "--output",
     "none",
   ]);
+}
+
+function packageFunctionsForStaticWebApps(): string {
+  const outputDirectory = mkdtempSync(join(tmpdir(), `${required("APP_SLUG")}-swa-functions-`));
+  run("npm", ["run", "deploy:floci-functions"], {
+    env: {
+      ...process.env,
+      FUNCTION_PACKAGE_ONLY: "true",
+      FUNCTION_PACKAGE_OUTPUT_DIR: outputDirectory,
+    },
+  });
+  return outputDirectory;
 }
 
 interface WorkerImageInfo {
@@ -594,45 +612,58 @@ async function main(): Promise<void> {
   const imageInfo = buildAndPushWorker();
   configureWorkerJob(outputs, imageInfo);
   configureStaticWebApp(outputs);
+  const apiDirectory = packageFunctionsForStaticWebApps();
 
-  const swaName = output(outputs, "static_web_app_name");
-  const resourceGroup = output(outputs, "resource_group_name");
-  const deploymentToken = capture("az", [
-    "staticwebapp",
-    "secrets",
-    "list",
-    "--name",
-    swaName,
-    "--resource-group",
-    resourceGroup,
-    "--query",
-    "properties.apiKey",
-    "--output",
-    "tsv",
-  ]);
-  run("npx", [
-    "swa",
-    "deploy",
-    "apps/web/out",
-    "--api-location",
-    "apps/api",
-    "--api-language",
-    "node",
-    "--api-version",
-    "22",
-    "--deployment-token",
-    deploymentToken,
-    "--env",
-    "production",
-  ]);
+  try {
+    const swaName = output(outputs, "static_web_app_name");
+    const resourceGroup = output(outputs, "resource_group_name");
+    const deploymentToken = capture("az", [
+      "staticwebapp",
+      "secrets",
+      "list",
+      "--name",
+      swaName,
+      "--resource-group",
+      resourceGroup,
+      "--query",
+      "properties.apiKey",
+      "--output",
+      "tsv",
+    ]);
+    run("npx", [
+      "swa",
+      "deploy",
+      "apps/web/out",
+      "--api-location",
+      apiDirectory,
+      "--api-language",
+      "node",
+      "--api-version",
+      "22",
+      "--deployment-token",
+      deploymentToken,
+      "--env",
+      "production",
+    ]);
+  } finally {
+    rmSync(apiDirectory, { recursive: true, force: true });
+  }
 
   const hostname = output(outputs, "static_web_app_hostname");
-  const health = await fetch(`https://${hostname}/api/health`, {
-    signal: AbortSignal.timeout(20_000),
-  });
-  if (!health.ok) throw new Error(`Post-deploy health check failed with HTTP ${health.status}`);
-  console.log(`\nDeployment complete: https://${hostname}`);
-  console.log(`Google OAuth redirect URI: https://${hostname}/api/auth/google/callback`);
+  const customDomain = process.env.AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN?.trim();
+  const publicHostnames = [...new Set([customDomain, hostname].filter(Boolean))] as string[];
+  for (const publicHostname of publicHostnames) {
+    const health = await fetch(`https://${publicHostname}/api/health`, {
+      signal: AbortSignal.timeout(20_000),
+    });
+    if (!health.ok)
+      throw new Error(
+        `Post-deploy health check failed for ${publicHostname} with HTTP ${health.status}`,
+      );
+  }
+  const canonicalHostname = customDomain || hostname;
+  console.log(`\nDeployment complete: https://${canonicalHostname}`);
+  console.log(`Google OAuth redirect URI: https://${canonicalHostname}/api/auth/google/callback`);
 }
 
 main().catch((error) => {

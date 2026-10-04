@@ -6,6 +6,8 @@ The free-only target is Azure Static Web Apps Free for `apps/web/out`, Floci-hos
 
 The deployed API boundary is the managed Functions application. Do not run `next dev`, a custom Node API server, or a direct source-level API bridge as production evidence. CI builds the API, packages `apps/api/dist/src`, deploys a wildcard HTTP Function through Floci, and exercises the built static export through `scripts/serve-swa-static.ts`.
 
+The generated package can also be projected into the Azure Static Web Apps managed-Functions layout: set the tool-only `FUNCTION_PACKAGE_OUTPUT_DIR` to an ignored temporary directory while running `npm run deploy:floci-functions`, then pass that directory as the SWA CLI `--api-location`. The output contains `host.json` and an `http/` function directory for SWA discovery, while retaining the same built wildcard handler and dependencies used by Floci. It contains no secrets or Terraform state.
+
 ## Local Floci validation
 
 Set the required identity, Floci image/endpoint, storage, session/encryption, and SQL values in an untracked `.env`. Start Floci AZ with Functions enabled and the managed SQL data plane. Then run migrations, build the workspaces/static export, package Functions, and run the Floci E2E command. The command must stop when Floci, SQL, or required environment values are unavailable; do not substitute a standalone MSSQL container or a mock Functions host.
