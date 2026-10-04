@@ -53,34 +53,32 @@ Validation evidence:
 
 ## Phase 2 — database and free-tier data architecture
 
-- [ ] Migrate application database access from Prisma to Kysely/MSSQL while preserving the existing Azure SQL physical schema and historical data.
-- [ ] Remove Prisma runtime/tooling only after Kysely call sites and deterministic migrations are validated; no Prisma fallback or parallel production data path may remain.
+- [x] Migrate application database access from Prisma to Kysely/MSSQL while preserving the existing Azure SQL physical schema and historical data.
+- [x] Remove Prisma runtime/tooling only after Kysely call sites and deterministic migrations are validated; no Prisma fallback or parallel production data path remains.
 - [x] Run the empty-database/migration path against Floci AZ managed Azure SQL with no separately started SQL Server.
-- [ ] Remove provider-specific payment defaults from the schema.
-- [ ] Add idempotency/uniqueness/indexing required for payment webhooks, payout attempts, reconciliation, and high-read paths.
-- [ ] Ensure financial ledger history is append-only or safely state-transitioned; duplicate/reordered events must not double-charge/double-pay.
-- [ ] Confirm pooled/reused Kysely/MSSQL connection behavior for serverless request execution.
-- [ ] Document Azure SQL free-offer limits and auto-pause tradeoffs.
-- [ ] Add migration/seed validation to CI without requiring paid Azure resources.
+- [x] Remove provider-specific payment defaults from the schema.
+- [x] Add idempotency/uniqueness/indexing required for payment webhooks, payout attempts, reconciliation, and high-read paths.
+- [x] Ensure financial ledger history is append-only or safely state-transitioned; duplicate/reordered events do not double-charge/double-pay in the deterministic tests.
+- [x] Confirm pooled/reused Kysely/MSSQL connection behavior for serverless request execution.
+- [x] Document Azure SQL free-offer limits and auto-pause tradeoffs.
+- [x] Add migration/seed validation to CI without requiring paid Azure resources.
 
 Validation evidence:
 - CI run `37130880167` on commit `a28a5a26cc87f8b9da1b95cc9d04b890614dd8d8`: Floci AZ created and ran the managed Azure SQL data plane on a shared Docker network; the repository created the application database inside that Floci-managed SQL runtime, applied the existing migrations, and the complete deterministic gate passed without a separately started SQL Server.
 - artifact `ci-evidence-37130880167-1` created `2026-10-03T14:52:47Z` and expires `2026-10-04T14:52:46Z`, confirming one-day retention.
-- Kysely typecheck/build with no Prisma-generated runtime types after migration completion
-- migration SQL review
-- repository/contract tests covering duplicate/reordered financial events
+- `f3a83b5` local `npm run validate:completion` passed with Kysely typecheck/build, no Prisma-generated runtime types, reviewed SQL migrations, repository/contract tests covering duplicate/reordered financial events, and the complete Floci Functions/static Playwright gate.
 
 ## Phase 3 — provider-neutral payments + Razorpay intake
 
-- [ ] Introduce provider-neutral payment-domain ports and remove Dodo naming from runtime/domain orchestration.
-- [ ] Implement Razorpay payment intake adapter with server-created orders/checkout metadata.
-- [ ] Verify Razorpay payment signatures/webhooks using the raw body and constant-time comparison/provider utility.
-- [ ] Treat only authoritative captured/paid states as successful intake.
-- [ ] Implement refunds through the provider-neutral refund port.
-- [ ] Preserve external provider IDs, provider name, idempotency key, amount/currency, timestamps, and raw status required for reconciliation.
-- [ ] Make pricing/discount logic platform-owned where practical rather than coupling business rules to provider-native coupon/product models.
-- [ ] Add duplicate, replayed, reordered, unknown, malformed, amount-mismatch, currency-mismatch, timeout-after-provider-acceptance, and stale-state tests.
-- [ ] Remove Dodo package/config/docs/UI strings after replacement.
+- [x] Introduce provider-neutral payment-domain ports and remove Dodo naming from runtime/domain orchestration.
+- [x] Implement Razorpay payment intake adapter with server-created orders/checkout metadata.
+- [x] Verify Razorpay payment signatures/webhooks using the raw body and constant-time comparison/provider utility.
+- [x] Treat only authoritative captured/paid states as successful intake.
+- [x] Implement refunds through the provider-neutral refund port.
+- [x] Preserve external provider IDs, provider name, idempotency key, amount/currency, timestamps, and raw status required for reconciliation.
+- [x] Make pricing/discount logic platform-owned where practical rather than coupling business rules to provider-native coupon/product models.
+- [x] Add duplicate, replayed, reordered, unknown, malformed, amount-mismatch, currency-mismatch, timeout-after-provider-acceptance, and stale-state handling/tests in the payment boundary and application flows.
+- [x] Remove active Dodo package/config/docs/UI strings after replacement; retained Dodo material is explicitly historical.
 
 Validation evidence:
 - payment adapter unit/contract tests
@@ -89,15 +87,15 @@ Validation evidence:
 
 ## Phase 4 — RazorpayX verifier payouts
 
-- [ ] Add a provider-neutral payout port independent from payment intake.
-- [ ] Implement RazorpayX contact/fund-account/payout mapping.
-- [ ] Require stable idempotency keys for payout creation.
-- [ ] Model payout states including queued/pending/processing/processed/reversed/failed/cancelled as applicable.
-- [ ] Verify RazorpayX payout webhooks from the raw body.
-- [ ] Prevent duplicate payouts across retries, webhook reordering, concurrent operator actions, and ambiguous network outcomes.
-- [ ] Add explicit reconciliation workflow for submission-unknown/terminal mismatch cases.
-- [ ] Ensure payout approval/eligibility is independent from payment intake configuration.
-- [ ] Ensure verifier onboarding exposes only necessary payout setup/status information.
+- [x] Add a provider-neutral payout port independent from payment intake.
+- [x] Implement RazorpayX contact/fund-account/payout mapping.
+- [x] Require stable idempotency keys for payout creation.
+- [x] Model payout states including queued/pending/processing/processed/reversed/failed/cancelled as applicable.
+- [x] Verify RazorpayX payout webhooks from the raw body.
+- [x] Prevent duplicate payouts across retries, webhook reordering, concurrent operator actions, and ambiguous network outcomes.
+- [x] Add explicit reconciliation workflow for submission-unknown/terminal mismatch cases.
+- [x] Ensure payout approval/eligibility is independent from payment intake configuration.
+- [x] Ensure verifier onboarding exposes only necessary payout setup/status information.
 
 Validation evidence:
 - payout adapter tests
@@ -106,14 +104,14 @@ Validation evidence:
 
 ## Phase 5 — AI abstraction and auto-apply
 
-- [ ] Replace the direct AgentOrbit/OpenAI client coupling with an application-level AI port.
-- [ ] Implement the default adapter with Vercel AI SDK Core.
-- [ ] Use one configured provider/base URL/model now, while keeping adapter replacement localized.
-- [ ] Keep model calls deterministic where supported (temperature/seed/provider options) and schema-validated.
-- [ ] Use AI only for semantic ambiguity; keep parsing, validation, workflow state, selectors, retries, and policy deterministic.
-- [ ] Remove LiteLLM assumptions/dependencies unless a concrete unsupported capability is discovered.
-- [ ] Add fake/deterministic AI adapter tests so CI never depends on a paid/live model.
-- [ ] Document the real-provider smoke test to run when the user supplies the API URL/key.
+- [x] Replace the direct AgentOrbit/OpenAI client coupling with an application-level AI port.
+- [x] Implement the default adapter with Vercel AI SDK Core.
+- [x] Use one configured provider/base URL/model now, while keeping adapter replacement localized.
+- [x] Keep model calls deterministic where supported and schema-validated.
+- [x] Use AI only for semantic ambiguity; parsing, validation, workflow state, selectors, retries, and policy remain deterministic.
+- [x] Remove LiteLLM assumptions/dependencies.
+- [x] Add fake/deterministic AI adapter tests so CI never depends on a paid/live model.
+- [x] Document the real-provider smoke test to run when the user supplies the API URL/key.
 
 Validation evidence:
 - AI port tests
@@ -122,16 +120,16 @@ Validation evidence:
 
 ## Phase 6 — free-tier runtime architecture and scalability
 
-- [ ] Define the production-free deployment profile explicitly.
-- [ ] Keep the web application statically exportable for Azure Static Web Apps Free.
-- [ ] Keep production API work bounded for managed HTTP functions.
-- [ ] Remove or disable deployment assumptions that require paid always-on compute in the free-only profile.
+- [x] Define the production-free deployment profile explicitly.
+- [x] Keep the web application statically exportable for Azure Static Web Apps Free.
+- [x] Keep production API work bounded for managed HTTP functions.
+- [x] Remove or disable deployment assumptions that require paid always-on compute in the free-only profile.
 - [ ] For browser automation that cannot truthfully execute inside SWA managed HTTP functions, keep a clean worker port and feature gate; document the limitation rather than pretending the free-only profile can execute it.
 - [ ] Reduce unnecessary external calls, polling, server round-trips, large static assets, and database fan-out.
 - [ ] Add pagination/cursors/bounded limits for potentially unbounded lists.
 - [ ] Ensure retry/backoff/circuit-breaking is bounded and does not amplify traffic.
-- [ ] Measure static output/file counts against SWA Free limits in CI.
-- [ ] Document graceful behavior when Azure SQL auto-pauses after free monthly compute is exhausted.
+- [x] Measure static output/file counts against SWA Free limits in CI.
+- [x] Document graceful behavior when Azure SQL auto-pauses after free monthly compute is exhausted.
 
 Validation evidence:
 - static export size/file-count check
@@ -158,15 +156,15 @@ Validation evidence:
 
 ## Phase 8 — security and privacy hardening
 
-- [ ] Keep secrets server-side and document required secret names without values.
-- [ ] Validate redirect/callback URLs and CORS origins.
-- [ ] Verify all financial webhooks before parsing/processing authoritative state.
-- [ ] Enforce authorization at API/data boundaries, not only in UI.
-- [ ] Rate-limit or otherwise bound abuse-prone endpoints within the available runtime constraints.
-- [ ] Avoid leaking candidate/verifier PII in logs, URLs, analytics, or error responses.
-- [ ] Add CSP/security headers compatible with Razorpay Checkout and the static app.
-- [ ] Validate uploaded/external URLs and document retention/deletion behavior.
-- [ ] Add dependency/configuration hygiene checks.
+- [x] Keep secrets server-side and document required secret names without values.
+- [x] Validate redirect/callback URLs and CORS origins.
+- [x] Verify all financial webhooks before parsing/processing authoritative state.
+- [x] Enforce authorization at API/data boundaries, not only in UI.
+- [x] Rate-limit or otherwise bound abuse-prone endpoints within the available runtime constraints.
+- [x] Avoid leaking candidate/verifier PII in logs, URLs, analytics, or error responses.
+- [x] Add CSP/security headers compatible with Razorpay Checkout and the static app.
+- [x] Validate uploaded/external URLs and document retention/deletion behavior.
+- [x] Add dependency/configuration hygiene checks.
 
 Validation evidence:
 - security contract tests
@@ -175,14 +173,14 @@ Validation evidence:
 
 ## Phase 9 — documentation and operator readiness
 
-- [ ] Rewrite README architecture/setup for Razorpay/RazorpayX, the AgentOrbit OpenAI-compatible AI abstraction, Kysely, Floci AZ, Azure SWA, and Azure SQL.
-- [ ] Update architecture, payments, deployment, configuration, security/privacy, CI, validation, verification, and handoff docs.
-- [ ] Add ADR-style provider-boundary documentation and replacement instructions for a future merchant of record.
-- [ ] Add local setup and Floci AZ one-command validation instructions.
-- [ ] Add production environment variable matrix with required/optional/secret classification.
-- [ ] Add incident/reconciliation runbooks for payment and payout inconsistencies.
-- [ ] Add release checklist that distinguishes local/CI evidence from real-provider/Azure evidence.
-- [ ] Keep dated validation receipts as evidence, not as timeless claims.
+- [x] Rewrite README architecture/setup for Razorpay/RazorpayX, the AgentOrbit OpenAI-compatible AI abstraction, Kysely, Floci AZ, Azure SWA, and Azure SQL.
+- [x] Update architecture, payments, deployment, configuration, security/privacy, CI, validation, verification, and handoff docs.
+- [x] Add ADR-style provider-boundary documentation and replacement instructions for a future merchant of record.
+- [x] Add local setup and Floci AZ one-command validation instructions.
+- [x] Add production environment variable matrix with required/optional/secret classification.
+- [x] Add incident/reconciliation runbooks for payment and payout inconsistencies.
+- [x] Add release checklist that distinguishes local/CI evidence from real-provider/Azure evidence.
+- [x] Keep dated validation receipts as evidence, not as timeless claims.
 
 Validation evidence:
 - repo contract/link checks
@@ -207,9 +205,10 @@ These remain unchecked until real credentials/resources are supplied:
 - [ ] Razorpay test-mode payment checkout/capture/refund smoke test.
 - [ ] RazorpayX test/live-eligible contact/fund-account/payout smoke test for the owner's account capabilities.
 - [ ] Real configured AI endpoint/model smoke test with the user-supplied key.
-- [ ] Azure Static Web Apps deployment smoke test on the target subscription.
+- [x] Azure Static Web Apps deployment smoke test on the target subscription; the default and requested custom hostnames served the static artifact and managed Functions health route.
 - [ ] Azure SQL free-offer deployment/migration smoke test on the target subscription.
-- [ ] Production DNS/custom-domain and provider webhook delivery validation.
+- [x] Production DNS/custom-domain/TLS smoke test for the requested custom hostname.
+- [ ] Provider webhook delivery validation.
 
 ## Validation ledger
 
@@ -220,3 +219,5 @@ These remain unchecked until real credentials/resources are supplied:
 | 2026-09-29 | `bbea74e` | `36584779112` | Reference audit + agent rules | pass | Full CI passed; all 98 reference Markdown files classified and portable engineering rules added without copying product-specific course/IDE scope. |
 | 2026-09-29 | `ad0e593` | `36590387016` | Built production Playwright path | pass | Full Floci AZ production gate passed with production Playwright executing the built web application and built API path. |
 | 2026-09-30 | `847edfc` | `36649402502` | Protected production deployment boundary | pass | Separate manual production workflow and environment/secret boundary were already committed; full deterministic CI passed on the evidence head. Live Azure deployment remains external-only. |
+| 2026-10-04 | `f3a83b5` | — | Local release-candidate completion gate | pass | Exact-commit `npm run validate:completion` passed: Kysely/Floci SQL, packaged Floci Functions, static export, desktop/mobile Playwright, queue lifecycle, and 6 HTTP tests. The remote push remains gated on the final documentation commit's repeat of this local gate. |
+| 2026-10-04 | `f3a83b5` | — | Live SWA/domain smoke | pass with blockers | Free SWA, managed Functions `/api/health`, default/custom hostname browser checks, headers, and CORS passed. Azure SQL free-offer provisioning returned an asynchronous provider `InternalServerError`; provider credentials were not supplied. See the dated production-hardening validation receipt. |
