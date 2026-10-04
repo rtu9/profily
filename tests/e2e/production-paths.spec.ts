@@ -241,6 +241,7 @@ test.describe("Production-backed E2E flows", () => {
         identityId: verifierIdentity.id,
         organizationName: `Audit Bureau ${uid}`,
         approvalStatus: "pending",
+        payoutProvider: "razorpayx",
         supportedLocationsText: JSON.stringify(["India"]),
         supportedCategoriesText: JSON.stringify(["employment"]),
       },

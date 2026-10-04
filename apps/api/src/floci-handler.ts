@@ -62,14 +62,26 @@ app.http = (
 
 await import("./index.js");
 
-function requestPath(request: FlociRequest): string {
-  const captured = request.params?.route;
-  if (captured) return captured.replace(/^\/+/, "");
-  const raw = new URL(request.url ?? "http://floci.invalid/").pathname;
-  return raw
+function normalizeRequestPath(value: string): string {
+  let path = value.split("?", 1)[0] ?? "";
+  const httpMarker = path.indexOf("/http/");
+  if (httpMarker >= 0) {
+    path = path.slice(httpMarker + "/http/".length);
+  } else if (path.startsWith("http/")) {
+    path = path.slice("http/".length);
+  } else if (path.endsWith("/http")) {
+    path = "";
+  }
+  return path
     .replace(/^\/api\/[^/]+\/[^/]+\/?/, "")
     .replace(/^\/api\/?/, "")
     .replace(/^\/+/, "");
+}
+
+function requestPath(request: FlociRequest): string {
+  const captured = request.params?.route;
+  if (captured) return normalizeRequestPath(captured);
+  return normalizeRequestPath(new URL(request.url ?? "http://floci.invalid/").pathname);
 }
 
 function responseForFunctionsHost(response: HttpResponseInit | null | undefined, origin?: string) {
