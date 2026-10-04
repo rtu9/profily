@@ -23,6 +23,7 @@
     "test:contracts": "tsx --test tests/contracts/**/*.test.ts",
     "test:e2e": "tsx scripts/test-e2e.ts",
     "verify": "npm run contract && npm run lint && npm run typecheck && npm run test",
+    "validate:completion": "npm run verify && npm run build && npm run verify:static && npm run test:e2e && npm run test:e2e:floci",
     "contract": "tsx scripts/verify-repo-contract.ts",
     "deploy:azure": "tsx scripts/deploy-azure.ts",
     "infra:validate": "tsx scripts/terraform.ts validate",

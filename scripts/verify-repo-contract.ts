@@ -129,6 +129,17 @@ requireText(".env.example", [
   "NEXT_PUBLIC_LINKEDIN_URL=",
   "NEXT_PUBLIC_DEFAULT_THEME=",
 ]);
+requireText("AGENTS.md", [
+  "Never push before local completion validation passes on the exact commit",
+  "npm run validate:completion",
+]);
+requireText("UNIVERSAL-AGENTIC-ENGINEERING-PLAYBOOK.md", [
+  "Never push before local completion validation passes on the exact commit",
+  "npm run validate:completion",
+]);
+requireText("package.json", [
+  '"validate:completion": "npm run verify && npm run build && npm run verify:static && npm run test:e2e && npm run test:e2e:floci"',
+]);
 
 const envExample = readFileSync(join(root, ".env.example"), "utf8");
 for (const line of envExample.split(/\r?\n/)) {

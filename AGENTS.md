@@ -53,6 +53,7 @@ Before editing, inspect the current `main` head, affected files, latest CI run, 
 ## Delivery discipline
 
 - Work in small coherent increments. Each increment contains implementation, focused tests, and evidence/doc updates that belong together.
+- Never push before local completion validation passes on the exact commit. Run `npm run validate:completion` from this workspace and inspect its complete result before using `git push`; a remote CI run is post-push evidence, not a substitute for this local gate.
 - Do not check a production-plan box before the required validation has actually passed on the relevant commit. Record run IDs/receipts where practical.
 - Do not weaken assertions, skip required jobs, convert failures to warnings, or fabricate provider/cloud evidence to get green CI.
 - After an affected increment, run the repository contract, lint, typecheck, relevant unit/contract tests, production build, and affected Playwright/Floci paths. The full GitHub Actions gate is required before calling an increment validated.

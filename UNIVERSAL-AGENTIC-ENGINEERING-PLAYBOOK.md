@@ -1113,6 +1113,8 @@ When enlisting secondary CLI agents (such as \`agy\`, \`codex\`, or \`claude-son
 
 3\. **\*\*Prune Stale Documentation\*\***: Dead architectural decisions or superseded technical choices must be pruned rather than archived inline to prevent context pollution.
 
+4. **Pre-push completion validation:** Never push before local completion validation passes on the exact commit. Run `npm run validate:completion` and inspect its complete result before using `git push`; remote CI is post-push evidence, not a substitute for the local gate. This conserves CI minutes and prevents known-incomplete work from entering the remote pipeline.
+
 
 
 **---**
