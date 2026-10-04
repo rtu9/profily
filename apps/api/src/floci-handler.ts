@@ -29,10 +29,12 @@ type FlociRequest = {
   url?: string;
   params?: Record<string, string>;
   headers?: Record<string, string>;
-  query?: Record<string, string>;
+  query?: Record<string, string> | URLSearchParams;
   rawBody?: unknown;
   body?: unknown;
 };
+
+const FLOCI_ROUTE_QUERY = "__floci_route";
 
 const routes: RegisteredRoute[] = [];
 const originalHttp = app.http as ((name: string, options: unknown) => void) | undefined;
@@ -78,9 +80,25 @@ function normalizeRequestPath(value: string): string {
     .replace(/^\/+/, "");
 }
 
+function queryValue(query: FlociRequest["query"], name: string): string | undefined {
+  if (query instanceof URLSearchParams) return query.get(name) ?? undefined;
+  return query?.[name];
+}
+
+function requestQuery(query: FlociRequest["query"]): URLSearchParams {
+  const normalized =
+    query instanceof URLSearchParams
+      ? new URLSearchParams(query)
+      : new URLSearchParams(Object.entries(query ?? {}));
+  normalized.delete(FLOCI_ROUTE_QUERY);
+  return normalized;
+}
+
 function requestPath(request: FlociRequest): string {
   const captured = request.params?.route;
   if (captured) return normalizeRequestPath(captured);
+  const flociRoute = queryValue(request.query, FLOCI_ROUTE_QUERY);
+  if (flociRoute) return normalizeRequestPath(flociRoute);
   return normalizeRequestPath(new URL(request.url ?? "http://floci.invalid/").pathname);
 }
 
@@ -122,7 +140,7 @@ export async function handler(
     url: request?.url,
     headers: request?.headers ?? {},
     params,
-    query: request?.query ?? {},
+    query: requestQuery(request?.query),
     ...(body === undefined
       ? {}
       : { body: typeof body === "string" ? { string: body } : { json: body } }),

@@ -46,10 +46,13 @@ const server = http.createServer(async (request, response) => {
     return;
   }
   if (requestUrl.pathname === "/api" || requestUrl.pathname.startsWith("/api/")) {
-    const target = new URL(
-      requestUrl.pathname.replace(/^\/api\/?/, "") + requestUrl.search,
-      `${functionsBase}/`,
-    );
+    const apiPath = requestUrl.pathname.replace(/^\/api\/?/, "");
+    const target = new URL(apiPath + requestUrl.search, `${functionsBase}/`);
+    // Floci AZ 0.13.0 invokes the deployed function at /api/{app}/{function}
+    // and does not preserve the wildcard suffix when proxying to the worker.
+    // Carry the SWA route explicitly; the Functions adapter removes this
+    // emulator-only value before constructing the Azure request query.
+    target.searchParams.set("__floci_route", apiPath);
     const headers = { ...request.headers, host: target.host };
     const proxy = http.request(target, { method: request.method, headers }, (upstream) => {
       response.writeHead(upstream.statusCode ?? 502, upstream.headers);
