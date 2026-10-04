@@ -22,6 +22,7 @@ export default function Recruiter() {
   const [loading, setLoading] = useState(true);
   const searchVersion = useRef(0);
   const pendingSearch = useRef<AbortController | null>(null);
+  const initialSearchScheduled = useRef(false);
 
   const search = useCallback(async () => {
     const version = searchVersion.current + 1;
@@ -53,6 +54,8 @@ export default function Recruiter() {
   }, [q, verified]);
 
   useEffect(() => {
+    if (initialSearchScheduled.current) return;
+    initialSearchScheduled.current = true;
     const id = setTimeout(() => void search(), 250);
     return () => clearTimeout(id);
   }, [search]);
