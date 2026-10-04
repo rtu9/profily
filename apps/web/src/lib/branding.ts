@@ -1,16 +1,27 @@
 const supportedThemes = ["dracula", "cupcake", "retro", "coffee", "light", "dark"] as const;
 export type SupportedTheme = (typeof supportedThemes)[number];
 
-const rawName = process.env.NEXT_PUBLIC_APP_NAME?.trim();
-const rawTagline = process.env.NEXT_PUBLIC_APP_TAGLINE?.trim();
-const rawSlug = process.env.NEXT_PUBLIC_APP_SLUG?.trim();
-const mode = process.env.NEXT_PUBLIC_APP_MODE?.trim() || process.env.NODE_ENV || "development";
-
-if (mode === "production") {
-  if (!rawName) throw new Error("NEXT_PUBLIC_APP_NAME_required_in_production");
-  if (!rawTagline) throw new Error("NEXT_PUBLIC_APP_TAGLINE_required_in_production");
-  if (!rawSlug) throw new Error("NEXT_PUBLIC_APP_SLUG_required_in_production");
+function requiredPublicEnv(
+  name:
+    | "NEXT_PUBLIC_APP_NAME"
+    | "NEXT_PUBLIC_APP_TAGLINE"
+    | "NEXT_PUBLIC_APP_SLUG"
+    | "NEXT_PUBLIC_DEFAULT_THEME",
+): string {
+  const values: Record<string, string | undefined> = {
+    NEXT_PUBLIC_APP_NAME: process.env.NEXT_PUBLIC_APP_NAME,
+    NEXT_PUBLIC_APP_TAGLINE: process.env.NEXT_PUBLIC_APP_TAGLINE,
+    NEXT_PUBLIC_APP_SLUG: process.env.NEXT_PUBLIC_APP_SLUG,
+    NEXT_PUBLIC_DEFAULT_THEME: process.env.NEXT_PUBLIC_DEFAULT_THEME,
+  };
+  const value = values[name]?.trim();
+  if (!value) throw new Error(`${name}_required`);
+  return value;
 }
+
+const rawName = requiredPublicEnv("NEXT_PUBLIC_APP_NAME");
+const rawTagline = requiredPublicEnv("NEXT_PUBLIC_APP_TAGLINE");
+const rawSlug = requiredPublicEnv("NEXT_PUBLIC_APP_SLUG");
 
 function parseUrl(raw: string | undefined): string | null {
   const trimmed = raw?.trim();
@@ -25,14 +36,17 @@ function parseUrl(raw: string | undefined): string | null {
 }
 
 function configuredTheme(): SupportedTheme {
-  const raw = process.env.NEXT_PUBLIC_DEFAULT_THEME?.trim();
-  return supportedThemes.includes(raw as SupportedTheme) ? (raw as SupportedTheme) : "dracula";
+  const raw = requiredPublicEnv("NEXT_PUBLIC_DEFAULT_THEME");
+  if (!supportedThemes.includes(raw as SupportedTheme)) {
+    throw new Error("NEXT_PUBLIC_DEFAULT_THEME_invalid");
+  }
+  return raw as SupportedTheme;
 }
 
 export const branding = {
-  name: rawName || "Application",
-  tagline: rawTagline || "",
-  slug: rawSlug || "app",
+  name: rawName,
+  tagline: rawTagline,
+  slug: rawSlug,
   contactEmail: process.env.NEXT_PUBLIC_CONTACT_EMAIL?.trim() || null,
   xUrl: parseUrl(process.env.NEXT_PUBLIC_X_URL),
   linkedinUrl: parseUrl(process.env.NEXT_PUBLIC_LINKEDIN_URL),

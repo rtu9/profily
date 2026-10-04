@@ -36,6 +36,7 @@
     "start": "node -e \"throw new Error('Use the deployed Static Web Apps artifact and managed Functions boundary')\"",
     "test:e2e:production": "playwright test --config playwright.prod.config.ts",
     "test:e2e:floci": "tsx scripts/test-e2e-floci.ts",
+    "infra:floci": "tsx scripts/provision-floci-terraform.ts",
     "deploy:floci-functions": "tsx scripts/deploy-floci-functions.ts"
   },
   "devDependencies": {

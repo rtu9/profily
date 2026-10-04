@@ -4,7 +4,6 @@ import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Stat } from "@/components/stat";
 import { api } from "@/lib/api";
-import { demoDb } from "@/lib/demo-db";
 
 type Candidate = {
   id: string;
@@ -15,17 +14,7 @@ type Candidate = {
   verified: boolean;
 };
 
-const demoMode = process.env.NEXT_PUBLIC_APP_MODE === "demo";
-
 export default function Recruiter() {
-  const [isProductionMode] = useState(
-    () => typeof window !== "undefined" && window.location.search.includes("mode=production"),
-  );
-  const [isExplicitDemo] = useState(
-    () => typeof window !== "undefined" && window.location.search.includes("mode=demo"),
-  );
-  const isDemo = isExplicitDemo || (demoMode && !isProductionMode);
-
   const [rows, setRows] = useState<Candidate[]>([]);
   const [q, setQ] = useState("");
   const [verified, setVerified] = useState(false);
@@ -43,24 +32,6 @@ export default function Recruiter() {
     setLoading(true);
     setError("");
     try {
-      if (isDemo) {
-        const db = await demoDb();
-        const result = await db.query<Candidate>("select * from candidate");
-        const needle = q.toLowerCase();
-        if (version === searchVersion.current) {
-          setRows(
-            result.rows.filter(
-              (row) =>
-                (!verified || row.verified) &&
-                `${row.name} ${row.title} ${row.location} ${row.skills}`
-                  .toLowerCase()
-                  .includes(needle),
-            ),
-          );
-        }
-        return;
-      }
-
       const params = new URLSearchParams();
       if (q) params.set("q", q);
       if (verified) params.set("verified", "true");
@@ -79,7 +50,7 @@ export default function Recruiter() {
         setLoading(false);
       }
     }
-  }, [q, verified, isDemo]);
+  }, [q, verified]);
 
   useEffect(() => {
     const id = setTimeout(() => void search(), 250);
@@ -92,7 +63,7 @@ export default function Recruiter() {
     pendingSearch.current = null;
     setError("");
     try {
-      if (!isDemo) await api(`recruiter/candidates/${id}/hide`, { method: "POST" });
+      await api(`recruiter/candidates/${id}/hide`, { method: "POST" });
       setRows((current) => current.filter((candidate) => candidate.id !== id));
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not hide candidate");
@@ -160,14 +131,12 @@ export default function Recruiter() {
                   <p className="text-sm opacity-70">{candidate.skills}</p>
                 </div>
                 <div className="card-actions">
-                  {!isDemo && (
-                    <Link
-                      className="btn btn-primary btn-sm"
-                      href={`/verification?candidate=${encodeURIComponent(candidate.id)}`}
-                    >
-                      Request verification
-                    </Link>
-                  )}
+                  <Link
+                    className="btn btn-primary btn-sm"
+                    href={`/verification?candidate=${encodeURIComponent(candidate.id)}`}
+                  >
+                    Request verification
+                  </Link>
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"

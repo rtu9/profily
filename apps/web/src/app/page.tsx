@@ -1,8 +1,6 @@
 import Link from "next/link";
 import { branding } from "@/lib/branding";
 
-const demoMode = process.env.NEXT_PUBLIC_APP_MODE === "demo";
-
 export default function Home() {
   return (
     <div>
@@ -15,15 +13,15 @@ export default function Home() {
             <h1 className="text-5xl md:text-7xl font-bold">{branding.tagline || branding.name}</h1>
             <p className="py-6 text-lg opacity-80">
               Candidates maintain one structured profile. Recruiters discover eligible people
-              through explicit filters. Automated application workers handle eligible jobs
-              synchronized from the configured external job feed for opted-in candidates.
+              through explicit filters. If the deployment enables the bounded application
+              capability, eligible jobs can be synchronized from the configured external feed.
             </p>
             <div className="flex flex-wrap justify-center gap-3">
               <Link href="/onboarding" className="btn btn-primary">
                 Create profile
               </Link>
               <Link href="/recruiter" className="btn btn-outline">
-                {demoMode ? "Explore recruiter demo" : "Recruiter search"}
+                Recruiter search
               </Link>
             </div>
           </div>

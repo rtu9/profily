@@ -1,4 +1,31 @@
+import { randomUUID } from "node:crypto";
+import { getDatabase, IdentityRepository } from "@app/db";
+import { cookieName } from "@app/shared";
 import { expect, test } from "@playwright/test";
+import { createTestSessionCookie } from "../support/auth-fixture";
+import { browserOrigin } from "./browser-origin";
+
+async function authorizedSession(
+  persona: "candidate" | "recruiter",
+): Promise<{ name: string; value: string }> {
+  const uid = randomUUID().slice(0, 8);
+  const identity = await new IdentityRepository().upsertGoogleIdentity({
+    googleSubject: `google-smoke-${persona}-${uid}`,
+    email: `smoke-${persona}-${uid}@test.local`,
+    displayName: `CI ${persona} ${uid}`,
+  });
+  await new IdentityRepository().setPersona(identity.id, persona);
+  if (persona === "recruiter") {
+    await getDatabase().recruiterProfile.update({
+      where: { identityId: identity.id },
+      data: { approvalStatus: "approved", approvedAt: new Date() },
+    });
+  }
+  return {
+    name: cookieName("session"),
+    value: await createTestSessionCookie({ identityId: identity.id, persona }),
+  };
+}
 
 test.describe("Platform smoke tests", () => {
   test("home exposes primary navigation and footer", async ({ page }) => {
@@ -9,24 +36,34 @@ test.describe("Platform smoke tests", () => {
     await expect(page.locator("footer")).toBeVisible();
   });
 
-  test("onboarding role selection creates a Google OAuth link", async ({ page }) => {
+  test("onboarding role selection exposes the Better Auth Google SSO action", async ({ page }) => {
     await page.goto("/onboarding");
     await page.getByRole("button", { name: /^candidate/i }).click();
-    const link = page.getByRole("link", { name: /continue with google/i });
-    await expect(link).toHaveAttribute("href", /auth\/google\/start\?persona=candidate/);
+    await expect(page.getByRole("button", { name: /continue with google/i })).toBeEnabled();
   });
 
-  test("candidate demo dashboard loads application data", async ({ page }) => {
-    await page.goto("/candidate?mode=demo");
+  test("authorized candidate dashboard loads the live API path", async ({
+    page,
+    context,
+  }, testInfo) => {
+    const session = await authorizedSession("candidate");
+    await context.addCookies([{ ...session, url: browserOrigin(testInfo) }]);
+    await page.goto("/candidate");
     await expect(page.getByRole("heading", { name: /candidate dashboard/i })).toBeVisible();
     await expect(page.getByText(/automation controls/i)).toBeVisible({ timeout: 15_000 });
   });
 
-  test("recruiter demo search is interactive", async ({ page }) => {
-    await page.goto("/recruiter?mode=demo");
+  test("authorized recruiter search uses the live API path", async ({
+    page,
+    context,
+  }, testInfo) => {
+    const session = await authorizedSession("recruiter");
+    await context.addCookies([{ ...session, url: browserOrigin(testInfo) }]);
+    await page.goto("/recruiter");
     await expect(page.getByRole("heading", { name: /recruiter search/i })).toBeVisible();
-    await page.getByLabel(/search candidates/i).fill("React");
-    await expect(page.getByText(/TypeScript, React/i)).toBeVisible({ timeout: 15_000 });
+    await page.getByLabel(/search candidates/i).fill(`no-match-${randomUUID()}`);
+    await page.getByRole("button", { name: /^search$/i }).click();
+    await expect(page.getByText(/no matching candidates/i)).toBeVisible({ timeout: 15_000 });
   });
 
   test("theme selector can switch themes", async ({ page, isMobile }) => {

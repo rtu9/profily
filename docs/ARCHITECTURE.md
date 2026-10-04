@@ -4,14 +4,14 @@
 
 The release artifact is a static Azure Static Web Apps export plus a separately packaged managed Node 22 Functions application. Browser requests use the public SWA-shaped URL; `/api/*` crosses the hosted Functions boundary. CI reproduces that route through Floci AZ and never starts a direct API server for production-path evidence.
 
-Azure SQL is the relational system of record and is accessed through Kysely's MSSQL dialect. Azure Queue Storage carries bounded work identifiers. Gmail remains the canonical email store for the mail capability. Razorpay handles requester collection/refunds, RazorpayX handles verifier payouts, and AgentOrbit is behind the application AI port.
+Azure SQL is the relational system of record and is accessed through Kysely's MSSQL dialect. Azure Queue Storage carries bounded work identifiers. Razorpay handles requester collection/refunds, RazorpayX handles verifier payouts, and AgentOrbit is behind the application AI port. Google OAuth is currently limited to Better Auth SSO identity scopes; no mailbox provider is active.
 
 ## Modules
 
 - `packages/domain`: provider-free entities, policies, state machines, validation, matching, ranking, and the AI completion port.
 - `packages/shared`: transport/result/env helpers safe to share across web, API, and worker code.
 - `packages/db`: Kysely connection/pool, SQL migrations, compatibility repositories, and test/development-only seed data.
-- `packages/integrations`: Google/Gmail, Azure Queue, Razorpay, RazorpayX, AgentOrbit via Vercel AI SDK, job-feed, and document adapters.
+- `packages/integrations`: Azure Queue, Razorpay, RazorpayX, AgentOrbit via Vercel AI SDK, job-feed, and document adapters.
 - `apps/web`: static UI only; it has no server secrets or database access.
 - `apps/api`: Azure Functions handlers for auth, profiles, admin, verification, billing, webhooks, and queue orchestration.
 - `apps/worker`: bounded Playwright execution behind a replaceable queue/worker capability; it is not part of the always-on HTTP path.
@@ -27,6 +27,6 @@ Candidate-visible, recruiter-visible, protected, and verifier-scoped fields rema
 
 Static content is CDN-hosted. Functions are bounded request/response handlers. Queue messages contain IDs/version references rather than full candidate records. Worker executions are finite and scale-to-zero where the selected Azure capability supports it. Database/provider/AI failures are explicit and user-visible through sanitized errors; no demo data or alternate provider is silently substituted.
 
-## Demo mode
+## Test fixtures
 
-Demo mode uses the same domain contracts and UI components with a client-side PGlite repository and deterministic demo identity. It is intentionally separate from production and is not evidence for authorization, financial persistence, Functions routing, or Azure SQL behavior.
+Production has no client-side database, demo identity, sample records, or alternate repository. CI may seed an isolated schema and create explicitly authorized Better Auth test sessions in `APP_MODE=test`; those fixtures are test-only and never activate in a production build or live runtime.

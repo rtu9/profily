@@ -11,7 +11,7 @@ import {
 } from "@app/db";
 import { cookieName } from "@app/shared";
 import azFuncPkg, { type HttpRequest as AzHttpRequest } from "@azure/functions";
-import { requireSession, sessionCookie, signSession } from "../../apps/api/src/auth";
+import { requireSession } from "../../apps/api/src/auth";
 import {
   adminModerationList,
   adminModerationVerifier,
@@ -22,6 +22,10 @@ import {
   recruiterSearch,
 } from "../../apps/api/src/functions/product";
 import { verifierProfileHandler } from "../../apps/api/src/functions/profile";
+import {
+  testSessionCookie as sessionCookie,
+  createTestSessionCookie as signSession,
+} from "../support/auth-fixture";
 
 const { HttpRequest } = azFuncPkg as unknown as {
   HttpRequest: new (init: Record<string, unknown>) => AzHttpRequest;
@@ -383,7 +387,12 @@ test("Production-backed admin flow: RBAC enforcement, moderation lists, and prof
 });
 
 test("Security & session hardening: cookie attributes, expiration, and tampering protection", async () => {
-  const token = await signSession({ identityId: "test-user-id", persona: "candidate" });
+  const identity = await new IdentityRepository().upsertGoogleIdentity({
+    googleSubject: `google-security-${randomUUID()}`,
+    email: `security-${randomUUID()}@test.local`,
+    displayName: "Security Fixture",
+  });
+  const token = await signSession({ identityId: identity.id, persona: "candidate" });
   const cookieHeader = sessionCookie(token);
 
   assert.ok(cookieHeader.includes("HttpOnly"), "Session cookie must have HttpOnly flag");

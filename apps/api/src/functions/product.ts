@@ -9,11 +9,19 @@ const CandidateSettings = z.object({
   autoApplyEnabled: z.boolean().optional(),
 });
 
+function autoApplySupported(): boolean {
+  const value = process.env.AUTO_APPLY_SUPPORT_ENABLED?.trim();
+  if (value === "true") return true;
+  if (value === "false" || !value) return false;
+  throw new Error("AUTO_APPLY_SUPPORT_ENABLED must be exactly true or false");
+}
+
 export async function candidateDashboard(request: HttpRequest) {
   try {
     const session = await requireSession(request);
     if (session.persona !== "candidate") throw new Error("forbidden");
     const database = getDatabase();
+    const supportsAutoApply = autoApplySupported();
     const profile = await database.candidateProfile.findUnique({
       where: { identityId: session.identityId },
       include: { fieldValues: true },
@@ -29,6 +37,7 @@ export async function candidateDashboard(request: HttpRequest) {
         recruiterDiscoverable = body.recruiterDiscoverable;
       }
       if (body.autoApplyEnabled !== undefined) {
+        if (body.autoApplyEnabled && !supportsAutoApply) throw new Error("auto_apply_unavailable");
         data.autoApplyEnabled = body.autoApplyEnabled;
         autoApplyEnabled = body.autoApplyEnabled;
       }
@@ -63,6 +72,7 @@ export async function candidateDashboard(request: HttpRequest) {
     return success({
       recruiterDiscoverable,
       autoApplyEnabled,
+      autoApplySupported: supportsAutoApply,
       profileCompletion: enabledFields
         ? Math.min(100, Math.round((completed / enabledFields) * 100))
         : 0,

@@ -10,13 +10,14 @@
     "start": "node -e \"throw new Error('Azure Functions are deployed through the managed Functions runtime')\""
   },
   "dependencies": {
-    "@azure/functions": "4.7.2",
     "@app/db": "0.1.0",
     "@app/domain": "0.1.0",
     "@app/integrations": "0.1.0",
     "@app/shared": "0.1.0",
-    "jose": "6.1.0",
-    "zod": "4.1.8",
-    "tsx": "4.20.5"
+    "@azure/functions": "4.7.2",
+    "@better-auth/kysely-adapter": "1.7.7",
+    "better-auth": "1.7.7",
+    "tsx": "4.20.5",
+    "zod": "4.1.8"
   }
 }

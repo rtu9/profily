@@ -27,9 +27,9 @@ const CreatePlan = z
   })
   .superRefine((value, ctx) => {
     if (value.isDefault && value.version.billingMode !== "free")
-      ctx.addIssue({ code: "custom", message: "The default fallback plan must be free" });
+      ctx.addIssue({ code: "custom", message: "The default plan must be free" });
     if (value.isDefault && value.state !== "enabled")
-      ctx.addIssue({ code: "custom", message: "The default fallback plan must be enabled" });
+      ctx.addIssue({ code: "custom", message: "The default plan must be enabled" });
   });
 
 type PlanSyncDescriptor = Pick<

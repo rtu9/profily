@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: read
+  id-token: write
 
 concurrency:
   group: production-deployment
@@ -21,12 +22,33 @@ env:
   NEXT_PUBLIC_APP_NAME: ${{ vars.NEXT_PUBLIC_APP_NAME || vars.APP_NAME }}
   NEXT_PUBLIC_APP_TAGLINE: ${{ vars.NEXT_PUBLIC_APP_TAGLINE || vars.APP_TAGLINE }}
   NEXT_PUBLIC_APP_SLUG: ${{ vars.NEXT_PUBLIC_APP_SLUG || vars.APP_SLUG }}
+  OWNER_GOOGLE_EMAIL: ${{ secrets.OWNER_GOOGLE_EMAIL }}
+  BETTER_AUTH_SECRET: ${{ secrets.BETTER_AUTH_SECRET }}
+  DATA_ENCRYPTION_KEY: ${{ secrets.DATA_ENCRYPTION_KEY }}
+  GOOGLE_CLIENT_ID: ${{ secrets.GOOGLE_CLIENT_ID }}
+  GOOGLE_CLIENT_SECRET: ${{ secrets.GOOGLE_CLIENT_SECRET }}
+  AGENTORBIT_BASE_URL: ${{ vars.AGENTORBIT_BASE_URL }}
+  AGENTORBIT_API_KEY: ${{ secrets.AGENTORBIT_API_KEY }}
+  AGENTORBIT_MODEL: ${{ vars.AGENTORBIT_MODEL }}
+  AUTO_APPLY_SUPPORT_ENABLED: ${{ vars.AUTO_APPLY_SUPPORT_ENABLED }}
+  CORS_SUPPORT_CREDENTIALS: ${{ vars.CORS_SUPPORT_CREDENTIALS }}
+  CAPTCHA_SUPPORT_ENABLED: ${{ vars.CAPTCHA_SUPPORT_ENABLED }}
+  AZURE_LOCATION: ${{ vars.AZURE_LOCATION }}
+  AZURE_SQL_ADMIN_LOGIN: ${{ secrets.AZURE_SQL_ADMIN_LOGIN }}
+  AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN: ${{ vars.AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN }}
+  WORKER_IMAGE: ${{ vars.WORKER_IMAGE }}
+  TF_STATE_AUTH_MODE: ${{ vars.TF_STATE_AUTH_MODE }}
+  TF_STATE_RESOURCE_GROUP: ${{ vars.TF_STATE_RESOURCE_GROUP }}
+  TF_STATE_STORAGE_ACCOUNT: ${{ vars.TF_STATE_STORAGE_ACCOUNT }}
+  TF_STATE_CONTAINER: ${{ vars.TF_STATE_CONTAINER }}
+  TF_STATE_KEY: ${{ vars.TF_STATE_KEY }}
+  ARM_ACCESS_KEY: ${{ secrets.ARM_ACCESS_KEY }}
 
 jobs:
   deploy:
-    name: Azure SWA production deployment
+    name: Azure production deployment
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     environment: production
 
     steps:
@@ -38,69 +60,42 @@ jobs:
         with:
           node-version-file: .node-version
 
-      - name: Verify protected deployment credentials are configured
+      - name: Authenticate to Azure with short-lived identity
+        uses: azure/login@v2
+        with:
+          client-id: ${{ secrets.AZURE_CLIENT_ID }}
+          tenant-id: ${{ secrets.AZURE_TENANT_ID }}
+          subscription-id: ${{ secrets.AZURE_SUBSCRIPTION_ID }}
+
+      - name: Verify protected deployment configuration
         shell: bash
-        env:
-          AZURE_STATIC_WEB_APPS_API_TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
         run: |
           set -euo pipefail
-          test -n "$APP_NAME" || {
-            echo "APP_NAME is not configured as a production environment variable."
-            exit 1
-          }
-          test -n "$APP_TAGLINE" || {
-            echo "APP_TAGLINE is not configured as a production environment variable."
-            exit 1
-          }
-          test -n "$APP_SLUG" || {
-            echo "APP_SLUG is not configured as a production environment variable."
-            exit 1
-          }
-          test -n "$NEXT_PUBLIC_APP_NAME" || {
-            echo "NEXT_PUBLIC_APP_NAME is not configured as a production environment variable."
-            exit 1
-          }
-          test -n "$NEXT_PUBLIC_APP_TAGLINE" || {
-            echo "NEXT_PUBLIC_APP_TAGLINE is not configured as a production environment variable."
-            exit 1
-          }
-          test -n "$NEXT_PUBLIC_APP_SLUG" || {
-            echo "NEXT_PUBLIC_APP_SLUG is not configured as a production environment variable."
-            exit 1
-          }
-          test -n "$AZURE_STATIC_WEB_APPS_API_TOKEN" || {
-            echo "AZURE_STATIC_WEB_APPS_API_TOKEN is not configured for the production environment."
-            exit 1
-          }
-          test -n "$DATABASE_URL" || {
-            echo "DATABASE_URL is not configured for the production environment."
-            exit 1
-          }
+          required=(
+            APP_NAME APP_TAGLINE APP_SLUG OWNER_GOOGLE_EMAIL BETTER_AUTH_SECRET
+            DATA_ENCRYPTION_KEY GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET
+            AGENTORBIT_BASE_URL AGENTORBIT_API_KEY AGENTORBIT_MODEL
+            AUTO_APPLY_SUPPORT_ENABLED
+            CORS_SUPPORT_CREDENTIALS CAPTCHA_SUPPORT_ENABLED
+            AZURE_LOCATION AZURE_SQL_ADMIN_LOGIN
+            AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN
+            TF_STATE_AUTH_MODE TF_STATE_RESOURCE_GROUP TF_STATE_STORAGE_ACCOUNT
+            TF_STATE_CONTAINER TF_STATE_KEY
+          )
+          for name in "${required[@]}"; do
+            test -n "${!name:-}" || { echo "$name is not configured for production."; exit 1; }
+          done
+          case "$TF_STATE_AUTH_MODE" in
+            azuread) ;;
+            access-key) test -n "${ARM_ACCESS_KEY:-}" || { echo "ARM_ACCESS_KEY is required for access-key state auth."; exit 1; } ;;
+            *) echo "TF_STATE_AUTH_MODE must be azuread or access-key."; exit 1 ;;
+          esac
+          if [[ "$AUTO_APPLY_SUPPORT_ENABLED" == "true" ]]; then
+            test -n "${WORKER_IMAGE:-}" || { echo "WORKER_IMAGE is required when auto-apply support is enabled."; exit 1; }
+          fi
 
       - name: Install dependencies
         run: npm ci
 
-      - name: Apply production Kysely SQL migrations
-        env:
-          DATABASE_URL: ${{ secrets.DATABASE_URL }}
-        run: npm run db:migrate
-
-      - name: Build production application
-        run: npm run build
-
-      - name: Package and deploy static web app and managed Functions
-        shell: bash
-        env:
-          SWA_CLI_DEPLOYMENT_TOKEN: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN }}
-        run: |
-          set -euo pipefail
-          api_directory="${RUNNER_TEMP}/${APP_SLUG}-swa-functions"
-          FUNCTION_PACKAGE_ONLY=true \
-            FUNCTION_PACKAGE_OUTPUT_DIR="$api_directory" \
-            npm run deploy:floci-functions
-          npx swa deploy apps/web/out \
-            --api-location "$api_directory" \
-            --api-language node \
-            --api-version 22 \
-            --env production
+      - name: Apply Terraform-managed production deployment
+        run: npm run deploy:azure -- --environment production

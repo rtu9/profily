@@ -16,7 +16,6 @@
     "@app/shared": "0.1.0",
     "@azure/storage-queue": "12.27.0",
     "ai": "6.0.34",
-    "google-auth-library": "10.3.0",
     "zod": "4.1.8"
   }
 }

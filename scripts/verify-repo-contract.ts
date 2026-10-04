@@ -31,7 +31,13 @@ const forbiddenBrandLiterals = [
 ];
 function walk(directory: string, visitor: (absolute: string) => void): void {
   for (const name of readdirSync(directory)) {
-    if (ignored.has(name)) continue;
+    if (
+      ignored.has(name) ||
+      name === ".terraform-ca.crt" ||
+      name.endsWith(".tfstate") ||
+      name.includes(".tfstate.")
+    )
+      continue;
     const absolute = join(directory, name);
     const stat = statSync(absolute);
     if (stat.isDirectory()) walk(absolute, visitor);
@@ -88,11 +94,16 @@ if (!existsSync(ciWorkflowPath)) {
   for (const fragment of [
     "floci/floci-az:0.13.0",
     "/_floci/health",
+    "FLOCI_AZ_BASE_URL",
     "FLOCI_AZ_SERVICES_SQL_ACCEPT_EULA=Y",
     "FLOCI_AZ_SERVICES_SQL_DATA_PLANE_PROVIDER=managed",
-    "FLOCI_AZ_SERVICES_DOCKER_NETWORK=floci-ci",
-    "docker network create floci-ci",
-    "devstoreaccount1-sql",
+    "FLOCI_AZ_SERVICES_DOCKER_NETWORK",
+    "FLOCI_SQLCMD_PATH",
+    'docker network create "$FLOCI_AZ_NETWORK_NAME"',
+    "npm run infra:floci",
+    "FLOCI_TERRAFORM_ENVIRONMENT: ci",
+    "FLOCI_AZ_TLS_ENABLED=true",
+    "npm run db:seed",
     "npm run test:e2e:floci",
     "retention-days: 1",
     "permissions:",
@@ -128,14 +139,19 @@ requireText(".env.example", [
   "NEXT_PUBLIC_X_URL=",
   "NEXT_PUBLIC_LINKEDIN_URL=",
   "NEXT_PUBLIC_DEFAULT_THEME=",
+  "BETTER_AUTH_SECRET=",
+  "GOOGLE_CLIENT_ID=",
 ]);
+requireText(".gitignore", ["DNS-PRO[FI]LY-UNTRACKED.md", "*.tfstate*", ".terraform-ca.crt"]);
 requireText("AGENTS.md", [
-  "Never push before local completion validation passes on the exact commit",
+  "never push before local completion validation passes on the exact commit",
   "npm run validate:completion",
+  "CI minutes",
 ]);
 requireText("UNIVERSAL-AGENTIC-ENGINEERING-PLAYBOOK.md", [
-  "Never push before local completion validation passes on the exact commit",
+  "never push before local completion validation passes on the exact commit",
   "npm run validate:completion",
+  "CI minutes",
 ]);
 requireText("package.json", [
   '"validate:completion": "npm run verify && npm run build && npm run verify:static && npm run test:e2e && npm run test:e2e:floci"',
@@ -169,11 +185,72 @@ requireText("apps/web/src/components/feedback-actions.tsx", [
   "https://x.com/intent/post",
   "https://www.linkedin.com/sharing/share-offsite/",
 ]);
-requireText("apps/web/src/app/candidate/page.tsx", ["NEXT_PUBLIC_APP_MODE", "candidate/dashboard"]);
-requireText("apps/web/src/app/recruiter/page.tsx", [
-  "NEXT_PUBLIC_APP_MODE",
-  "recruiter/candidates",
+requireText("apps/web/src/app/candidate/page.tsx", ['api<Dashboard>("candidate/dashboard")']);
+requireText("apps/web/src/app/recruiter/page.tsx", ["recruiter/candidates"]);
+
+requireText("apps/api/package.json", [
+  '"@better-auth/kysely-adapter": "1.7.7"',
+  '"better-auth": "1.7.7"',
 ]);
+requireText("apps/api/src/better-auth.ts", [
+  "betterAuth({",
+  "kyselyAdapter(getDatabase().raw",
+  "encryptOAuthTokens: true",
+  'storeStateStrategy: "database"',
+  'basePath: "/api/auth"',
+]);
+requireText("apps/api/src/functions/auth.ts", ['route: "auth/{*authRoute}"']);
+requireText("tests/support/auth-fixture.ts", [
+  'process.env.APP_MODE !== "test"',
+  'getEnv("BETTER_AUTH_SECRET", false)',
+  'insertInto("AuthSession"',
+]);
+requireText("infra/terraform/backend.tf", ['backend "azurerm" {}']);
+requireText("infra/terraform/versions.tf", [
+  'version = "= 5.5.0"',
+  'version = "= 2.12.0"',
+  'version = "= 3.9.1"',
+]);
+requireText("infra/terraform/main.tf", [
+  "azurerm_static_web_app_custom_domain",
+  "azurerm_container_app_job",
+  "count               = var.enable_worker ? 1 : 0",
+]);
+requireText("infra/terraform/floci/main.tf", [
+  "useFreeLimit                     = true",
+  'freeLimitExhaustionBehavior      = "AutoPause"',
+]);
+requireText("scripts/terraform.ts", ["TERRAFORM_REMOTE_STATE", '"-auto-approve"']);
+requireText("scripts/deploy-azure.ts", ["terraformBackendArgs", '"-chdir=infra/terraform"']);
+requireText(".github/workflows/deploy-production.yml", [
+  "id-token: write",
+  "npm run deploy:azure -- --environment production",
+  "AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN",
+]);
+if (deployScript.includes('"containerapp"') || deployScript.includes('"container-app"')) {
+  failures.push(
+    "scripts/deploy-azure.ts must not imperatively create the Terraform-managed worker job",
+  );
+}
+
+const activeNoDemoPaths = [
+  "apps/web/src/app/candidate/page.tsx",
+  "apps/web/src/app/recruiter/page.tsx",
+  "apps/web/src/app/billing/page.tsx",
+  "apps/web/src/app/page.tsx",
+  "apps/web/package.json",
+  "docker-compose.yml",
+];
+for (const path of activeNoDemoPaths) {
+  const text = readFileSync(join(root, path), "utf8");
+  for (const fragment of ["demoDb", "PGlite", "mode=demo", "devstoreaccount1"]) {
+    if (text.includes(fragment))
+      failures.push(`${path} contains forbidden active fallback/demo fragment: ${fragment}`);
+  }
+}
+if (readFileSync(join(root, "apps/api/package.json"), "utf8").includes('"jose"')) {
+  failures.push("apps/api/package.json must not retain the legacy JWT jose dependency");
+}
 
 const expectedCss = `@import "tailwindcss";
 @import "katex/dist/katex.min.css";

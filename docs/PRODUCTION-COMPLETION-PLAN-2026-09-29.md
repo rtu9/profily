@@ -5,7 +5,7 @@ This checklist is the working acceptance record for production hardening. Active
 ## Binding constraints
 
 - Azure-first, free-forever deployment profile: Azure Static Web Apps Free (static Next.js export + managed HTTP API where supported) and Azure SQL free offer. Do not silently introduce a paid runtime dependency.
-- Kysely is the target application database/query layer for Azure SQL. `ADR-2026-10-03-DATABASE-ACCESS-KYSELY.md` supersedes the earlier Prisma-only constraint; Prisma is transitional only until the validated migration removes it.
+- Kysely is the application database/query layer for Azure SQL. `ADR-2026-10-03-DATABASE-ACCESS-KYSELY.md` supersedes the earlier Prisma-only constraint; the validated migration removes Prisma from the active runtime and tooling.
 - Floci AZ is the single Azure-centered local/CI integration surface. Production-path CI must use Floci-managed Azure SQL and Floci-hosted Azure Functions; do not start a separate MSSQL service or bypass the serverless boundary. The web artifact under test must be the built Azure Static Web Apps-shaped export, not `next dev`.
 - GitHub Actions artifacts and test reports must use a one-day retention period.
 - Payment intake uses Razorpay; verifier payouts use RazorpayX.

@@ -8,7 +8,6 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@electric-sql/pglite": "0.3.10",
     "@app/domain": "0.1.0",
     "@app/shared": "0.1.0",
     "daisyui": "5.0.54",

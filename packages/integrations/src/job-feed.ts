@@ -106,7 +106,8 @@ export class FreeHireJobFeedProvider implements JobFeedProvider {
   readonly id = "freehire";
   private readonly baseUrl: string;
 
-  constructor(baseUrl = process.env.JOB_FEED_BASE_URL?.trim() || "https://freehire.me/api/v1") {
+  constructor(baseUrl = process.env.JOB_FEED_BASE_URL?.trim() ?? "") {
+    if (!baseUrl) throw new Error("JOB_FEED_BASE_URL_required");
     this.baseUrl = baseUrl.replace(/\/+$/, "");
   }
 

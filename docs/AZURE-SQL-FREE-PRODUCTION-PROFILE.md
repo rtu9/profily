@@ -6,7 +6,7 @@ This document defines the database operating envelope for the application's **fr
 
 ## Required Azure SQL configuration
 
-The application uses Azure SQL Database with Prisma's `sqlserver` provider. For the free-only production profile, provision an Azure SQL Database with the Azure SQL Database free offer and keep **Behavior when free limit reached** set to **Auto-pause the database until next month**.
+The application uses Azure SQL Database through the checked-in Kysely/MSSQL adapter and reviewable SQL migrations. For the free-only production profile, provision an Azure SQL Database with the Azure SQL Database free offer and keep **Behavior when free limit reached** set to **Auto-pause the database until next month**.
 
 Do not switch the production-free database to **Continue using database for additional charges**. That setting permits paid overage and, per Microsoft's free-offer documentation, cannot be reverted to the free amount with auto-pause. A deployment that requires paid overage is outside the binding free-forever footprint.
 
@@ -45,15 +45,15 @@ Accordingly:
 - monitor data growth before it approaches 32 GB; and
 - document any future requirement for stronger retention, geo-redundancy, or higher availability as a deliberate architecture change rather than silently enabling a paid feature.
 
-## Prisma/serverless behavior
+## Kysely/serverless behavior
 
-Prisma remains the only application ORM/database access layer. Serverless request handlers must reuse the process-level Prisma client rather than constructing a new client for each request. This reduces connection churn and makes best use of warm Azure Static Web Apps managed API instances while preserving the existing Prisma/SQL Server architecture.
+Serverless request handlers use the process-level Kysely/MSSQL database client and bounded Tarn pool settings rather than constructing a new client for each request. This reduces connection churn while preserving Azure SQL compatibility. Better Auth uses the Kysely adapter against the same SQL boundary.
 
-The CI database remains disposable SQL Server and must continue to run Prisma validation/migrations without requiring a paid Azure resource. Floci AZ remains the Azure-compatible emulator for Azure-facing integration paths; it does not constitute live Azure SQL validation.
+CI applies the checked-in Kysely migrations to Floci AZ's managed Azure SQL data plane without starting a separate SQL Server. Floci AZ is deterministic integration evidence; it does not constitute live Azure SQL validation.
 
 ## Production validation boundary
 
-CI can validate schema shape, migrations, Prisma client behavior, repository contracts, and degraded-state handling. It cannot prove the state of a real Azure subscription or database without credentials and a real target.
+CI can validate schema shape, migrations, Kysely repository behavior, contracts, and degraded-state handling. It cannot prove the state of a real Azure subscription or database without credentials and a real target.
 
 Before declaring live production readiness, an operator with the real Azure target must verify, without exposing secrets:
 

@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { getDatabase, IdentityRepository } from "@app/db";
 import { cookieName } from "@app/shared";
 import { expect, test } from "@playwright/test";
-import { signSession } from "../../apps/api/src/auth";
+import { createTestSessionCookie as signSession } from "../support/auth-fixture";
 import { browserOrigin } from "./browser-origin";
 
 test.describe("Production-backed E2E flows", () => {
@@ -50,7 +50,7 @@ test.describe("Production-backed E2E flows", () => {
       },
     ]);
 
-    await page.goto("/candidate?mode=production");
+    await page.goto("/candidate");
 
     await expect(page.getByRole("heading", { name: /candidate dashboard/i })).toBeVisible();
 
@@ -77,20 +77,10 @@ test.describe("Production-backed E2E flows", () => {
       "label:has-text('Auto-apply enabled') input[type='checkbox']",
     );
     await expect(autoApplyToggle).toBeVisible();
-    await expect(autoApplyToggle).not.toBeChecked();
-
-    await autoApplyToggle.click();
-    await expect(autoApplyToggle).toBeChecked();
-
-    await expect
-      .poll(
-        async () => {
-          const updated = await database.candidateProfile.findUnique({ where: { id: profile.id } });
-          return updated?.autoApplyEnabled;
-        },
-        { timeout: 10_000 },
-      )
-      .toBe(true);
+    await expect(autoApplyToggle).toBeDisabled();
+    await expect(
+      page.getByText(/auto-apply is unavailable in the configured free-only deployment/i),
+    ).toBeVisible();
 
     const fieldInput = page.locator(`input#field-${fieldDef.id}`);
     await expect(fieldInput).toBeVisible();
@@ -164,7 +154,7 @@ test.describe("Production-backed E2E flows", () => {
       },
     ]);
 
-    await page.goto("/recruiter?mode=production");
+    await page.goto("/recruiter");
 
     await expect(page.getByRole("heading", { name: /recruiter search/i })).toBeVisible();
 
@@ -355,7 +345,7 @@ test.describe("Production-backed E2E flows", () => {
     });
     await identityRepo.setPersona(candIdentity.id, "candidate");
 
-    await page.goto("/candidate?mode=production");
+    await page.goto("/candidate");
     const candAlert = page.locator("div.alert-error");
     await expect(candAlert).toBeVisible({ timeout: 10_000 });
     await expect(candAlert).toContainText(/Authentication required|unauthorized|HTTP 401/i);

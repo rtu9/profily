@@ -4,17 +4,18 @@ services:
   floci-az:
     image: ${FLOCI_AZ_IMAGE:?Set FLOCI_AZ_IMAGE in .env}
     ports:
-      - "4577:4577"
+      - "${FLOCI_AZ_PORT:?Set FLOCI_AZ_PORT in .env}:${FLOCI_AZ_PORT:?Set FLOCI_AZ_PORT in .env}"
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
-      - ./floci-data:/app/data
+      - ${FLOCI_AZ_DATA_DIRECTORY:?Set FLOCI_AZ_DATA_DIRECTORY in .env}:/app/data
     environment:
       FLOCI_AZ_STORAGE_MODE: hybrid
       FLOCI_AZ_TLS_ENABLED: "true"
-      FLOCI_AZ_HOSTNAME: floci-az
+      FLOCI_AZ_HOSTNAME: ${FLOCI_AZ_HOSTNAME:?Set FLOCI_AZ_HOSTNAME in .env}
+      FLOCI_AZ_BASE_URL: ${FLOCI_AZ_BASE_URL:?Set FLOCI_AZ_BASE_URL in .env}
       FLOCI_AZ_SERVICES_FUNCTIONS_ENABLED: "true"
     healthcheck:
-      test: ["CMD", "curl", "-fsS", "http://localhost:4577/_floci/health"]
+      test: ["CMD", "curl", "-fsS", "http://localhost:${FLOCI_AZ_PORT}/_floci/health"]
       interval: 3s
       timeout: 2s
       retries: 30
@@ -28,8 +29,8 @@ services:
       - path: .env.floci
         required: false
     environment:
-      APP_MODE: ${APP_MODE:-test}
-      AZURE_STORAGE_CONNECTION_STRING: ${AZURE_STORAGE_CONNECTION_STRING:-DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMh0==;BlobEndpoint=http://floci-az:4577/devstoreaccount1;QueueEndpoint=http://floci-az:4577/devstoreaccount1-queue;TableEndpoint=http://floci-az:4577/devstoreaccount1-table;}
+      APP_MODE: ${APP_MODE:?Set APP_MODE in .env}
+      AZURE_STORAGE_CONNECTION_STRING: ${AZURE_STORAGE_CONNECTION_STRING:?Set AZURE_STORAGE_CONNECTION_STRING in .env}
     depends_on:
       floci-az:
         condition: service_healthy

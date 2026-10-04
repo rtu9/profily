@@ -10,31 +10,22 @@ function optionalEnv(name: string): string {
   return process.env[name]?.trim() ?? "";
 }
 
-function requiredIdentityEnv(name: "APP_NAME" | "APP_SLUG"): string {
+function requiredIdentityEnv(name: "APP_NAME" | "APP_TAGLINE" | "APP_SLUG"): string {
   const value = optionalEnv(name);
-  const mode = optionalEnv("APP_MODE") || process.env.NODE_ENV || "development";
-  if (!value && mode === "production") throw new Error(`${name}_required_in_production`);
+  if (!value) throw new Error(`${name}_required`);
   return value;
 }
 
-/**
- * Product/resource identity is configuration, never a source-code brand constant.
- * Development/test fallbacks are deliberately generic; production requires an
- * explicit APP_NAME and APP_SLUG.
- */
 export function appName(): string {
-  return requiredIdentityEnv("APP_NAME") || "Application";
+  return requiredIdentityEnv("APP_NAME");
 }
 
 export function appTagline(): string {
-  const value = optionalEnv("APP_TAGLINE");
-  const mode = optionalEnv("APP_MODE") || process.env.NODE_ENV || "development";
-  if (!value && mode === "production") throw new Error("APP_TAGLINE_required_in_production");
-  return value;
+  return requiredIdentityEnv("APP_TAGLINE");
 }
 
 export function appSlug(): string {
-  return SlugSchema.parse(requiredIdentityEnv("APP_SLUG") || "app");
+  return SlugSchema.parse(requiredIdentityEnv("APP_SLUG"));
 }
 
 export function resourcePrefix(): string {
@@ -46,7 +37,7 @@ export function appCookiePrefix(): string {
   return SlugSchema.parse(explicit || appSlug());
 }
 
-export function cookieName(kind: "session" | "oauth_state"): string {
+export function cookieName(kind: "session"): string {
   return `${appCookiePrefix()}_${kind}`;
 }
 

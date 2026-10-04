@@ -8,11 +8,12 @@ No application source may hard-code a product name, deployment hostname, databas
 
 ## Database and runtime
 
-- `APP_MODE`: `production`, `test`, or `development`; production rejects demo authentication.
+- `APP_MODE`: `production`, `test`, or `development`; production requires Better Auth SSO and never enables test fixtures.
 - `DATABASE_URL`: SQL Server URL consumed by Kysely/MSSQL. Pool bounds and request/acquire timeouts are optional deployment settings.
 - `AZURE_STORAGE_CONNECTION_STRING`: Azure Queue/Blob connection for the configured environment.
 - `APPLICATION_QUEUE_NAME`, `DISCOVERY_QUEUE_NAME`, and `APPLICATION_DEAD_LETTER_QUEUE_NAME`: optional queue overrides; otherwise names derive from `RESOURCE_PREFIX`.
-- `SESSION_SECRET` and `DATA_ENCRYPTION_KEY`: required server-side secrets; generate them outside the repository.
+- `BETTER_AUTH_SECRET` and `DATA_ENCRYPTION_KEY`: required server-side secrets; generate them outside the repository. Better Auth owns Google SSO, encrypted OAuth tokens, opaque database sessions, and OAuth state.
+- `BETTER_AUTH_URL`: the canonical HTTPS origin used for SSO callbacks and trusted-origin checks. Production deployment requires it to match the configured SWA custom domain.
 - `CORS_ALLOWED_ORIGINS`: exact origin allowlist. The Azure Functions host expects a JSON array (for example, a deployment-generated array of canonical origins); the application security contract also reads comma-delimited values for local tests.
 - `CORS_SUPPORT_CREDENTIALS`: explicit Azure Functions host boolean for credentialed browser requests. Keep it enabled only when the configured exact allowlist is intentional.
 
@@ -34,6 +35,7 @@ Plan names, prices, currencies, intervals, entitlements, coupons, verifier offer
 
 - `AZURE_LOCATION`, SQL administrator bootstrap values, and other IaC inputs are deployment secrets/configuration, never source constants.
 - `AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN` is the requested custom hostname input. The value is not required for local CI and must not be copied into tracked configuration.
+- `AUTO_APPLY_SUPPORT_ENABLED` is an explicit boolean capability gate. Keep it `false` on the free-only profile unless the operator has separately enabled and validated the worker capability; no queue or browser-worker fallback is implied when it is false.
 - `NEXT_PUBLIC_API_BASE_URL` remains a relative `/api` path in the static artifact so hosting controls the Functions route.
 - `FLOCI_AZ_IMAGE` is pinned by the CI workflow and supplied locally through `.env`.
 

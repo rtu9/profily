@@ -5,7 +5,7 @@ Production behavior must succeed honestly or fail visibly. This contract applies
 ## Required behavior
 
 - Never substitute demo profiles, jobs, prices, payments, verification results, payout results, AI output or timestamps when a production dependency fails.
-- Explicit demo/test mode is allowed, but production must never switch itself into demo mode as recovery.
+- Test-only fixtures are allowed only in CI/test execution and must be explicitly gated; production has no demo-data mode and must never switch to a fixture as recovery.
 - A successful empty query is an empty state. A database/provider error is an error and must not be converted to an empty array, signed-out state or successful write.
 - Missing mandatory configuration fails closed with a useful setup/recovery path. An intentionally optional integration may show an unconfigured state, but may not claim that its operation succeeded.
 - External financial facts come only from verified Razorpay/RazorpayX evidence. Redirect parameters and client state are never authoritative.
@@ -18,7 +18,7 @@ Production behavior must succeed honestly or fail visibly. This contract applies
 
 ## Test isolation
 
-Mocks, provider simulators, synthetic identities and deterministic fake AI adapters belong only in tests or explicit demo mode. They are valid tools for proving application behavior but never live-account evidence.
+Mocks, provider simulators, the Better Auth authorized test-account fixture, and deterministic fake AI adapters belong only in CI/tests. They are valid tools for proving application behavior but never live-account evidence.
 
 For every provider boundary, cover missing configuration, malformed response, timeout, retry/replay and legitimate empty state separately. Use Floci-managed Azure SQL through Kysely for transaction, uniqueness and concurrency guarantees in deterministic CI. Use real browser execution for user-flow guarantees.
 

@@ -14,7 +14,7 @@ export function fail(code: string, message: string, details?: unknown): ApiFailu
     : { ok: false, error: { code, message, details } };
 }
 
-export const AppModeSchema = z.enum(["production", "demo", "test"]);
+export const AppModeSchema = z.enum(["production", "test", "development"]);
 export type AppMode = z.infer<typeof AppModeSchema>;
 
 export function getEnv(name: string, required = true): string {

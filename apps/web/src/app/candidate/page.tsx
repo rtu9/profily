@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Stat } from "@/components/stat";
 import { api } from "@/lib/api";
-import { demoDb } from "@/lib/demo-db";
 
 type ApplicationRow = {
   id: string;
@@ -16,6 +15,7 @@ type ApplicationRow = {
 type Dashboard = {
   recruiterDiscoverable: boolean;
   autoApplyEnabled: boolean;
+  autoApplySupported: boolean;
   profileCompletion: number;
   currentAttestations: number;
   applications: ApplicationRow[];
@@ -35,17 +35,7 @@ type CandidateProfile = {
   fieldValues: Array<{ fieldDefinitionId: string; valueText: string }>;
 };
 
-const demoMode = process.env.NEXT_PUBLIC_APP_MODE === "demo";
-
 export default function Candidate() {
-  const [isProductionMode] = useState(
-    () => typeof window !== "undefined" && window.location.search.includes("mode=production"),
-  );
-  const [isExplicitDemo] = useState(
-    () => typeof window !== "undefined" && window.location.search.includes("mode=demo"),
-  );
-  const isDemo = isExplicitDemo || (demoMode && !isProductionMode);
-
   const [data, setData] = useState<Dashboard | null>(null);
   const [definitions, setDefinitions] = useState<FieldDefinition[]>([]);
   const [values, setValues] = useState<Record<string, string>>({});
@@ -56,31 +46,6 @@ export default function Candidate() {
   const load = useCallback(async () => {
     setError("");
     try {
-      if (isDemo) {
-        const db = await demoDb();
-        const result = await db.query<{
-          id: string;
-          company: string;
-          title: string;
-          status: string;
-          applied_at: string;
-        }>("select * from application order by applied_at desc");
-        setData({
-          recruiterDiscoverable: true,
-          autoApplyEnabled: false,
-          profileCompletion: 82,
-          currentAttestations: 3,
-          applications: result.rows.map((row) => ({
-            id: row.id,
-            company: row.company,
-            title: row.title,
-            status: row.status,
-            appliedAt: row.applied_at,
-          })),
-        });
-        return;
-      }
-
       const dashboard = await api<Dashboard>("candidate/dashboard");
       const schema = await api<FieldDefinition[]>("schema");
       const profile = await api<CandidateProfile>("candidate/profile");
@@ -94,7 +59,7 @@ export default function Candidate() {
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : "Could not load dashboard");
     }
-  }, [isDemo]);
+  }, []);
 
   useEffect(() => {
     void load();
@@ -102,10 +67,6 @@ export default function Candidate() {
 
   async function updateSetting(key: "recruiterDiscoverable" | "autoApplyEnabled", value: boolean) {
     setError("");
-    if (isDemo) {
-      setData((current) => (current ? { ...current, [key]: value } : current));
-      return;
-    }
     try {
       setData(
         await api<Dashboard>("candidate/dashboard", {
@@ -119,7 +80,6 @@ export default function Candidate() {
   }
 
   async function saveField(field: FieldDefinition) {
-    if (isDemo) return;
     setSavingField(field.id);
     setError("");
     setMessage("");
@@ -210,68 +170,68 @@ export default function Candidate() {
                   type="checkbox"
                   className="toggle toggle-primary"
                   checked={data.autoApplyEnabled}
+                  disabled={!data.autoApplySupported}
                   onChange={(event) => void updateSetting("autoApplyEnabled", event.target.checked)}
                 />
                 <span className="label-text">Auto-apply enabled</span>
               </label>
               <p className="text-sm opacity-70">
-                Discoverability and auto-apply are independent. Exclusions are applied before queue
-                creation.
+                {data.autoApplySupported
+                  ? "Discoverability and auto-apply are independent. Exclusions are applied before queue creation."
+                  : "Browser auto-apply is unavailable in the configured free-only deployment. No application is queued or reported as submitted."}
               </p>
             </div>
           </div>
 
-          {!isDemo && (
-            <details className="card bg-base-200 border border-base-300" open>
-              <summary className="card-title cursor-pointer p-6">Structured profile</summary>
-              <div className="card-body pt-0 grid md:grid-cols-2 gap-4">
-                {visibleFields.map((field) => (
-                  <div key={field.id} className="form-control gap-2">
-                    <div>
-                      <label className="label-text font-medium" htmlFor={`field-${field.id}`}>
-                        {field.label}
-                        {field.state === "mandatory" ? " *" : ""}
-                      </label>
-                      <div className="text-xs opacity-60">
-                        {field.visibility.replaceAll("_", " ")}
-                      </div>
+          <details className="card bg-base-200 border border-base-300" open>
+            <summary className="card-title cursor-pointer p-6">Structured profile</summary>
+            <div className="card-body pt-0 grid md:grid-cols-2 gap-4">
+              {visibleFields.map((field) => (
+                <div key={field.id} className="form-control gap-2">
+                  <div>
+                    <label className="label-text font-medium" htmlFor={`field-${field.id}`}>
+                      {field.label}
+                      {field.state === "mandatory" ? " *" : ""}
+                    </label>
+                    <div className="text-xs opacity-60">
+                      {field.visibility.replaceAll("_", " ")}
                     </div>
-                    <input
-                      id={`field-${field.id}`}
-                      className="input input-bordered w-full"
-                      required={field.state === "mandatory"}
-                      value={values[field.id] ?? ""}
-                      onChange={(event) =>
-                        setValues((current) => ({
-                          ...current,
-                          [field.id]: event.target.value,
-                        }))
-                      }
-                      aria-describedby={field.description ? `field-help-${field.id}` : undefined}
-                    />
-                    {field.description && (
-                      <p id={`field-help-${field.id}`} className="text-xs opacity-70">
-                        {field.description}
-                      </p>
-                    )}
-                    <button
-                      type="button"
-                      className="btn btn-sm btn-outline w-fit"
-                      disabled={savingField === field.id}
-                      onClick={() => void saveField(field)}
-                    >
-                      {savingField === field.id ? "Saving…" : "Save field"}
-                    </button>
                   </div>
-                ))}
-                {visibleFields.length === 0 && (
-                  <p className="opacity-70 md:col-span-2">
-                    No profile fields are currently enabled by the administrator.
-                  </p>
-                )}
-              </div>
-            </details>
-          )}
+                  <input
+                    id={`field-${field.id}`}
+                    className="input input-bordered w-full"
+                    required={field.state === "mandatory"}
+                    value={values[field.id] ?? ""}
+                    onChange={(event) =>
+                      setValues((current) => ({
+                        ...current,
+                        [field.id]: event.target.value,
+                      }))
+                    }
+                    aria-describedby={field.description ? `field-help-${field.id}` : undefined}
+                  />
+                  {field.description && (
+                    <p id={`field-help-${field.id}`} className="text-xs opacity-70">
+                      {field.description}
+                    </p>
+                  )}
+                  <button
+                    type="button"
+                    className="btn btn-sm btn-outline w-fit"
+                    disabled={savingField === field.id}
+                    onClick={() => void saveField(field)}
+                  >
+                    {savingField === field.id ? "Saving…" : "Save field"}
+                  </button>
+                </div>
+              ))}
+              {visibleFields.length === 0 && (
+                <p className="opacity-70 md:col-span-2">
+                  No profile fields are currently enabled by the administrator.
+                </p>
+              )}
+            </div>
+          </details>
 
           <div className="overflow-x-auto">
             <table className="table table-zebra">

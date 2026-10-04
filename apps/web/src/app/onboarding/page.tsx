@@ -22,8 +22,55 @@ export default function Onboarding() {
   const apiBase = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").replace(/\/$/, "");
 
   useEffect(() => {
-    setVerifierSetup(new URLSearchParams(window.location.search).get("complete") === "verifier");
+    const params = new URLSearchParams(window.location.search);
+    setVerifierSetup(params.get("complete") === "verifier");
+    const returnedPersona = params.get("persona");
+    if (
+      returnedPersona !== "candidate" &&
+      returnedPersona !== "recruiter" &&
+      returnedPersona !== "verifier"
+    ) {
+      return;
+    }
+    setSaving(true);
+    void api<{ destination: string }>("auth/persona", {
+      method: "POST",
+      body: JSON.stringify({ persona: returnedPersona }),
+    })
+      .then((result) => window.location.assign(result.destination))
+      .catch((cause) => {
+        setError(cause instanceof Error ? cause.message : "Could not finish sign-in");
+        setSaving(false);
+      });
   }, []);
+
+  async function startGoogleSignIn() {
+    if (!role) return;
+    setSaving(true);
+    setError("");
+    try {
+      const response = await fetch(`${apiBase}/auth/sign-in/social`, {
+        method: "POST",
+        credentials: "include",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          provider: "google",
+          callbackURL: `${window.location.origin}/onboarding?persona=${encodeURIComponent(role)}`,
+        }),
+      });
+      const body = (await response.json().catch(() => null)) as {
+        url?: string;
+        error?: { message?: string };
+      } | null;
+      if (!response.ok || !body?.url) {
+        throw new Error(body?.error?.message ?? `HTTP ${response.status}`);
+      }
+      window.location.assign(body.url);
+    } catch (cause) {
+      setError(cause instanceof Error ? cause.message : "Could not start Google sign-in");
+      setSaving(false);
+    }
+  }
 
   async function saveVerifier(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -111,7 +158,8 @@ export default function Onboarding() {
     <div className="max-w-3xl mx-auto p-4 sm:p-6">
       <h1 className="text-3xl sm:text-4xl font-bold mb-2">Choose your account role</h1>
       <p className="opacity-70 mb-6">
-        One Google identity can have exactly one role. This choice is permanent for that identity.
+        Sign in with Google through the protected SSO boundary. One identity can have exactly one
+        role, and this choice is permanent for that identity.
       </p>
       <div className="grid sm:grid-cols-3 gap-3">
         {(["candidate", "recruiter", "verifier"] as Persona[]).map((persona) => (
@@ -128,7 +176,7 @@ export default function Onboarding() {
               <h2 className="card-title capitalize">{persona}</h2>
               <p>
                 {persona === "candidate"
-                  ? "Be discovered and optionally auto-apply."
+                  ? "Be discovered and use application automation when the deployment enables it."
                   : persona === "recruiter"
                     ? "Search and contact eligible candidates after approval."
                     : "Verify consented profile claims after approval."}
@@ -139,17 +187,24 @@ export default function Onboarding() {
       </div>
       <div className="alert alert-warning mt-6">
         <span>
-          Google access is used for sign-in and, when configured and approved, Gmail-backed
-          application or communication workflows.
+          Google access is limited to SSO identity scopes. Application and communication actions
+          require their own configured, authorized provider boundaries.
         </span>
       </div>
-      <a
+      {error && (
+        <div className="alert alert-error mt-6" role="alert">
+          <span>{error}</span>
+        </div>
+      )}
+      <button
+        type="button"
         className={`btn btn-primary mt-6 ${!role ? "btn-disabled" : ""}`}
         aria-disabled={!role}
-        href={role ? `${apiBase}/auth/google/start?persona=${encodeURIComponent(role)}` : undefined}
+        disabled={!role || saving}
+        onClick={() => void startGoogleSignIn()}
       >
-        Continue with Google
-      </a>
+        {saving ? "Connecting…" : "Continue with Google"}
+      </button>
     </div>
   );
 }

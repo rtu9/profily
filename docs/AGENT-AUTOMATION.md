@@ -6,7 +6,7 @@ Learn once where safe, execute deterministically many times. AI is a constrained
 
 ## Cycle pipeline
 
-A synchronization cycle fetches currently active roles through the configured `JobFeedProvider` and creates a frozen role snapshot. FreeHire is the default v1 provider. Each role is canonicalized/deduplicated and its description is deterministically normalized into filters first: casing/punctuation/dash normalization, skill aliases, location/mode dictionaries, employment type, salary ranges, work authorization, education and year-of-experience ranges (for example `0-2` means minimum experience 0 and maximum 2 when context says years). Candidate YOE is calculated from non-overlapping employment intervals.
+A synchronization cycle fetches currently active roles through the configured `JobFeedProvider` and creates a frozen role snapshot. The provider ID and base URL are required configuration; no source-level provider default or legacy fallback is allowed. Each role is canonicalized/deduplicated and its description is deterministically normalized into filters first: casing/punctuation/dash normalization, skill aliases, location/mode dictionaries, employment type, salary ranges, work authorization, education and year-of-experience ranges (for example `0-2` means minimum experience 0 and maximum 2 when context says years). Candidate YOE is calculated from non-overlapping employment intervals.
 
 If deterministic extraction has low confidence for an allowed job-related field, AgentOrbit may propose structured filter values. The server validates each proposed field/value against the admin schema and protected-field policy. AI can never introduce a protected recruiter/matching filter.
 

@@ -2,7 +2,6 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
-import { type DemoPlan, demoDb } from "@/lib/demo-db";
 
 type Audience = "candidate" | "recruiter";
 type PublicPlan = {
@@ -40,31 +39,6 @@ function formatPrice(plan: PublicPlan): string {
   return `${amount} / ${count === 1 ? unit.toLowerCase() : `${count} ${unit.toLowerCase()}s`}`;
 }
 
-function fromDemo(row: DemoPlan): PublicPlan {
-  return {
-    id: row.id,
-    key: row.id,
-    audience: row.audience,
-    displayName: row.display_name,
-    description: row.description,
-    state: row.state,
-    isDefault: row.billing_mode === "free",
-    purchasable: false,
-    version: {
-      id: `${row.id}-v1`,
-      version: 1,
-      billingMode: row.billing_mode,
-      amountMinor: Number(row.amount_minor),
-      currency: row.currency,
-      intervalUnit: row.interval_unit,
-      intervalCount: row.interval_count === null ? null : Number(row.interval_count),
-      trialPeriodDays: Number(row.trial_days),
-      accessDurationDays: null,
-      entitlements: {},
-    },
-  };
-}
-
 export default function Billing() {
   const [audience, setAudience] = useState<Audience>("candidate");
   const [plans, setPlans] = useState<PublicPlan[]>([]);
@@ -72,21 +46,11 @@ export default function Billing() {
   const [loading, setLoading] = useState(true);
   const [checkingOut, setCheckingOut] = useState<string | null>(null);
   const [couponCode, setCouponCode] = useState("");
-  const demoMode = process.env.NEXT_PUBLIC_APP_MODE === "demo";
-
   useEffect(() => {
     let active = true;
     setLoading(true);
     setError("");
     const load = async () => {
-      if (demoMode) {
-        const db = await demoDb();
-        const result = await db.query<DemoPlan>(
-          "SELECT * FROM commercial_plan WHERE audience = $1 ORDER BY amount_minor ASC",
-          [audience],
-        );
-        return result.rows.map(fromDemo);
-      }
       return api<PublicPlan[]>(`billing/plans?audience=${audience}`);
     };
     void load()
@@ -102,7 +66,7 @@ export default function Billing() {
     return () => {
       active = false;
     };
-  }, [audience, demoMode]);
+  }, [audience]);
 
   const sortedPlans = useMemo(
     () => [...plans].sort((a, b) => Number(b.isDefault) - Number(a.isDefault)),
@@ -110,7 +74,7 @@ export default function Billing() {
   );
 
   async function checkout(plan: PublicPlan) {
-    if (demoMode || !plan.purchasable || plan.version.billingMode === "free") return;
+    if (!plan.purchasable || plan.version.billingMode === "free") return;
     setCheckingOut(plan.id);
     setError("");
     try {
@@ -155,23 +119,16 @@ export default function Billing() {
           </button>
         </fieldset>
       </div>
-      {demoMode && (
-        <div className="alert">
-          <span>Demo mode uses client-side SQL. Checkout is intentionally disabled.</span>
-        </div>
-      )}
-      {!demoMode && (
-        <label className="form-control max-w-sm">
-          <span className="label-text">Coupon code (optional)</span>
-          <input
-            className="input input-bordered"
-            maxLength={16}
-            value={couponCode}
-            onChange={(event) => setCouponCode(event.target.value.toUpperCase())}
-            placeholder="Enter code"
-          />
-        </label>
-      )}
+      <label className="form-control max-w-sm">
+        <span className="label-text">Coupon code (optional)</span>
+        <input
+          className="input input-bordered"
+          maxLength={16}
+          value={couponCode}
+          onChange={(event) => setCouponCode(event.target.value.toUpperCase())}
+          placeholder="Enter code"
+        />
+      </label>
       {error && (
         <div className="alert alert-error">
           <span>{error}</span>
@@ -211,7 +168,7 @@ export default function Billing() {
                     <button
                       type="button"
                       className="btn btn-primary"
-                      disabled={demoMode || !plan.purchasable || checkingOut === plan.id}
+                      disabled={!plan.purchasable || checkingOut === plan.id}
                       onClick={() => void checkout(plan)}
                     >
                       {checkingOut === plan.id

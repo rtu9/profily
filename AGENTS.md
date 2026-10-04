@@ -37,7 +37,7 @@ Before editing, inspect the current `main` head, affected files, latest CI run, 
 - AgentOrbit is the current AI gateway through an OpenAI-compatible application abstraction. Keep provider/model/base URL configuration behind an application-owned AI port. Do not add LiteLLM.
 - AI, payment, payout, database, and cloud configuration required in production must fail closed with explicit actionable errors. Never substitute dummy data, demo data, synthetic success, or a legacy provider.
 - Azure Static Web Apps managed API work must remain bounded HTTP request/response work. If browser automation cannot truthfully execute inside the free-only SWA profile, keep that capability behind a replaceable boundary and fail visibly rather than silently introducing paid compute.
-- Demo behavior may exist only behind explicit demo/test entry points. Production must never fall back to demo/mock/test behavior.
+- Test fixtures may exist only behind explicit test entry points. Production must never fall back to demo/mock/test behavior.
 
 ## Floci AZ validation contract
 
@@ -53,7 +53,7 @@ Before editing, inspect the current `main` head, affected files, latest CI run, 
 ## Delivery discipline
 
 - Work in small coherent increments. Each increment contains implementation, focused tests, and evidence/doc updates that belong together.
-- Never push before local completion validation passes on the exact commit. Run `npm run validate:completion` from this workspace and inspect its complete result before using `git push`; a remote CI run is post-push evidence, not a substitute for this local gate.
+- With CI minutes constrained, never push before local completion validation passes on the exact commit. Run `npm run validate:completion` from this workspace and inspect its complete result before using `git push`; a remote CI run is post-push evidence, not a substitute for this local gate.
 - Do not check a production-plan box before the required validation has actually passed on the relevant commit. Record run IDs/receipts where practical.
 - Do not weaken assertions, skip required jobs, convert failures to warnings, or fabricate provider/cloud evidence to get green CI.
 - After an affected increment, run the repository contract, lint, typecheck, relevant unit/contract tests, production build, and affected Playwright/Floci paths. The full GitHub Actions gate is required before calling an increment validated.

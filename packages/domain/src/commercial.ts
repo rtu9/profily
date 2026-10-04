@@ -64,7 +64,7 @@ export const PlanVersionInputSchema = z
     if (value.billingMode === "free" && value.accessDurationDays !== null)
       ctx.addIssue({
         code: "custom",
-        message: "Free fallback plans do not use a one-time access duration",
+        message: "Default free plans do not use a one-time access duration",
       });
   });
 export type PlanVersionInput = z.infer<typeof PlanVersionInputSchema>;

@@ -36,7 +36,7 @@ npm run build
 
 The final Playwright gate requires the built static export, a running Floci AZ Functions service, and Floci-managed Azure SQL. Run `npm run test:e2e:floci` only with those services provisioned; it must fail when required configuration is absent rather than switching to a mock or direct API server. CI provisions that topology in `.github/workflows/ci.yml`.
 
-Demo mode is an explicitly separate, client-side PGlite showcase and is never production evidence.
+CI-only Better Auth authorization fixtures and schema seed data are never production behavior or production evidence.
 
 ## Azure deployment
 

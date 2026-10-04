@@ -99,6 +99,13 @@ function required(name: string): string {
   return value;
 }
 
+function requiredBoolean(name: string): boolean {
+  const value = required(name).toLowerCase();
+  if (value !== "true" && value !== "false")
+    throw new Error(`${name} must be exactly true or false`);
+  return value === "true";
+}
+
 function optionalInt(name: string, fallback: number, min: number, max: number): number {
   const raw = process.env[name]?.trim();
   if (!raw) return fallback;
@@ -108,14 +115,34 @@ function optionalInt(name: string, fallback: number, min: number, max: number): 
   return value;
 }
 
-function tfArgs(options: CliOptions): string[] {
+function optionalNumber(name: string, fallback: number, min: number, max: number): number {
+  const raw = process.env[name]?.trim();
+  if (!raw) return fallback;
+  const value = Number(raw);
+  if (!Number.isFinite(value) || value < min || value > max)
+    throw new Error(`${name} must be a number between ${min} and ${max}`);
+  return value;
+}
+
+function optionalText(name: string, fallback: string): string {
+  return process.env[name]?.trim() || fallback;
+}
+
+function tfArgs(
+  options: CliOptions,
+  enableWorker: boolean,
+  customDomain: string | undefined,
+): string[] {
   const prefix = process.env.RESOURCE_PREFIX?.trim() || required("APP_SLUG");
   const location = required("AZURE_LOCATION");
   return [
+    `-var=application_name=${required("APP_NAME")}`,
     `-var=resource_prefix=${prefix}`,
     `-var=environment=${options.environment}`,
     `-var=location=${location}`,
     `-var=sql_admin_login=${required("AZURE_SQL_ADMIN_LOGIN")}`,
+    `-var=enable_worker=${enableWorker}`,
+    ...(customDomain ? [`-var=static_web_app_custom_domain=${customDomain}`] : []),
   ];
 }
 
@@ -123,6 +150,24 @@ function terraformOutputs(): TerraformOutputs {
   return JSON.parse(
     capture("terraform", ["-chdir=infra/terraform", "output", "-json"]),
   ) as TerraformOutputs;
+}
+
+function terraformBackendArgs(): string[] {
+  const authMode = required("TF_STATE_AUTH_MODE");
+  if (authMode !== "azuread" && authMode !== "access-key") {
+    throw new Error("TF_STATE_AUTH_MODE must be azuread or access-key");
+  }
+  if (authMode === "access-key") required("ARM_ACCESS_KEY");
+  return [
+    "-reconfigure",
+    `-backend-config=resource_group_name=${required("TF_STATE_RESOURCE_GROUP")}`,
+    `-backend-config=storage_account_name=${required("TF_STATE_STORAGE_ACCOUNT")}`,
+    `-backend-config=container_name=${required("TF_STATE_CONTAINER")}`,
+    `-backend-config=key=${required("TF_STATE_KEY")}`,
+    ...(authMode === "azuread"
+      ? ["-backend-config=use_azuread_auth=true", "-backend-config=use_cli=true"]
+      : []),
+  ];
 }
 
 function output(outputs: TerraformOutputs, key: string): string {
@@ -153,19 +198,10 @@ function ensurePublicBuildEnv(): void {
   process.env.APP_MODE = "production";
 }
 
-function ensureContainerAppExtension(): void {
-  const exists =
-    spawnSync("az", ["extension", "show", "--name", "containerapp", "--output", "none"], {
-      stdio: "ignore",
-    }).status === 0;
-  if (!exists) run("az", ["extension", "add", "--name", "containerapp", "--upgrade", "--yes"]);
-  else run("az", ["extension", "update", "--name", "containerapp"], { quiet: true });
-}
-
-function ensureAzureProviders(): void {
+function ensureAzureProviders(enableWorker: boolean): void {
   for (const namespace of [
-    "Microsoft.App",
-    "Microsoft.OperationalInsights",
+    ...(enableWorker ? ["Microsoft.App"] : []),
+    ...(enableWorker ? ["Microsoft.OperationalInsights"] : []),
     "Microsoft.Storage",
     "Microsoft.Sql",
     "Microsoft.Web",
@@ -176,16 +212,19 @@ function ensureAzureProviders(): void {
   }
 }
 
-function configureStaticWebApp(outputs: TerraformOutputs): void {
+function configureStaticWebApp(
+  outputs: TerraformOutputs,
+  enableWorker: boolean,
+  customDomain: string | undefined,
+): void {
   const name = output(outputs, "static_web_app_name");
   const resourceGroup = output(outputs, "resource_group_name");
   const hostname = output(outputs, "static_web_app_hostname");
-  const customDomain = process.env.AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN?.trim();
   const origin = `https://${customDomain || hostname}`;
-  const redirectUri = `${origin}/api/auth/google/callback`;
+  const redirectUri = `${origin}/api/auth/callback/google`;
   const configuredCorsOrigins = process.env.CORS_ALLOWED_ORIGINS?.trim();
   const corsOrigins = configuredCorsOrigins || JSON.stringify([origin]);
-  const corsCredentials = process.env.CORS_SUPPORT_CREDENTIALS?.trim() || "true";
+  const corsCredentials = required("CORS_SUPPORT_CREDENTIALS");
 
   const settings: Record<string, string> = {
     APP_MODE: "production",
@@ -195,10 +234,11 @@ function configureStaticWebApp(outputs: TerraformOutputs): void {
     RESOURCE_PREFIX: process.env.RESOURCE_PREFIX?.trim() || required("APP_SLUG"),
     APP_COOKIE_PREFIX: process.env.APP_COOKIE_PREFIX?.trim() || required("APP_SLUG"),
     APP_ORIGIN: origin,
+    BETTER_AUTH_URL: origin,
     CORS_ALLOWED_ORIGINS: corsOrigins,
     CORS_SUPPORT_CREDENTIALS: corsCredentials,
     OWNER_GOOGLE_EMAIL: required("OWNER_GOOGLE_EMAIL"),
-    SESSION_SECRET: required("SESSION_SECRET"),
+    BETTER_AUTH_SECRET: required("BETTER_AUTH_SECRET"),
     DATA_ENCRYPTION_KEY: required("DATA_ENCRYPTION_KEY"),
     DATABASE_URL: output(outputs, "database_url"),
     AZURE_STORAGE_CONNECTION_STRING: output(outputs, "storage_connection_string"),
@@ -208,16 +248,11 @@ function configureStaticWebApp(outputs: TerraformOutputs): void {
     GOOGLE_CLIENT_ID: required("GOOGLE_CLIENT_ID"),
     GOOGLE_CLIENT_SECRET: required("GOOGLE_CLIENT_SECRET"),
     GOOGLE_REDIRECT_URI: redirectUri,
-    GOOGLE_GMAIL_SCOPE:
-      process.env.GOOGLE_GMAIL_SCOPE?.trim() || "https://www.googleapis.com/auth/gmail.modify",
     AGENTORBIT_BASE_URL: required("AGENTORBIT_BASE_URL"),
     AGENTORBIT_API_KEY: required("AGENTORBIT_API_KEY"),
     AGENTORBIT_MODEL: required("AGENTORBIT_MODEL"),
-    AGENTORBIT_MODEL_STANDARD:
-      process.env.AGENTORBIT_MODEL_STANDARD?.trim() || required("AGENTORBIT_MODEL"),
-    AGENTORBIT_MODEL_PREMIUM:
-      process.env.AGENTORBIT_MODEL_PREMIUM?.trim() || required("AGENTORBIT_MODEL"),
-    CAPTCHA_SUPPORT_ENABLED: "false",
+    CAPTCHA_SUPPORT_ENABLED: required("CAPTCHA_SUPPORT_ENABLED"),
+    AUTO_APPLY_SUPPORT_ENABLED: String(enableWorker),
   };
 
   run("az", [
@@ -295,189 +330,38 @@ function buildAndPushWorker(): WorkerImageInfo {
   return { image, registry: dockerRegistryAuth(image) };
 }
 
-function configureWorkerJob(outputs: TerraformOutputs, imageInfo: WorkerImageInfo): void {
-  const resourceGroup = output(outputs, "resource_group_name");
-  const environment = output(outputs, "container_app_environment_name");
-  const jobName = output(outputs, "worker_job_name");
-  const storageAccount = output(outputs, "storage_account_name");
-  const applicationQueue = output(outputs, "application_queue_name");
-  const deadQueue = output(outputs, "application_dead_letter_queue_name");
-  const maxExecutions = optionalInt("WORKER_MAX_EXECUTIONS", 1, 1, 100);
-  const pollingInterval = optionalInt("WORKER_POLLING_INTERVAL_SECONDS", 30, 10, 300);
-  const replicaTimeout = optionalInt("WORKER_REPLICA_TIMEOUT_SECONDS", 180, 30, 1800);
-  const visibility = optionalInt("WORKER_QUEUE_VISIBILITY_SECONDS", 660, 30, 3600);
-  const maxAttempts = optionalInt("WORKER_MAX_QUEUE_ATTEMPTS", 4, 1, 20);
+function configureWorkerTerraformVariables(imageInfo: WorkerImageInfo): void {
+  process.env.TF_VAR_worker_image = imageInfo.image;
+  process.env.TF_VAR_worker_max_executions = String(
+    optionalInt("WORKER_MAX_EXECUTIONS", 1, 1, 100),
+  );
+  process.env.TF_VAR_worker_polling_interval_seconds = String(
+    optionalInt("WORKER_POLLING_INTERVAL_SECONDS", 30, 10, 300),
+  );
+  process.env.TF_VAR_worker_replica_timeout_seconds = String(
+    optionalInt("WORKER_REPLICA_TIMEOUT_SECONDS", 180, 30, 1800),
+  );
+  process.env.TF_VAR_worker_cpu = String(optionalNumber("WORKER_CPU", 0.5, 0.25, 2));
+  process.env.TF_VAR_worker_memory = optionalText("WORKER_MEMORY", "1Gi");
+  process.env.TF_VAR_worker_queue_visibility_seconds = String(
+    optionalInt("WORKER_QUEUE_VISIBILITY_SECONDS", 660, 30, 3600),
+  );
+  process.env.TF_VAR_worker_max_queue_attempts = String(
+    optionalInt("WORKER_MAX_QUEUE_ATTEMPTS", 4, 1, 20),
+  );
   const retryBase = optionalInt("WORKER_RETRY_BASE_SECONDS", 60, 1, 3600);
-  const retryMax = optionalInt("WORKER_RETRY_MAX_SECONDS", 1800, retryBase, 86400);
-  const exists =
-    spawnSync(
-      "az",
-      [
-        "containerapp",
-        "job",
-        "show",
-        "--name",
-        jobName,
-        "--resource-group",
-        resourceGroup,
-        "--output",
-        "none",
-      ],
-      { stdio: "ignore" },
-    ).status === 0;
-
-  const envVars = [
-    "APP_MODE=production",
-    `APP_NAME=${required("APP_NAME")}`,
-    `APP_SLUG=${required("APP_SLUG")}`,
-    `RESOURCE_PREFIX=${process.env.RESOURCE_PREFIX?.trim() || required("APP_SLUG")}`,
-    "DATABASE_URL=secretref:database-url",
-    "AZURE_STORAGE_CONNECTION_STRING=secretref:storage-connection",
-    `APPLICATION_QUEUE_NAME=${applicationQueue}`,
-    `APPLICATION_DEAD_LETTER_QUEUE_NAME=${deadQueue}`,
-    `WORKER_QUEUE_VISIBILITY_SECONDS=${visibility}`,
-    `WORKER_MAX_QUEUE_ATTEMPTS=${maxAttempts}`,
-    `WORKER_RETRY_BASE_SECONDS=${retryBase}`,
-    `WORKER_RETRY_MAX_SECONDS=${retryMax}`,
-    "CAPTCHA_SUPPORT_ENABLED=false",
-  ];
-
-  if (!exists) {
-    run("az", [
-      "containerapp",
-      "job",
-      "create",
-      "--name",
-      jobName,
-      "--resource-group",
-      resourceGroup,
-      "--environment",
-      environment,
-      "--trigger-type",
-      "Event",
-      "--replica-timeout",
-      String(replicaTimeout),
-      "--replica-retry-limit",
-      "0",
-      "--replica-completion-count",
-      "1",
-      "--parallelism",
-      "1",
-      "--polling-interval",
-      String(pollingInterval),
-      "--min-executions",
-      "0",
-      "--max-executions",
-      String(maxExecutions),
-      "--scale-rule-name",
-      "application-queue",
-      "--scale-rule-type",
-      "azure-queue",
-      "--scale-rule-metadata",
-      `accountName=${storageAccount}`,
-      `queueName=${applicationQueue}`,
-      "queueLength=1",
-      "cloud=AzurePublicCloud",
-      "--scale-rule-auth",
-      "connection=storage-connection",
-      "--image",
-      imageInfo.image,
-      "--cpu",
-      process.env.WORKER_CPU?.trim() || "0.5",
-      "--memory",
-      process.env.WORKER_MEMORY?.trim() || "1.0Gi",
-      ...(imageInfo.registry
-        ? [
-            "--registry-server",
-            imageInfo.registry.server,
-            "--registry-username",
-            imageInfo.registry.username,
-            "--registry-password",
-            imageInfo.registry.password,
-          ]
-        : []),
-      "--secrets",
-      `storage-connection=${output(outputs, "storage_connection_string")}`,
-      `database-url=${output(outputs, "database_url")}`,
-      "--env-vars",
-      ...envVars,
-      "--output",
-      "none",
-    ]);
+  process.env.TF_VAR_worker_retry_base_seconds = String(retryBase);
+  process.env.TF_VAR_worker_retry_max_seconds = String(
+    optionalInt("WORKER_RETRY_MAX_SECONDS", 1800, retryBase, 86400),
+  );
+  if (imageInfo.registry) {
+    process.env.TF_VAR_worker_registry_server = imageInfo.registry.server;
+    process.env.TF_VAR_worker_registry_username = imageInfo.registry.username;
+    process.env.TF_VAR_worker_registry_password = imageInfo.registry.password;
   } else {
-    run("az", [
-      "containerapp",
-      "job",
-      "secret",
-      "set",
-      "--name",
-      jobName,
-      "--resource-group",
-      resourceGroup,
-      "--secrets",
-      `storage-connection=${output(outputs, "storage_connection_string")}`,
-      `database-url=${output(outputs, "database_url")}`,
-      "--output",
-      "none",
-    ]);
-    if (imageInfo.registry) {
-      run("az", [
-        "containerapp",
-        "job",
-        "registry",
-        "set",
-        "--name",
-        jobName,
-        "--resource-group",
-        resourceGroup,
-        "--server",
-        imageInfo.registry.server,
-        "--username",
-        imageInfo.registry.username,
-        "--password",
-        imageInfo.registry.password,
-        "--output",
-        "none",
-      ]);
-    }
-    run("az", [
-      "containerapp",
-      "job",
-      "update",
-      "--name",
-      jobName,
-      "--resource-group",
-      resourceGroup,
-      "--image",
-      imageInfo.image,
-      "--replica-timeout",
-      String(replicaTimeout),
-      "--replica-retry-limit",
-      "0",
-      "--parallelism",
-      "1",
-      "--polling-interval",
-      String(pollingInterval),
-      "--min-executions",
-      "0",
-      "--max-executions",
-      String(maxExecutions),
-      "--scale-rule-name",
-      "application-queue",
-      "--scale-rule-type",
-      "azure-queue",
-      "--scale-rule-metadata",
-      `accountName=${storageAccount}`,
-      `queueName=${applicationQueue}`,
-      "queueLength=1",
-      "cloud=AzurePublicCloud",
-      "--scale-rule-auth",
-      "connection=storage-connection",
-      "--replace-env-vars",
-      ...envVars,
-      "--output",
-      "none",
-    ]);
+    delete process.env.TF_VAR_worker_registry_server;
+    delete process.env.TF_VAR_worker_registry_username;
+    delete process.env.TF_VAR_worker_registry_password;
   }
 }
 
@@ -543,6 +427,12 @@ async function main(): Promise<void> {
   const options = parseArgs(process.argv.slice(2));
   loadEnvFile(resolve(options.envFile));
   ensurePublicBuildEnv();
+  const enableWorker = requiredBoolean("AUTO_APPLY_SUPPORT_ENABLED");
+  const configuredCustomDomain = process.env.AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN?.trim();
+  const customDomain =
+    options.environment === "production"
+      ? required("AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN")
+      : configuredCustomDomain || undefined;
 
   for (const command of ["node", "npm", "git", "az", "docker", "terraform"]) {
     if (!commandExists(command))
@@ -550,8 +440,7 @@ async function main(): Promise<void> {
   }
 
   run("az", ["account", "show", "--output", "none"], { quiet: true });
-  ensureContainerAppExtension();
-  ensureAzureProviders();
+  ensureAzureProviders(enableWorker);
 
   // Bootstrap/runtime secrets are supplied through the deployment environment.
   for (const name of [
@@ -559,17 +448,20 @@ async function main(): Promise<void> {
     "APP_TAGLINE",
     "APP_SLUG",
     "OWNER_GOOGLE_EMAIL",
-    "SESSION_SECRET",
+    "BETTER_AUTH_SECRET",
     "DATA_ENCRYPTION_KEY",
     "GOOGLE_CLIENT_ID",
     "GOOGLE_CLIENT_SECRET",
     "AGENTORBIT_BASE_URL",
     "AGENTORBIT_API_KEY",
     "AGENTORBIT_MODEL",
+    "CORS_SUPPORT_CREDENTIALS",
+    "CAPTCHA_SUPPORT_ENABLED",
     "AZURE_LOCATION",
     "AZURE_SQL_ADMIN_LOGIN",
   ])
     required(name);
+  if (enableWorker) required("WORKER_IMAGE");
 
   if (!options.skipQualityGates) {
     run("npm", ["run", "contract"]);
@@ -579,14 +471,17 @@ async function main(): Promise<void> {
   }
   run("npm", ["run", "build"]);
   ensureDatabaseMigrationExists();
+  const imageInfo = enableWorker ? buildAndPushWorker() : undefined;
+  if (imageInfo) configureWorkerTerraformVariables(imageInfo);
 
-  run("terraform", ["-chdir=infra/terraform", "init", "-input=false"]);
+  const backendArgs = terraformBackendArgs();
+  run("terraform", ["-chdir=infra/terraform", "init", "-input=false", ...backendArgs]);
   run("terraform", ["-chdir=infra/terraform", "validate"]);
   run("terraform", [
     "-chdir=infra/terraform",
     "plan",
     "-input=false",
-    ...tfArgs(options),
+    ...tfArgs(options, enableWorker, customDomain),
     ...(options.dryRun ? [] : ["-out=.deploy.tfplan"]),
   ]);
   if (options.dryRun) {
@@ -609,9 +504,7 @@ async function main(): Promise<void> {
     run("npm", ["run", "db:migrate"]);
   });
 
-  const imageInfo = buildAndPushWorker();
-  configureWorkerJob(outputs, imageInfo);
-  configureStaticWebApp(outputs);
+  configureStaticWebApp(outputs, enableWorker, customDomain);
   const apiDirectory = packageFunctionsForStaticWebApps();
 
   try {
@@ -650,7 +543,6 @@ async function main(): Promise<void> {
   }
 
   const hostname = output(outputs, "static_web_app_hostname");
-  const customDomain = process.env.AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN?.trim();
   const publicHostnames = [...new Set([customDomain, hostname].filter(Boolean))] as string[];
   for (const publicHostname of publicHostnames) {
     const health = await fetch(`https://${publicHostname}/api/health`, {
@@ -663,7 +555,7 @@ async function main(): Promise<void> {
   }
   const canonicalHostname = customDomain || hostname;
   console.log(`\nDeployment complete: https://${canonicalHostname}`);
-  console.log(`Google OAuth redirect URI: https://${canonicalHostname}/api/auth/google/callback`);
+  console.log(`Google OAuth redirect URI: https://${canonicalHostname}/api/auth/callback/google`);
 }
 
 main().catch((error) => {

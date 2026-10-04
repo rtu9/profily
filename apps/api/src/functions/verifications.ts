@@ -170,8 +170,8 @@ app.http("verification-ticket-create", {
           setting("verification.requesterCanSetDeadline"),
           setting("verification.defaultDeadlineHours"),
         ]);
-      // Currency-specific policy always wins over the global fallback even if the
-      // global policy was created more recently. Quotes snapshot the chosen result.
+      // Currency-specific policy always wins over the inherited global policy even if
+      // the global policy was created more recently. Quotes snapshot the chosen result.
       const policy = specificPolicy ?? globalPolicy;
       const quote = calculateVerificationQuote({
         unitPriceMinor: offering.unitPriceMinor,

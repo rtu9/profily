@@ -1,53 +1,24 @@
-import { getDatabase } from "@app/db";
-import { cookieName, getEnv } from "@app/shared";
+import { getDatabase, IdentityRepository } from "@app/db";
 import type { HttpRequest } from "@azure/functions";
-import { jwtVerify, SignJWT } from "jose";
+import { auth } from "./better-auth.js";
 
-const encoder = new TextEncoder();
-function jwtKey() {
-  return encoder.encode(getEnv("SESSION_SECRET"));
+function headerRecord(request: HttpRequest): Record<string, string> {
+  const headers: Record<string, string> = {};
+  request.headers.forEach((value, key) => {
+    headers[key] = value;
+  });
+  return headers;
 }
-export async function signSession(payload: {
-  identityId: string;
-  persona?: string | null;
-}): Promise<string> {
-  return new SignJWT({ persona: payload.persona ?? null })
-    .setProtectedHeader({ alg: "HS256" })
-    .setSubject(payload.identityId)
-    .setIssuedAt()
-    .setExpirationTime("14d")
-    .sign(jwtKey());
-}
+
 export async function requireSession(
   request: HttpRequest,
 ): Promise<{ identityId: string; persona: string | null }> {
-  const cookie = request.headers.get("cookie") ?? "";
-  const name = cookieName("session");
-  const token = cookie
-    .split(";")
-    .map((x) => x.trim())
-    .find((x) => x.startsWith(`${name}=`))
-    ?.split("=")[1];
-  if (!token) throw new Error("unauthorized");
-  try {
-    const { payload } = await jwtVerify(token, jwtKey());
-    if (!payload.sub) throw new Error("unauthorized");
-    return {
-      identityId: payload.sub,
-      persona: typeof payload.persona === "string" ? payload.persona : null,
-    };
-  } catch {
-    throw new Error("unauthorized");
-  }
-}
-function secureCookieFlag(): string {
-  return getEnv("APP_ORIGIN").startsWith("https://") ? "; Secure" : "";
-}
-export function sessionCookie(token: string): string {
-  return `${cookieName("session")}=${token}; Path=/; HttpOnly${secureCookieFlag()}; SameSite=Lax; Max-Age=1209600`;
-}
-export function clearSessionCookie(): string {
-  return `${cookieName("session")}=; Path=/; HttpOnly${secureCookieFlag()}; SameSite=Lax; Max-Age=0`;
+  const session = await auth.api.getSession({ headers: headerRecord(request) });
+  if (!session?.user?.id) throw new Error("unauthorized");
+
+  const identity = await new IdentityRepository().findByAuthUserId(session.user.id);
+  if (!identity) throw new Error("unauthorized");
+  return { identityId: identity.id, persona: identity.persona ?? null };
 }
 
 function parsePermissions(value: string): string[] {

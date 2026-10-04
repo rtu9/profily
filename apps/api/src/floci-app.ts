@@ -31,10 +31,15 @@ export const routes: RegisteredRoute[] = [];
 patchableApp.http = (_name: string, options: RouteOptions) => {
   const route = (options.route ?? _name).replace(/^\//, "");
   const paramNames: string[] = [];
-  const pattern = route.replace(/{([^}]+)}/g, (_match, name: string) => {
-    paramNames.push(name);
-    return "([^/]+)";
-  });
+  const pattern = route
+    .replace(/{\*([^}]+)}/g, (_match, name: string) => {
+      paramNames.push(name);
+      return "(.+)";
+    })
+    .replace(/{([^}]+)}/g, (_match, name: string) => {
+      paramNames.push(name);
+      return "([^/]+)";
+    });
   routes.push({
     methods: (options.methods ?? ["GET", "POST"]).map((method) => method.toUpperCase()),
     route,

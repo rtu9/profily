@@ -10,8 +10,17 @@ output "static_web_app_hostname" {
   value = azurerm_static_web_app.web.default_host_name
 }
 
+output "static_web_app_id" {
+  value = azurerm_static_web_app.web.id
+}
+
+output "static_web_app_custom_domain_validation_token" {
+  value     = var.static_web_app_custom_domain == null ? null : azurerm_static_web_app_custom_domain.custom[0].validation_token
+  sensitive = true
+}
+
 output "container_app_environment_name" {
-  value = azurerm_container_app_environment.jobs.name
+  value = var.enable_worker ? azurerm_container_app_environment.jobs[0].name : null
 }
 
 output "worker_job_name" {

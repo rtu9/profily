@@ -51,6 +51,13 @@ resource "azurerm_static_web_app" "web" {
 
 }
 
+resource "azurerm_static_web_app_custom_domain" "custom" {
+  count             = var.static_web_app_custom_domain == null ? 0 : 1
+  static_web_app_id = azurerm_static_web_app.web.id
+  domain_name       = var.static_web_app_custom_domain
+  validation_type   = "dns-txt-token"
+}
+
 resource "azurerm_storage_account" "main" {
   name                      = local.storage_name
   resource_group_name       = azurerm_resource_group.main.name
@@ -129,8 +136,135 @@ resource "azurerm_mssql_firewall_rule" "azure_services" {
 }
 
 resource "azurerm_container_app_environment" "jobs" {
+  count               = var.enable_worker ? 1 : 0
   name                = local.jobs_environment_name
   location            = azurerm_resource_group.main.location
   resource_group_name = azurerm_resource_group.main.name
   tags                = local.common_tags
+}
+
+resource "azurerm_container_app_job" "worker" {
+  count                        = var.enable_worker ? 1 : 0
+  name                         = local.worker_job_name
+  location                     = azurerm_resource_group.main.location
+  resource_group_name          = azurerm_resource_group.main.name
+  container_app_environment_id = azurerm_container_app_environment.jobs[0].id
+  replica_timeout_in_seconds   = var.worker_replica_timeout_seconds
+  replica_retry_limit          = 0
+  tags                         = local.common_tags
+
+  secret {
+    name  = "storage-connection"
+    value = azurerm_storage_account.main.primary_connection_string
+  }
+
+  secret {
+    name  = "database-url"
+    value = "sqlserver://${azurerm_mssql_server.main.fully_qualified_domain_name}:1433;database=${azapi_resource.database.name};user=${azurerm_mssql_server.main.administrator_login};password=${random_password.sql.result};encrypt=true;trustServerCertificate=false"
+  }
+
+  dynamic "secret" {
+    for_each = var.worker_registry_server == null ? toset([]) : toset(["worker"])
+    content {
+      name  = "registry-password"
+      value = var.worker_registry_password
+    }
+  }
+
+  dynamic "registry" {
+    for_each = var.worker_registry_server == null ? toset([]) : toset(["worker"])
+    content {
+      server               = var.worker_registry_server
+      username             = var.worker_registry_username
+      password_secret_name = "registry-password"
+    }
+  }
+
+  event_trigger_config {
+    parallelism              = 1
+    replica_completion_count = 1
+
+    scale {
+      min_executions               = 0
+      max_executions               = var.worker_max_executions
+      polling_interval_in_seconds  = var.worker_polling_interval_seconds
+
+      rules {
+        name            = "application-queue"
+        custom_rule_type = "azure-queue"
+        metadata = {
+          accountName = azurerm_storage_account.main.name
+          queueName   = local.application_queue
+          queueLength = "1"
+          cloud       = "AzurePublicCloud"
+        }
+        authentication {
+          secret_name       = "storage-connection"
+          trigger_parameter  = "connection"
+        }
+      }
+    }
+  }
+
+  template {
+    container {
+      name   = local.worker_job_name
+      image  = var.worker_image
+      cpu    = var.worker_cpu
+      memory = var.worker_memory
+
+      env {
+        name  = "APP_MODE"
+        value = "production"
+      }
+      env {
+        name  = "APP_NAME"
+        value = var.application_name
+      }
+      env {
+        name  = "APP_SLUG"
+        value = var.resource_prefix
+      }
+      env {
+        name  = "RESOURCE_PREFIX"
+        value = var.resource_prefix
+      }
+      env {
+        name        = "DATABASE_URL"
+        secret_name = "database-url"
+      }
+      env {
+        name        = "AZURE_STORAGE_CONNECTION_STRING"
+        secret_name = "storage-connection"
+      }
+      env {
+        name  = "APPLICATION_QUEUE_NAME"
+        value = local.application_queue
+      }
+      env {
+        name  = "APPLICATION_DEAD_LETTER_QUEUE_NAME"
+        value = local.application_dead_letter_queue
+      }
+      env {
+        name  = "WORKER_QUEUE_VISIBILITY_SECONDS"
+        value = tostring(var.worker_queue_visibility_seconds)
+      }
+      env {
+        name  = "WORKER_MAX_QUEUE_ATTEMPTS"
+        value = tostring(var.worker_max_queue_attempts)
+      }
+      env {
+        name  = "WORKER_RETRY_BASE_SECONDS"
+        value = tostring(var.worker_retry_base_seconds)
+      }
+      env {
+        name  = "WORKER_RETRY_MAX_SECONDS"
+        value = tostring(var.worker_retry_max_seconds)
+      }
+      env {
+        name  = "CAPTCHA_SUPPORT_ENABLED"
+        value = "false"
+      }
+    }
+  }
 }

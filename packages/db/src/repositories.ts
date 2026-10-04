@@ -7,6 +7,10 @@ export class IdentityRepository {
     return getDatabase().identity.findUnique({ where: { googleSubject } });
   }
 
+  async findByAuthUserId(authUserId: string) {
+    return getDatabase().identity.findUnique({ where: { authUserId } });
+  }
+
   async upsertGoogleIdentity(input: {
     googleSubject: string;
     email: string;
@@ -23,6 +27,69 @@ export class IdentityRepository {
         avatarUrl: input.avatarUrl ?? null,
       },
       create: {
+        googleSubject: input.googleSubject,
+        normalizedEmail,
+        displayEmail: input.email,
+        displayName: input.displayName ?? null,
+        avatarUrl: input.avatarUrl ?? null,
+      },
+    });
+  }
+
+  async upsertBetterAuthIdentity(input: {
+    authUserId: string;
+    googleSubject: string;
+    email: string;
+    displayName?: string | null;
+    avatarUrl?: string | null;
+  }) {
+    const database = getDatabase();
+    const normalizedEmail = normalizeEmail(input.email);
+    const linked = await this.findByAuthUserId(input.authUserId);
+    if (linked) {
+      return database.identity.update({
+        where: { id: linked.id },
+        data: {
+          googleSubject: input.googleSubject,
+          displayEmail: input.email,
+          normalizedEmail,
+          displayName: input.displayName ?? null,
+          avatarUrl: input.avatarUrl ?? null,
+        },
+      });
+    }
+
+    const byGoogle = await this.findByGoogleSubject(input.googleSubject);
+    if (byGoogle) {
+      return database.identity.update({
+        where: { id: byGoogle.id },
+        data: {
+          authUserId: input.authUserId,
+          displayEmail: input.email,
+          normalizedEmail,
+          displayName: input.displayName ?? null,
+          avatarUrl: input.avatarUrl ?? null,
+        },
+      });
+    }
+
+    const byEmail = await database.identity.findUnique({ where: { normalizedEmail } });
+    if (byEmail) {
+      return database.identity.update({
+        where: { id: byEmail.id },
+        data: {
+          authUserId: input.authUserId,
+          googleSubject: input.googleSubject,
+          displayEmail: input.email,
+          displayName: input.displayName ?? null,
+          avatarUrl: input.avatarUrl ?? null,
+        },
+      });
+    }
+
+    return database.identity.create({
+      data: {
+        authUserId: input.authUserId,
         googleSubject: input.googleSubject,
         normalizedEmail,
         displayEmail: input.email,

@@ -28,8 +28,6 @@ type OrderBy = Record<string, any> | Array<Record<string, any>>;
 
 const TABLES = {
   identity: "Identity",
-  oAuthCredential: "OAuthCredential",
-  session: "Session",
   adminRole: "AdminRole",
   adminMembership: "AdminMembership",
   auditLog: "AuditLog",
@@ -86,13 +84,6 @@ const TABLES = {
 
 const RELATIONS: Record<string, Record<string, Relation>> = {
   Identity: {
-    oauthCredential: {
-      table: "OAuthCredential",
-      localKey: "id",
-      foreignKey: "identityId",
-      many: false,
-    },
-    sessions: { table: "Session", localKey: "id", foreignKey: "identityId", many: true },
     candidate: { table: "CandidateProfile", localKey: "id", foreignKey: "identityId", many: false },
     recruiter: { table: "RecruiterProfile", localKey: "id", foreignKey: "identityId", many: false },
     verifier: { table: "VerifierProfile", localKey: "id", foreignKey: "identityId", many: false },
@@ -115,12 +106,6 @@ const RELATIONS: Record<string, Record<string, Relation>> = {
       foreignKey: "identityId",
       many: true,
     },
-  },
-  OAuthCredential: {
-    identity: { table: "Identity", localKey: "identityId", foreignKey: "id", many: false },
-  },
-  Session: {
-    identity: { table: "Identity", localKey: "identityId", foreignKey: "id", many: false },
   },
   AdminRole: {
     memberships: { table: "AdminMembership", localKey: "id", foreignKey: "roleId", many: true },
@@ -623,8 +608,6 @@ const RELATIONS: Record<string, Record<string, Relation>> = {
 
 const CREATED_AT_TABLES = new Set([
   "Identity",
-  "OAuthCredential",
-  "Session",
   "AdminRole",
   "AdminMembership",
   "AuditLog",
@@ -665,7 +648,6 @@ const CREATED_AT_TABLES = new Set([
 
 const UPDATED_AT_TABLES = new Set([
   "Identity",
-  "OAuthCredential",
   "AdminRole",
   "ProfileFieldDefinition",
   "CandidateProfile",
@@ -1057,9 +1039,16 @@ class Delegate {
       .values(scalar as never)
       .executeTakeFirst();
     const id = scalar.id ?? (inserted as unknown as Row | undefined)?.id;
-    let row = id
-      ? await this.findUnique({ where: { id }, include: args.include, select: args.select })
-      : await this.findFirst({ where: scalar, include: args.include, select: args.select });
+    const lookup = id
+      ? { id }
+      : this.table === "AppSetting" && scalar.key
+        ? { key: scalar.key }
+        : scalar;
+    let row = await this.findUnique({
+      where: lookup,
+      include: args.include,
+      select: args.select,
+    });
     if (!row) throw new Error(`database_insert_not_returned:${this.table}`);
     for (const [, relation, value] of nested) {
       if (!isRecord(value) || value.create === undefined) continue;
@@ -1114,7 +1103,7 @@ class Delegate {
     ).executeTakeFirst();
     return (
       (await this.findUnique({
-        where: { id: existing.id },
+        where: args.where,
         include: args.include,
         select: args.select,
       })) ?? existing
@@ -1139,7 +1128,7 @@ class Delegate {
     const current = await this.findUnique({ where: args.where });
     if (current)
       return this.update({
-        where: { id: current.id },
+        where: args.where,
         data: args.update,
         include: args.include,
         select: args.select,

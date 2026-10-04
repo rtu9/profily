@@ -1,7 +1,7 @@
 import { CandidateRepository, getDatabase, IdentityRepository, SchemaRepository } from "@app/db";
 import { PersonaSchema, VerificationCategorySchema } from "@app/domain";
 import { z } from "zod";
-import { requireSession, sessionCookie, signSession } from "../auth.js";
+import { requireSession } from "../auth.js";
 import { app, type HttpRequest } from "../floci-app.js";
 import { parseBody, success, toError } from "../http.js";
 
@@ -24,11 +24,7 @@ export async function personaHandler(request: HttpRequest) {
     const session = await requireSession(request);
     const body = await parseBody(request, z.object({ persona: PersonaSchema }));
     const identity = await new IdentityRepository().setPersona(session.identityId, body.persona);
-    const token = await signSession({ identityId: identity.id, persona: identity.persona });
-    return {
-      ...success({ persona: identity.persona }),
-      headers: { ...success({}).headers, "set-cookie": sessionCookie(token) },
-    };
+    return success({ persona: identity.persona });
   } catch (e) {
     return toError(e);
   }

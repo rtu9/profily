@@ -655,7 +655,7 @@ async function processSubscriptionEvent(
     new Set(["failed", "expired"]).has(record.status) ||
     (record.status === "cancelled" && !record.cancelAtPeriodEnd);
   if (grantAllowed) {
-    const fallbackEnd =
+    const derivedPeriodEnd =
       version.intervalUnit && version.intervalCount
         ? addBillingPeriod(
             eventTimestamp,
@@ -670,7 +670,7 @@ async function processSubscriptionEvent(
       source: "razorpay_subscription",
       sourceReference: data.subscription_id,
       startsAt: eventTimestamp,
-      endsAt: currentPeriodEnd ?? fallbackEnd,
+      endsAt: currentPeriodEnd ?? derivedPeriodEnd,
       revokedAt: terminal ? eventTimestamp : null,
     });
   }

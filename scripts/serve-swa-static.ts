@@ -1,10 +1,17 @@
 import fs from "node:fs";
 import http from "node:http";
+import https from "node:https";
 import path from "node:path";
 
 const staticRoot = path.resolve(process.env.SWA_STATIC_ROOT ?? "apps/web/out");
 const functionsBase = required("FLOCI_FUNCTIONS_INVOKE_URL").replace(/\/$/, "");
 const port = Number(process.env.SWA_STATIC_PORT ?? 3000);
+const flociRouteQuery = "__floci_route";
+const flociRouteEncoding = "base64url:";
+
+function encodeFlociRoute(value: string): string {
+  return `${flociRouteEncoding}${Buffer.from(value, "utf8").toString("base64url")}`;
+}
 
 function required(name: string): string {
   const value = process.env[name]?.trim();
@@ -52,9 +59,10 @@ const server = http.createServer(async (request, response) => {
     // and does not preserve the wildcard suffix when proxying to the worker.
     // Carry the SWA route explicitly; the Functions adapter removes this
     // emulator-only value before constructing the Azure request query.
-    target.searchParams.set("__floci_route", apiPath);
+    target.searchParams.set(flociRouteQuery, encodeFlociRoute(`${apiPath}${requestUrl.search}`));
     const headers = { ...request.headers, host: target.host };
-    const proxy = http.request(target, { method: request.method, headers }, (upstream) => {
+    const transport = target.protocol === "https:" ? https : http;
+    const proxy = transport.request(target, { method: request.method, headers }, (upstream) => {
       response.writeHead(upstream.statusCode ?? 502, upstream.headers);
       upstream.pipe(response);
     });

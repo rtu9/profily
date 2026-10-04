@@ -1,10 +1,10 @@
 # Security and privacy requirements
 
-the platform processes high-sensitivity employment, identity, mailbox and verification data. This document is a build contract, not legal advice.
+the platform processes high-sensitivity employment, identity and verification data. This document is a build contract, not legal advice.
 
-Authentication uses Google OIDC and the immutable `sub` as the external identity key. Email is a globally unique product attribute but is not the durable identity key. OAuth state and PKCE are required. Session cookies are HttpOnly, Secure in production, SameSite=Lax and short-lived/rotated. Refresh tokens are encrypted with application-key material and never sent to the browser or AI.
+Authentication uses Better Auth with Google OIDC and the immutable provider `sub` as the external identity key. Email is a globally unique product attribute but is not the durable identity key. Better Auth owns OAuth state, PKCE, opaque database-backed sessions, secure cookie signing, and encrypted OAuth token storage. Session cookies are HttpOnly, Secure in production, SameSite=Lax and short-lived. Refresh tokens are encrypted by Better Auth and never sent to the browser or AI.
 
-Gmail access uses the narrowest functional scope (`gmail.modify` for v1's read/compose/send requirement) rather than `mail.google.com`. Mail bodies are fetched on demand and not mirrored as a second inbox database. Agent mailbox queries must include an application/portal context and are server-authorized; the broker narrows sender/domain and time range and returns only necessary messages. OTPs are ephemeral.
+Google SSO requests only `openid`, `email`, and `profile` scopes. No mailbox integration is active, so the application does not request or retain Gmail mailbox access.
 
 Recruiter APIs must have a hard metadata rule that makes protected fields non-searchable and non-returnable. Protected information includes race/ethnicity, disability, veteran/military status, gender/sexual-orientation/self-identification fields, government relationship/sanctions/export-control disclosures where sensitive, and jurisdiction-specific voluntary demographic surveys. This rule is enforced in domain/server code, not only hidden in UI.
 

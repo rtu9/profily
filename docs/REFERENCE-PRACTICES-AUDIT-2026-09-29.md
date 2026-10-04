@@ -41,7 +41,7 @@ Implemented locally through `AGENTS.md`, `START-HERE.md`, the production complet
 - Existing validated state may remain usable after a failed later operation only when the versioning contract explicitly says so; that is not the same as substituting fake state.
 - Unsupported capabilities fail explicitly rather than silently adding a different provider/service.
 
-Application-specific wording is captured in `NO-FALLBACKS.md`, including the explicit demo-mode boundary.
+Application-specific wording is captured in `NO-FALLBACKS.md`, including the explicit CI-only authorization-fixture boundary.
 
 ### Payments and payouts
 
@@ -98,5 +98,5 @@ Historical branch names, old deployment URLs, old account claims, prior test cou
 
 - Reference historical/runtime guidance about queues/background workers does not override the user's **SWA Free + Azure SQL only** production constraint.
 - Reference payment design is reused at the boundary level, but this repository pays background verifiers rather than course creators.
-- Reference no-runtime-demo policy is adapted: this repository already has an explicit demo mode, which remains allowed only when deliberately selected and can never be a production fallback.
+- Reference no-runtime-demo policy is adapted: this repository has no client-side demo mode; authorized Better Auth sessions and schema seed data exist only in explicit CI/test paths and can never be a production fallback.
 - AgentOrbit remains the sole AI gateway; the application uses Vercel AI SDK client abstractions. LiteLLM wording from the AgentOrbit provider repository is not imported into this application.

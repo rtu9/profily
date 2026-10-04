@@ -10,12 +10,13 @@ test-results/
 !.env.example
 !.env.test.example
 .terraform/
-*.tfstate
-*.tfstate.*
+*.tfstate*
 crash.log
 .DS_Store
 .tmp/
 floci-data/
+DNS-PRO[FI]LY-UNTRACKED.md
+.terraform-ca.crt
 apps/web/public/**/*.js
 apps/web/public/**/*.mjs
 apps/web/public/**/*.cjs

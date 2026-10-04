@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { getDatabase, IdentityRepository } from "@app/db";
 import { cookieName } from "@app/shared";
 import { expect, test } from "@playwright/test";
-import { signSession } from "../../apps/api/src/auth";
+import { createTestSessionCookie as signSession } from "../support/auth-fixture";
 import { browserOrigin } from "./browser-origin";
 
 const functionsInvokeUrl = process.env.FLOCI_FUNCTIONS_INVOKE_URL?.trim();
@@ -25,11 +25,10 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     const identityRepo = new IdentityRepository();
     const uid = randomUUID().slice(0, 8);
 
-    // 1. Onboarding check: OAuth link construction
+    // 1. Onboarding check: Better Auth SSO action
     await page.goto("/onboarding");
     await page.getByRole("button", { name: /^candidate/i }).click();
-    const oauthLink = page.getByRole("link", { name: /continue with google/i });
-    await expect(oauthLink).toHaveAttribute("href", /auth\/google\/start\?persona=candidate/);
+    await expect(page.getByRole("button", { name: /continue with google/i })).toBeEnabled();
 
     // 2. Signup / session setup
     const identity = await identityRepo.upsertGoogleIdentity({
@@ -103,7 +102,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     ]);
 
     // 3. Load Candidate Dashboard over real HTTP
-    await page.goto("/candidate?mode=production");
+    await page.goto("/candidate");
     await expect(page.getByRole("heading", { name: /candidate dashboard/i })).toBeVisible();
 
     // 4. Verify Application History rendered over real HTTP
@@ -130,25 +129,16 @@ test.describe("True HTTP Production-backed E2E flows", () => {
       )
       .toBe(true);
 
-    // 6. Settings: Toggle Auto-apply enabled over real HTTP PATCH
+    // 6. Free-only capability gate: no browser worker is advertised or queued
     const autoApplyToggle = page.locator(
       "label:has-text('Auto-apply enabled') input[type='checkbox']",
     );
     await expect(autoApplyToggle).toBeVisible();
     await expect(autoApplyToggle).not.toBeChecked();
-
-    await autoApplyToggle.click();
-    await expect(autoApplyToggle).toBeChecked();
-
-    await expect
-      .poll(
-        async () => {
-          const updated = await database.candidateProfile.findUnique({ where: { id: profile.id } });
-          return updated?.autoApplyEnabled;
-        },
-        { timeout: 10_000 },
-      )
-      .toBe(true);
+    await expect(autoApplyToggle).toBeDisabled();
+    await expect(
+      page.getByText(/auto-apply is unavailable in the configured free-only deployment/i),
+    ).toBeVisible();
 
     // 7. Profile Edit: fill dynamic field and save over real HTTP PUT
     const fieldInput = page.locator(`input#field-${fieldDef.id}`);
@@ -181,7 +171,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
       "Distributed Systems & TypeScript",
     );
     await expect(discoverableToggle).toBeChecked();
-    await expect(autoApplyToggle).toBeChecked();
+    await expect(autoApplyToggle).not.toBeChecked();
   });
 
   test("Recruiter flow: onboarding, approval enforcement, search, details, hide and persisted hide state", async ({
@@ -195,8 +185,8 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     // 1. Onboarding check
     await page.goto("/onboarding");
     await page.getByRole("button", { name: /^recruiter/i }).click();
-    const link = page.getByRole("link", { name: /continue with google/i });
-    await expect(link).toHaveAttribute("href", /auth\/google\/start\?persona=recruiter/);
+    const continueButton = page.getByRole("button", { name: /continue with google/i });
+    await expect(continueButton).toBeEnabled();
 
     // 2. Create pending recruiter identity
     const recruiterIdentity = await identityRepo.upsertGoogleIdentity({
@@ -228,7 +218,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     ]);
 
     // 3. Approval enforcement: pending recruiter is rejected over real HTTP with 403
-    await page.goto("/recruiter?mode=production");
+    await page.goto("/recruiter");
     const errorAlert = page.locator("div.alert-error");
     await expect(errorAlert).toBeVisible({ timeout: 10_000 });
     await expect(errorAlert).toContainText(

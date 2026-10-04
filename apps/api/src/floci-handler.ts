@@ -23,6 +23,17 @@ type FlociRequest = {
 };
 
 const FLOCI_ROUTE_QUERY = "__floci_route";
+const FLOCI_ROUTE_ENCODING = "base64url:";
+
+function decodeFlociRoute(value: string | undefined): string | undefined {
+  if (!value?.startsWith(FLOCI_ROUTE_ENCODING)) return value;
+  const encoded = value.slice(FLOCI_ROUTE_ENCODING.length);
+  try {
+    return Buffer.from(encoded, "base64url").toString("utf8");
+  } catch {
+    throw new Error("floci_route_encoding_invalid");
+  }
+}
 
 function normalizeRequestPath(value: string): string {
   let path = value.split("?", 1)[0] ?? "";
@@ -45,17 +56,27 @@ function queryValue(query: FlociRequest["query"], name: string): string | undefi
   return query?.[name];
 }
 
-function requestQuery(query: FlociRequest["query"]): URLSearchParams {
+function requestQuery(
+  query: FlociRequest["query"],
+  route: string | undefined,
+): Record<string, string> {
   const normalized =
     query instanceof URLSearchParams
       ? new URLSearchParams(query)
       : new URLSearchParams(Object.entries(query ?? {}));
   normalized.delete(FLOCI_ROUTE_QUERY);
-  return normalized;
+  const routeQueryStart = route?.indexOf("?") ?? -1;
+  if (routeQueryStart >= 0) {
+    const embeddedQuery = new URLSearchParams(route?.slice(routeQueryStart + 1));
+    embeddedQuery.forEach((value, key) => {
+      normalized.set(key, value);
+    });
+  }
+  return Object.fromEntries(normalized.entries());
 }
 
 function requestPath(request: FlociRequest): string {
-  const flociRoute = queryValue(request.query, FLOCI_ROUTE_QUERY);
+  const flociRoute = decodeFlociRoute(queryValue(request.query, FLOCI_ROUTE_QUERY));
   if (flociRoute) return normalizeRequestPath(flociRoute);
   const captured = request.params?.route;
   if (captured) return normalizeRequestPath(captured);
@@ -65,7 +86,9 @@ function requestPath(request: FlociRequest): string {
 function responseForFunctionsHost(response: HttpResponseInit | null | undefined) {
   return {
     status: response?.status ?? 200,
-    headers: response?.headers as Record<string, string | string[]> | undefined,
+    // CORS is emitted once by the Floci-AZ gateway. Re-emitting it here would
+    // make the gateway join duplicate values into an invalid browser header.
+    headers: response?.headers,
     body: response?.jsonBody === undefined ? response?.body : JSON.stringify(response.jsonBody),
   };
 }
@@ -75,6 +98,9 @@ export async function handler(
   request: FlociRequest,
 ) {
   const method = String(request?.method ?? "GET").toUpperCase();
+  const rawFlociRoute = queryValue(request.query, FLOCI_ROUTE_QUERY);
+  const rawParamRoute = request.params?.route;
+  const flociRoute = decodeFlociRoute(rawFlociRoute ?? rawParamRoute);
   const path = requestPath(request);
   const matchRoute = routes.find((candidate) => {
     return candidate.methods.includes(method) && candidate.regex.test(path);
@@ -100,7 +126,7 @@ export async function handler(
     url: request?.url,
     headers: request?.headers ?? {},
     params,
-    query: requestQuery(request?.query),
+    query: requestQuery(request?.query, flociRoute),
     ...(body === undefined
       ? {}
       : { body: typeof body === "string" ? { string: body } : { json: body } }),
