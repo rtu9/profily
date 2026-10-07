@@ -1,6 +1,6 @@
 # Local production-readiness handoff
 
-Date: 2026-10-05
+Date: 2026-10-07
 Active branch: `main`
 Historical checkpoint: `production/razorpay-floci-hardening` (preserve; do not continue normal development there)
 
@@ -9,7 +9,7 @@ This is the authoritative local-agent continuation checklist for work that requi
 ## Current verified state at handoff
 
 - Active development/release-candidate branch: `main`. Preserve `production/razorpay-floci-hardening` as historical state only.
-- The latest remote `main` inspected before this increment is `cf13eecb909b435e9daf686a78033cad59f013b9`. Its newest Actions run is `37222538548`, which failed before validation because the GitHub account billing/spending limit prevented job execution; it is not green evidence. The latest prior green run is `37191252806` on `468d2c4c749726502700d135c61dbfe588fa2ac8`.
+- The latest remote `main` inspected before this increment is `1b362214c4b5bc80b2ce3429798d689db307ea7c`. Its newest Actions run is `37233979189`, which failed before validation because the GitHub account billing/spending limit prevented job execution; it is not green evidence. The latest prior green run is `37191252806` on `468d2c4c749726502700d135c61dbfe588fa2ac8`.
 - Implementation commit `37c0624` (`fix: harden owner-managed payment plans`) follows the Kysely/Floci hardening, recruiter race fix, and browser-port fix. The final documentation-bearing release candidate has also passed the complete CI-mode local gate, including the owner dashboard recruiter-plan flow and fail-closed replacement-version path.
 - Floci AZ owns the deterministic SQL and Functions runtime. No standalone MSSQL container, direct API server, `next dev`, synthetic Functions mode, dummy data, or silent fallback was used.
 - Kysely/MSSQL migration is complete and Prisma runtime/tooling has been removed. Active payment intake is Razorpay, verifier payout is RazorpayX, and AgentOrbit is behind the application AI port; live account capabilities remain external gates.
@@ -17,6 +17,15 @@ This is the authoritative local-agent continuation checklist for work that requi
 - The Azure SQL free-offer database operation was accepted asynchronously but ended in a provider `InternalServerError`; no application database was created. No paid database or alternate data service was introduced.
 - Floci AZ now owns the CI SQL runtime. The repository no longer starts a separate MSSQL container for that validated path.
 - Production readiness is **not complete** until the final remote CI run is green and the external SQL/provider gates below are either completed with real credentials or explicitly accepted as blockers.
+
+### Least-resource audit (2026-10-07)
+
+- No active GitHub Actions `schedule`, Azure timer/cron trigger, Logic App, WebJob, Function timer, or recurring job exists in the repository. The deployment workflow is manual (`workflow_dispatch`); CI runs only for pushes and pull requests.
+- With `AUTO_APPLY_SUPPORT_ENABLED=false`, production Terraform creates no Storage Account, queue, Container Apps environment, or Container Apps worker job. The optional worker is event-triggered with `min_executions = 0` when explicitly enabled, so it does not keep a worker replica running while idle.
+- The production deploy script registers the Storage provider, injects queue settings, and requires Docker only when the worker capability is enabled. The default API/SWA path receives no queue or storage settings.
+- Read-only Azure inventory on 2026-10-07 found only the Free Static Web App and its SQL logical server/master database in the production resource group; no Storage Account, queue, Function App, Container App, Logic App, WebJob, or scheduled resource was present. The custom domain remains `Ready`.
+- The SQL logical server has no application database because the prior free-offer database creation failed with the provider error recorded above. It is an orphaned cleanup candidate, but it was not deleted because deletion is destructive and requires operator confirmation.
+- This increment's full local completion gate was attempted with a temporary, managed-data-plane Floci stack. Repository/Terraform/Nix/build checks passed, but the emulator removed its SQL container during contract tests, causing connection failures; no completion-plan checkbox was changed and no commit was pushed.
 
 ### Completed deterministic topology
 

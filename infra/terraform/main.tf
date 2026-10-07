@@ -59,6 +59,7 @@ resource "azurerm_static_web_app_custom_domain" "custom" {
 }
 
 resource "azurerm_storage_account" "main" {
+  count                     = var.enable_worker ? 1 : 0
   name                      = local.storage_name
   resource_group_name       = azurerm_resource_group.main.name
   location                  = azurerm_resource_group.main.location
@@ -70,18 +71,21 @@ resource "azurerm_storage_account" "main" {
 }
 
 resource "azurerm_storage_queue" "applications" {
+  count              = var.enable_worker ? 1 : 0
   name               = local.application_queue
-  storage_account_id = azurerm_storage_account.main.id
+  storage_account_id = azurerm_storage_account.main[0].id
 }
 
 resource "azurerm_storage_queue" "discovery" {
+  count              = var.enable_worker ? 1 : 0
   name               = local.discovery_queue
-  storage_account_id = azurerm_storage_account.main.id
+  storage_account_id = azurerm_storage_account.main[0].id
 }
 
 resource "azurerm_storage_queue" "application_dead_letter" {
+  count              = var.enable_worker ? 1 : 0
   name               = local.application_dead_letter_queue
-  storage_account_id = azurerm_storage_account.main.id
+  storage_account_id = azurerm_storage_account.main[0].id
 }
 
 resource "azurerm_mssql_server" "main" {
@@ -155,7 +159,7 @@ resource "azurerm_container_app_job" "worker" {
 
   secret {
     name  = "storage-connection"
-    value = azurerm_storage_account.main.primary_connection_string
+    value = azurerm_storage_account.main[0].primary_connection_string
   }
 
   secret {
@@ -185,22 +189,22 @@ resource "azurerm_container_app_job" "worker" {
     replica_completion_count = 1
 
     scale {
-      min_executions               = 0
-      max_executions               = var.worker_max_executions
-      polling_interval_in_seconds  = var.worker_polling_interval_seconds
+      min_executions              = 0
+      max_executions              = var.worker_max_executions
+      polling_interval_in_seconds = var.worker_polling_interval_seconds
 
       rules {
-        name            = "application-queue"
+        name             = "application-queue"
         custom_rule_type = "azure-queue"
         metadata = {
-          accountName = azurerm_storage_account.main.name
+          accountName = azurerm_storage_account.main[0].name
           queueName   = local.application_queue
           queueLength = "1"
           cloud       = "AzurePublicCloud"
         }
         authentication {
           secret_name       = "storage-connection"
-          trigger_parameter  = "connection"
+          trigger_parameter = "connection"
         }
       }
     }

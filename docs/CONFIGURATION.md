@@ -10,8 +10,8 @@ No application source may hard-code a product name, deployment hostname, databas
 
 - `APP_MODE`: `production`, `test`, or `development`; production requires Better Auth SSO and never enables test fixtures.
 - `DATABASE_URL`: SQL Server URL consumed by Kysely/MSSQL. Pool bounds and request/acquire timeouts are optional deployment settings.
-- `AZURE_STORAGE_CONNECTION_STRING`: Azure Queue/Blob connection for the configured environment.
-- `APPLICATION_QUEUE_NAME`, `DISCOVERY_QUEUE_NAME`, and `APPLICATION_DEAD_LETTER_QUEUE_NAME`: optional queue overrides; otherwise names derive from `RESOURCE_PREFIX`.
+- `AZURE_STORAGE_CONNECTION_STRING`: Azure Queue/Blob connection for the optional browser-worker environment; it is not required when `AUTO_APPLY_SUPPORT_ENABLED=false`.
+- `APPLICATION_QUEUE_NAME`, `DISCOVERY_QUEUE_NAME`, and `APPLICATION_DEAD_LETTER_QUEUE_NAME`: optional worker queue overrides; otherwise names derive from `RESOURCE_PREFIX` when the worker is enabled.
 - `BETTER_AUTH_SECRET` and `DATA_ENCRYPTION_KEY`: required server-side secrets; generate them outside the repository. Better Auth owns Google SSO, encrypted OAuth tokens, opaque database sessions, and OAuth state.
 - `BETTER_AUTH_URL`: the canonical HTTPS origin used for SSO callbacks and trusted-origin checks. Production deployment requires it to match the configured SWA custom domain.
 - `CORS_ALLOWED_ORIGINS`: exact origin allowlist. The Azure Functions host expects a JSON array (for example, a deployment-generated array of canonical origins); the application security contract also reads comma-delimited values for local tests.

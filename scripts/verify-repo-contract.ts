@@ -243,8 +243,13 @@ requireText("infra/terraform/versions.tf", [
 ]);
 requireText("infra/terraform/main.tf", [
   "azurerm_static_web_app_custom_domain",
-  "azurerm_container_app_job",
-  "count               = var.enable_worker ? 1 : 0",
+  'resource "azurerm_storage_account" "main" {\n  count                     = var.enable_worker ? 1 : 0',
+  'resource "azurerm_storage_queue" "applications" {\n  count              = var.enable_worker ? 1 : 0',
+  'resource "azurerm_storage_queue" "discovery" {\n  count              = var.enable_worker ? 1 : 0',
+  'resource "azurerm_storage_queue" "application_dead_letter" {\n  count              = var.enable_worker ? 1 : 0',
+  'resource "azurerm_container_app_environment" "jobs" {\n  count               = var.enable_worker ? 1 : 0',
+  'resource "azurerm_container_app_job" "worker" {\n  count                        = var.enable_worker ? 1 : 0',
+  "storage_account_id = azurerm_storage_account.main[0].id",
 ]);
 requireText("infra/terraform/floci/main.tf", [
   "useFreeLimit                     = true",

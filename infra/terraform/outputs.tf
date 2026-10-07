@@ -24,23 +24,23 @@ output "container_app_environment_name" {
 }
 
 output "worker_job_name" {
-  value = local.worker_job_name
+  value = var.enable_worker ? local.worker_job_name : null
 }
 
 output "storage_account_name" {
-  value = azurerm_storage_account.main.name
+  value = var.enable_worker ? azurerm_storage_account.main[0].name : null
 }
 
 output "application_queue_name" {
-  value = azurerm_storage_queue.applications.name
+  value = var.enable_worker ? azurerm_storage_queue.applications[0].name : null
 }
 
 output "discovery_queue_name" {
-  value = azurerm_storage_queue.discovery.name
+  value = var.enable_worker ? azurerm_storage_queue.discovery[0].name : null
 }
 
 output "application_dead_letter_queue_name" {
-  value = azurerm_storage_queue.application_dead_letter.name
+  value = var.enable_worker ? azurerm_storage_queue.application_dead_letter[0].name : null
 }
 
 output "sql_server_name" {
@@ -65,7 +65,7 @@ output "sql_admin_password" {
 }
 
 output "storage_connection_string" {
-  value     = azurerm_storage_account.main.primary_connection_string
+  value     = var.enable_worker ? azurerm_storage_account.main[0].primary_connection_string : null
   sensitive = true
 }
 

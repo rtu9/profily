@@ -202,7 +202,7 @@ function ensureAzureProviders(enableWorker: boolean): void {
   for (const namespace of [
     ...(enableWorker ? ["Microsoft.App"] : []),
     ...(enableWorker ? ["Microsoft.OperationalInsights"] : []),
-    "Microsoft.Storage",
+    ...(enableWorker ? ["Microsoft.Storage"] : []),
     "Microsoft.Sql",
     "Microsoft.Web",
   ]) {
@@ -241,10 +241,6 @@ function configureStaticWebApp(
     BETTER_AUTH_SECRET: required("BETTER_AUTH_SECRET"),
     DATA_ENCRYPTION_KEY: required("DATA_ENCRYPTION_KEY"),
     DATABASE_URL: output(outputs, "database_url"),
-    AZURE_STORAGE_CONNECTION_STRING: output(outputs, "storage_connection_string"),
-    APPLICATION_QUEUE_NAME: output(outputs, "application_queue_name"),
-    DISCOVERY_QUEUE_NAME: output(outputs, "discovery_queue_name"),
-    APPLICATION_DEAD_LETTER_QUEUE_NAME: output(outputs, "application_dead_letter_queue_name"),
     GOOGLE_CLIENT_ID: required("GOOGLE_CLIENT_ID"),
     GOOGLE_CLIENT_SECRET: required("GOOGLE_CLIENT_SECRET"),
     GOOGLE_REDIRECT_URI: redirectUri,
@@ -254,6 +250,15 @@ function configureStaticWebApp(
     CAPTCHA_SUPPORT_ENABLED: required("CAPTCHA_SUPPORT_ENABLED"),
     AUTO_APPLY_SUPPORT_ENABLED: String(enableWorker),
   };
+
+  if (enableWorker) {
+    Object.assign(settings, {
+      AZURE_STORAGE_CONNECTION_STRING: output(outputs, "storage_connection_string"),
+      APPLICATION_QUEUE_NAME: output(outputs, "application_queue_name"),
+      DISCOVERY_QUEUE_NAME: output(outputs, "discovery_queue_name"),
+      APPLICATION_DEAD_LETTER_QUEUE_NAME: output(outputs, "application_dead_letter_queue_name"),
+    });
+  }
 
   run("az", [
     "staticwebapp",
@@ -434,7 +439,9 @@ async function main(): Promise<void> {
       ? required("AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN")
       : configuredCustomDomain || undefined;
 
-  for (const command of ["node", "npm", "git", "az", "docker", "terraform"]) {
+  const requiredCommands = ["node", "npm", "git", "az", "terraform"];
+  if (enableWorker) requiredCommands.push("docker");
+  for (const command of requiredCommands) {
     if (!commandExists(command))
       throw new Error(`Required command is not installed or not on PATH: ${command}`);
   }

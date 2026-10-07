@@ -2,7 +2,7 @@
 
 ## Production target
 
-The free-only target is Azure Static Web Apps Free for `apps/web/out`, Floci-hosted Azure Functions for deterministic integration validation, and Azure SQL's eligible free offer for the system of record. Storage/queues are configured from Terraform outputs. Browser automation remains a bounded replaceable worker capability; the free-only profile must not add an idle paid service merely to claim it is deployed. `AUTO_APPLY_SUPPORT_ENABLED=false` is the honest default and creates no worker resources.
+The free-only target is Azure Static Web Apps Free for `apps/web/out`, Floci-hosted Azure Functions for deterministic integration validation, and Azure SQL's eligible free offer for the system of record. Storage/queues are created from Terraform only when the optional browser worker is enabled. Browser automation remains a bounded replaceable worker capability; the free-only profile must not add an idle paid service merely to claim it is deployed. `AUTO_APPLY_SUPPORT_ENABLED=false` is the honest default and creates no worker, Storage Account, or queue resources.
 
 The deployed API boundary is the managed Functions application. Do not run `next dev`, a custom Node API server, or a direct source-level API bridge as production evidence. CI builds the API, packages `apps/api/dist/src`, deploys a wildcard HTTP Function through Floci, and exercises the built static export through `scripts/serve-swa-static.ts`.
 
