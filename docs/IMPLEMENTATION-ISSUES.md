@@ -38,3 +38,11 @@ The available GitHub write integration supports creating issues and assigning an
 ## Shared UI system
 
 All milestone UI work follows [UI-DESIGN-SYSTEM.md](UI-DESIGN-SYSTEM.md). Profily's global CSS is byte-for-byte synchronized with Course Platform's canonical globals.css and guarded by `scripts/verify-repo-contract.ts`. Test the six DaisyUI themes on physical browser journeys, not only the default theme.
+
+
+## Mandatory cross-cutting corrections (supersede older issue wording)
+
+- Better Auth is the sole auth/session authority; Google sign-in maps the verified stable `sub`. The operator's signed-in browser Google account is used for authorized Google Cloud Console and provider-console setup. Gmail send consent is separate.
+- No fallback of any kind is allowed in deployable code or runtime. See [NO-FALLBACKS.md](NO-FALLBACKS.md).
+- Synthetic/dummy data, dummy accounts/databases and fake providers are CI-only. Local/manual and production validation use real authorized accounts and real integrations. Production acceptance runs against the actual production deployment, with explicit authorization for mutations.
+- Vite+ replaces Biome and overlapping JS/TS tooling where its capabilities are proven. See [VITE-PLUS-TOOLCHAIN.md](VITE-PLUS-TOOLCHAIN.md).
