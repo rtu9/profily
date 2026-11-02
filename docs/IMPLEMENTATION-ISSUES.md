@@ -11,7 +11,7 @@ The execution authority is [issue #12](https://github.com/imxade/profily/issues/
 | 4 | M4/8 | [#17 — research and draft generation](https://github.com/imxade/profily/issues/17) | Bounded search, source-backed contact evidence, deterministic validation and individualized drafts |
 | 5 | M5/8 | [#18 — durable sending](https://github.com/imxade/profily/issues/18) | Transactional quota reservation, send ledger, idempotency and Gmail send-only dispatch |
 | 6 | M6/8 | [#19 — scheduled multi-tenant automation](https://github.com/imxade/profily/issues/19) | One global dispatcher, bounded queue workers, leases, fairness and Admin/Owner operations |
-| 7 | M7/8 | [#20 — public beta release gate](https://github.com/imxade/profily/issues/20) | Exact candidate provenance, physical E2E, external provider/legal/Azure checks and human GO/NO-GO |
+| 7 | M7/8 | [#20 — public beta release gate](https://github.com/imxade/profily/issues/20) | Exact production provenance, real integration/browser acceptance, external provider/legal/Azure checks and human GO/NO-GO |
 
 ## Execution rules
 
@@ -46,3 +46,12 @@ All milestone UI work follows [UI-DESIGN-SYSTEM.md](UI-DESIGN-SYSTEM.md). Profil
 - No fallback of any kind is allowed in deployable code or runtime. See [NO-FALLBACKS.md](NO-FALLBACKS.md).
 - Synthetic/dummy data, dummy accounts/databases and fake providers are CI-only. Local/manual and production validation use real authorized accounts and real integrations. Production acceptance runs against the actual production deployment, with explicit authorization for mutations.
 - Vite+ replaces Biome and overlapping JS/TS tooling where its capabilities are proven. See [VITE-PLUS-TOOLCHAIN.md](VITE-PLUS-TOOLCHAIN.md).
+
+
+## Post-M7 usage education and showcase asset
+
+| Issue | Deliverable | Dependency |
+|---|---|---|
+| [#21 — Profily tutorial videos](https://github.com/imxade/profily/issues/21) | Two professional browser-recorded videos: focused cold-email/outreach quickstart and general Profily app walkthrough, with synchronized subtitles/WebVTT, real Gmail Sent inspection, source artifacts and full human visual QA | Record against the actual production release after #20 is accepted; no mock/demo fallback |
+
+Use [Course Platform #46](https://github.com/imxade/course-platform/issues/46) as the process reference for a maintainable script/shot-list/manifest/capture/subtitle/composition/QA pipeline. Profily's real-account, Gmail consent, no-fallback and CI-only synthetic-data rules always override the reference project's data/capture setup.
