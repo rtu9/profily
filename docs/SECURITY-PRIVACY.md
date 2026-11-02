@@ -59,3 +59,17 @@ Candidate, recruiter, verifier, payment, payout and auto-apply modules are not i
 Before public onboarding, obtain qualified review of applicable privacy, data-processing, email outreach/marketing, recipient rights, retention, cross-border transfer and platform liability in target jurisdictions. Review Google's OAuth/Gmail policies and the search/AI provider terms. The fact that email is sent via the user's account does not remove platform responsibilities.
 
 This document is not legal advice or a compliance certification.
+
+## Authentication implementation authority — Better Auth
+
+Better Auth is the sole application authentication and session authority. Configure its Google social provider using the Google OAuth client created in the authoritative Google Cloud Console. Map the verified Google stable `sub` to the internal user identity; email is metadata and never the authorization key. Use Better Auth-managed secure, revocable sessions/cookies and the supported CSRF/origin protections. No custom parallel session layer, password registration, guest mode, alternate identity provider or local bypass is allowed.
+
+The operator's already signed-in Google browser account is the account to use for interactive Google sign-in and authorized setup in Google Cloud Console and other required provider/platform consoles. Do not request passwords or secrets in chat. Store created client secrets/API credentials only in the approved secret manager/deployment settings. Better Auth Google sign-in and Gmail API send consent are distinct grants; request `gmail.send` separately and only when the user enables Gmail sending.
+
+## Absolute no-fallback security condition
+
+No fallback auth, provider, database, queue, model, storage, API host, credential, demo identity or success-shaped UI is permitted. Any missing or failed trust boundary denies the operation and remains visible. Fake providers and synthetic identities exist only in automated CI and must be rejected by production configuration/builds.
+
+## Validation boundary
+
+Dummy accounts, synthetic records, disposable dummy databases and fake providers are permitted only in CI. Production validation uses the actual production deployment and real integrations/authorized accounts. Any production state change requires explicit approval and controlled QA data/recipient; never send cold outreach. Do not copy production secrets or user content into CI.
