@@ -205,6 +205,9 @@ if (deployScript.includes(forbiddenRepositoryVariable)) {
 if (/capture\(\s*["']gh["']|run\(\s*["']gh["']/.test(deployScript)) {
   failures.push("scripts/deploy-azure.ts must not require a source-hosting CLI");
 }
+requireText("apps/web/src/lib/branding.ts", [
+  'const supportedThemes = ["dracula", "cupcake", "retro", "coffee", "light", "dark"] as const;',
+]);
 requireText("apps/web/src/components/nav.tsx", [
   "<nav",
   'aria-label="Primary navigation"',
