@@ -80,3 +80,12 @@ Do not close an issue because TypeScript compiles, unit tests pass, an emulator 
 ## UI design system
 
 The web UI uses the exact shared Course Platform stylesheet and DaisyUI theme set. See [docs/UI-DESIGN-SYSTEM.md](docs/UI-DESIGN-SYSTEM.md) for the minimal professional visual standard, reusable layout/component conventions and six-theme physical browser acceptance.
+
+
+## Authentication, validation and toolchain rules
+
+Better Auth owns Google sign-in and application sessions. Use the Google account already signed in within the operator's browser for authorized Google Cloud Console and other provider-console setup; keep all created credentials in the deployment secret store. Gmail `gmail.send` authorization remains a separate explicit grant.
+
+There are no runtime, auth, storage, provider, model, configuration, UI or deployment fallbacks. Synthetic data, dummy accounts/databases and fake provider adapters are CI-only. Local/manual and production validation use real authorized accounts and real integrations; production validation exercises the actual production deployment with explicit approval for any mutation.
+
+Vite+ is the standard unified JS/TS toolchain replacing Biome and other tools it demonstrably covers. Use `vp check`/ `vp lint`/ `vp fmt`; retain framework- and cloud-specific commands such as Next.js build and Azure deployment commands.
