@@ -1,3 +1,7 @@
+> HISTORICAL: this former broad hiring-platform specification is superseded as public-launch authority by docs/ADR-2026-11-03-OUTREACH-FIRST-LAUNCH.md, docs/PRODUCT-STRATEGY.md and docs/ROADMAP.md. Preserve the material below as history; do not implement or expose deferred modules solely because they appear here.
+
+---
+
 # Hiring Platform — Product Requirements & Delivery Specification (PRD)
 
 > Historical product requirements snapshot. Current implementation authority is the active completion plan and current provider/deployment documents.

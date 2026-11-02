@@ -1,45 +1,43 @@
-# Configurable structured-hiring platform
+# Profily
 
-This repository contains a configurable structured-profile hiring platform. Candidates maintain authoritative profiles, recruiters search approved profile fields, and verification requests are handled through consented tickets and provider-backed financial reconciliation.
+Profily is a configurable platform whose initial public launch focuses on **personalized, Gmail-connected outreach automation**. The public experience is intentionally small: connect Gmail, edit a reusable Markdown prompt and personal context, preview, enable automation, and inspect activity alongside messages in Gmail Sent.
 
-All deployment identity is configuration: `APP_NAME`, `APP_TAGLINE`, `APP_SLUG`, `RESOURCE_PREFIX`, `APP_COOKIE_PREFIX`, and their `NEXT_PUBLIC_*` build-time values. Runtime and infrastructure code must not embed the product name in cookies, queues, images, database names, or Azure resource identifiers.
+The repository already contains a broader structured-hiring product. Candidate, recruiter, verification, job discovery and application capabilities are future rollout modules, not initial public capabilities. Preserve their code and data, but do not expose or advertise them until the Owner approves a staged release.
 
-## Production architecture
+## Initial product direction
 
-The release path is deliberately narrow:
+- Homepage and public navigation lead with relevant, individually tailored outreach from the user's own Gmail account.
+- The first workflow is generic enough for legitimate outreach objectives. Hiring/founder outreach is an example, not a hardcoded task category.
+- Google OAuth is the identity and Gmail connection entry point. There is no separate password registration flow.
+- Initial Gmail access is send-only. Profily does not read inbox/Sent bodies.
+- Platform safety instructions are separate from user-editable Markdown.
+- Proposed initial Free settings: two research sessions and three automated sends per user per day. These are owner-managed settings, not code constants or Gmail quota guarantees.
+- No public paid plan, pricing, Pro upsell, billing teaser or coming-soon paid tier in the initial release.
 
-- `apps/web` is a Next.js static export hosted by Azure Static Web Apps Free.
-- `apps/api` is packaged as a Node 22 Azure Functions HTTP application and hosted by the managed Functions boundary. Floci AZ hosts this same Functions package in deterministic CI.
-- Azure SQL is the system of record. `packages/db` uses Kysely's MSSQL dialect and checked-in SQL migrations; Prisma is not a runtime or migration dependency.
-- Razorpay owns requester payment intake and refunds. RazorpayX independently owns verifier disbursements. Application pricing, coupon rules, eligibility, idempotency, and reconciliation remain local.
-- AgentOrbit is consumed through the application AI port using the Vercel AI SDK and an OpenAI-compatible endpoint. CI uses a deterministic adapter; live inference requires an explicitly supplied deployment credential.
-- Azure Queue Storage remains the bounded work boundary. Browser automation is an explicit scale-to-zero worker capability, not an always-on API or a browser loop inside a request function.
+## Existing architecture
 
-There is no direct production Node API server, custom web server, standalone MSSQL service, synthetic Functions mode, silent provider fallback, or legacy payment provider path.
+- apps/web — Next.js App Router UI built as a static export for Azure Static Web Apps.
+- apps/api — Node.js Azure Functions HTTP API.
+- packages/domain — domain logic and application ports.
+- packages/db — Kysely database access and checked-in SQL migrations for Azure SQL.
+- packages/integrations — provider adapters, including the current AgentOrbit AI adapter and Azure Queue integration.
+- apps/worker — bounded worker capability; no always-on process is implied.
+- infra/terraform — reviewed infrastructure declarations.
 
-## Configuration
+Keep Next.js as the only web framework and preserve the existing serverless API boundary. Do not add another frontend, permanent Node API server, second database or microservice fleet without an accepted ADR and cost/hosting proof. The current static export does not gain Next.js server-runtime features automatically.
 
-Copy `.env.example` to an untracked `.env` and fill deployment-specific values. Secrets and provider credentials never belong in source control. Razorpay and RazorpayX credentials are entered through the owner-controlled Integrations UI and stored encrypted; base URLs and Azure connection settings are deployment configuration.
+## Start here
 
-The owner bootstrap email is only for initial Google sign-in. Remove it after bootstrap where operationally appropriate. See `docs/CONFIGURATION.md` for the environment matrix and `docs/PAYMENTS.md` for provider behavior.
+1. Read AGENTS.md and UNIVERSAL-AGENTIC-ENGINEERING-PLAYBOOK.md.
+2. Read docs/START-HERE.md.
+3. Read docs/PRODUCT-STRATEGY.md, docs/OUTREACH-AUTOMATION.md and docs/ADR-2026-11-03-OUTREACH-FIRST-LAUNCH.md.
+4. Read docs/ARCHITECTURE.md, docs/CONFIGURATION.md, docs/SECURITY-PRIVACY.md and docs/NO-FALLBACKS.md.
+5. Follow docs/ROADMAP.md.
 
-## Deterministic validation
+The former broad hiring-platform PRD and production completion checklist are retained as historical records. They are not the active public-launch scope.
 
-```sh
-npm ci
-npm run contract
-npm run lint
-npm run typecheck
-npm test
-npm run build
-```
+## Local validation
 
-The final Playwright gate requires the built static export, a running Floci AZ Functions service, and Floci-managed Azure SQL. Run `npm run test:e2e:floci` only with those services provisioned; it must fail when required configuration is absent rather than switching to a mock or direct API server. CI provisions that topology in `.github/workflows/ci.yml`.
+Use Node.js 22 and the committed lockfile. Relevant checks include npm ci, npm run contract, npm run lint, npm run typecheck, npm test and npm run build. Run Floci/Azure-shaped E2E checks only when their disposable dependencies are provisioned. A unit test or emulator does not prove live Google OAuth, Gmail sending, Gemini/AgentOrbit quotas, Azure subscription eligibility or delivery.
 
-CI-only Better Auth authorization fixtures and schema seed data are never production behavior or production evidence.
-
-## Azure deployment
-
-Review `infra/terraform` and the deployment workflow before applying any plan. The intended footprint is Azure Static Web Apps Free, Azure SQL's eligible free offer, storage/queue services, and only explicitly bounded worker resources. Do not commit Terraform state or deployment output containing secrets. The custom domain is supplied through `AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN`; DNS instructions generated for the requested hostname are kept in an untracked local Markdown file.
-
-Read `AGENTS.md`, `docs/START-HERE.md`, `docs/ARCHITECTURE.md`, `docs/CONFIGURATION.md`, `docs/PAYMENTS.md`, `docs/DEPLOYMENT.md`, `docs/NO-FALLBACKS.md`, and `docs/LOCAL-PRODUCTION-HANDOFF.md` before operating the deployment.
+Never commit OAuth tokens, provider secrets, .env files, database exports, Terraform state, browser profiles, private prompts or generated production data.

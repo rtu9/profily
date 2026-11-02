@@ -1,43 +1,38 @@
 # Start here
 
-This file identifies current authority and the safe resume point for production work.
+This is the current documentation authority map for Profily.
 
 ## Current authority
 
-Read in this order:
+1. ../AGENTS.md — repository-specific agent rules.
+2. ../UNIVERSAL-AGENTIC-ENGINEERING-PLAYBOOK.md — universal engineering, security, evidence and configuration standards.
+3. ADR-2026-11-03-OUTREACH-FIRST-LAUNCH.md — accepted product direction.
+4. PRODUCT-STRATEGY.md — public positioning, UX, tiers and rollout scope.
+5. OUTREACH-AUTOMATION.md — Gmail, prompt, research, quotas, send ledger and anti-abuse.
+6. ARCHITECTURE.md — current deployment boundary and target execution.
+7. CONFIGURATION.md — environment/owner-setting authority.
+8. SECURITY-PRIVACY.md and NO-FALLBACKS.md — trust, privacy and truthful failure behavior.
+9. COST-AND-SCALE.md — provider cost, scheduling and capacity assumptions.
+10. ROADMAP.md — staged implementation checklist.
 
-1. `../AGENTS.md` — engineering rules except where a newer accepted ADR explicitly supersedes an older fixed choice.
-2. `ADR-2026-10-03-DATABASE-ACCESS-KYSELY.md` — current database-access decision; it supersedes older Prisma-only requirements.
-3. `PRODUCTION-COMPLETION-PLAN-2026-09-29.md` — active checklist; checked items require evidence. Interpret its Prisma-specific items as Kysely/MSSQL migration and validation requirements per the ADR until the plan text is fully normalized.
-4. `LOCAL-PRODUCTION-HANDOFF.md` — local/live deployment and production-readiness continuation checklist.
-5. `REFERENCE-PRACTICES-AUDIT-2026-09-29.md` — what was carried over from the reference repository and what was intentionally not copied.
-6. `ARCHITECTURE.md`, `PAYMENTS.md`, `CONFIGURATION.md`, `SECURITY.md`, `CI.md`, `DEPLOYMENT.md` and `NO-FALLBACKS.md` as they are updated for the current target.
-7. `VALIDATION.md` and GitHub Actions runs — dated evidence, not timeless readiness claims.
+Latest explicit user instructions win. Accepted ADRs define decisions. Source and executed evidence determine what is implemented.
 
-The latest explicit user instruction overrides older repository documents. Old prompts and dated validation receipts are useful history only when they agree with the current decisions above.
+## Public launch scope
 
-## Fixed product/platform choices
+The first public release is personalized Gmail-connected outreach. Homepage/navigation lead with that capability. Candidate, recruiter, verification, job-feed and job-application modules remain in the repository but are not public launch features. Preserve them; do not delete or expose them without approval.
 
-The production-free target is Azure Static Web Apps Free plus an eligible Azure SQL free-offer database. Kysely with its built-in MSSQL dialect is the application database layer. CI uses Floci AZ for Azure-compatible validation, including its managed SQL data plane and hosted Functions runtime.
+Proposed Free defaults: two research sessions and three automated sends per user per day. The Owner manages these settings. No public pricing or paid plans initially.
 
-Customer payment intake is Razorpay. Background-verifier payout is an independent RazorpayX boundary. Both remain provider-neutral at application/domain boundaries and retain original provider identity for reconciliation. There is no Dodo fallback.
+## Architecture
 
-AgentOrbit is the current AI gateway and is consumed through an application-level OpenAI-compatible abstraction. LiteLLM is not used. Deterministic CI must use a test adapter rather than live paid inference.
+Current application: Next.js static export + Node.js Azure Functions HTTP API + Azure SQL/Kysely + existing queue/integration packages + AI port/AgentOrbit adapter. Preserve this boundary unless a new ADR proves a supported and beneficial change. Static Web Apps managed HTTP APIs must not be assumed to provide timer triggers or arbitrary Next.js server runtime.
 
-Long-running browser automation does not fit Azure Static Web Apps Free managed HTTP APIs. The free-only production profile must expose that limitation honestly, preserve a clean replaceable worker interface, and must not add paid compute merely to claim the feature is deployed.
+## Historical records
 
-## Evidence rule
+PRD.md and PRODUCTION-COMPLETION-PLAN-2026-09-29.md preserve the prior broad hiring-platform scope and historical validation. They are not active launch authorities. Old handoffs/audits are context only.
 
-A source file, mock, local emulator or passing unit test proves only its own layer. In particular:
+## Evidence and continuation
 
-- Floci AZ does not prove an Azure subscription, quota, billing or deployed-header state.
-- SQL Server CI proves SQL/Kysely behavior, not the target Azure SQL account's free-offer eligibility.
-- Fake/simulated Razorpay, RazorpayX or AgentOrbit responses do not prove live-provider acceptance.
-- A checkout return/popup does not prove a captured payment; verified provider facts and durable SQL reconciliation do.
-- Browser screenshots do not prove authorization or financial persistence without the corresponding API/data assertion.
+Inspect main, source, migrations, tests, config, IaC and latest validation before work. Floci is not live Azure proof. A mock is not OAuth/Gmail/Gemini proof. Gmail API acceptance is not delivery. Keep every external gate explicit.
 
-Open external gates remain unchecked in the production completion plan until the actual account/resource has been exercised.
-
-## Safe resume procedure
-
-Inspect the current branch and latest workflow run. Continue the first incomplete coherent checklist slice that does not depend on an unavailable external credential. Implement it, add deterministic tests, run CI, record evidence, then mark only the proven checklist items complete. If a genuine external blocker is reached, document the exact blocker and continue independent work rather than replacing the requirement with a mock or a paid workaround.
+For docs-only work, validate references and report that application tests were not run.

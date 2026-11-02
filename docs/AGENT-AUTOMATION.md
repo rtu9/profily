@@ -1,31 +1,31 @@
-# Agent and browser automation contract
+# Agent and automation contract
 
-## Principle
+The initial product capability is personalized outreach automation. Reuse the existing application AI port and AgentOrbit adapter. Do not introduce a generic autonomous multi-agent framework.
 
-Learn once where safe, execute deterministically many times. AI is a constrained planner/parser, not an unconstrained browser operator with database/mail access.
+## Responsibility split
 
-## Cycle pipeline
+- Deterministic code owns identity, tenant authorization, provider configuration, quotas, schedules, evidence, suppression, deduplication, send permission, idempotency and persistence.
+- Search adapters retrieve public evidence and return normalized sources.
+- The model plans bounded research, evaluates semantic relevance and drafts individualized messages from authorized context.
+- Gmail adapter sends only for the active user's authorized connection.
+- Job/ledger layer records every step and outcome.
 
-A synchronization cycle fetches currently active roles through the configured `JobFeedProvider` and creates a frozen role snapshot. The provider ID and base URL are required configuration; no source-level provider default or legacy fallback is allowed. Each role is canonicalized/deduplicated and its description is deterministically normalized into filters first: casing/punctuation/dash normalization, skill aliases, location/mode dictionaries, employment type, salary ranges, work authorization, education and year-of-experience ranges (for example `0-2` means minimum experience 0 and maximum 2 when context says years). Candidate YOE is calculated from non-overlapping employment intervals.
+The model never receives OAuth tokens, direct DB access, unrestricted tools or authority to change tenant, plan, quota, suppression or send permission.
 
-If deterministic extraction has low confidence for an allowed job-related field, AgentOrbit may propose structured filter values. The server validates each proposed field/value against the admin schema and protected-field policy. AI can never introduce a protected recruiter/matching filter.
+## User prompt
 
-A safe form-discovery run explores the application form without final irreversible submission and persists a versioned blueprint: page/navigation steps, deterministic profile-schema mappings, select/conditional branches, subjective questions and blockers. It must not submit a fake application. If complete non-submitting discovery is impossible, the first real authorized candidate attempt can learn+execute and persist what was observed.
+System policy and user Markdown are separate. Users customize objective, context, audience, proposition, constraints and tone. They cannot override authorization, privacy, compliance, evidence, cost or send safety. The default prompt is generic and contains no repository-owner personal data.
 
-Generic subjective answers are generated once per job/question for Free candidates. Premium personalized answers are generated from only relevant candidate profile context. If the Premium generation is throttled, defer; do not silently substitute generic text. Every generated answer is bounded in length and stored with prompt/template/model metadata sufficient to reproduce/audit without storing unnecessary model reasoning.
+## Per-user processing
 
-## Worker contract
+Each user is a bounded tenant-scoped job. A single global dispatcher claims due users in batches and queue workers process jobs. No per-user timers or long loops across all accounts.
 
-Each queue item runs in an isolated Playwright context and has a hard 120-second default deadline. The worker loads a blueprint, injects deterministic fields, uses the assigned answer set, handles account login/create/reset only within the candidate's authorized portal credential context, submits once, records result and exits. No infinite loops or immediate retry storms.
+Public search cache may be shared only where terms allow. User scoring, recipient choice and message generation stay private. All query/result bounds, model tokens, timeouts and concurrency are configurable.
 
-The browser tool exposes explicit operations (navigate, inspect, fill, select, click, upload, screenshot, read visible text) with JSON/Zod schemas. If AI is invoked, it can request these operations but the executor checks URL/domain/portal scope and action policy before execution. Screenshots may be sent through AgentOrbit multimodal requests only when ambiguity requires it.
+## Pre-send gates
 
-CAPTCHA and anti-bot bypass are not implemented in v1. Detection returns `blocked_captcha`. An admin feature flag exists only to make future work explicit; production code must still have no solver until a later approved milestone.
+Verify active user, Gmail send authorization, automation enabled, per-user/global quota, relevant and evidenced recipient, deduplication, suppression/opt-out, safe message and durable send reservation. Failure records a visible reason. Ambiguous Gmail send becomes uncertain and is not blindly retried.
 
-## Failure handling
+## AI provider
 
-Statuses distinguish transient network/provider rate limit, permanent form validation, portal changed/stale blueprint, CAPTCHA/policy blocked, candidate data missing, human/legal attestation required, duplicate already applied, and successful submit. Delayed retries are capped. Repeated correlated portal changes trip a circuit breaker. The worker advances instead of getting stuck on one candidate/job.
-
-## AI gateway
-
-AgentOrbit is the sole v1 AI gateway. It exposes an OpenAI-compatible `/api/v1/chat/completions` endpoint and supports multimodal image/file passthrough. `AGENTORBIT_BASE_URL` and `AGENTORBIT_API_KEY` are server/worker secrets. The integration is isolated behind the application's `AiCompletionPort`; no LiteLLM or user BYOK path exists in v1.
+Profily currently uses an application-owned AI port and AgentOrbit adapter. Keep model/provider settings outside domain logic. Gemini may be the configured upstream model, but model names, token budgets and provider limits are never code constants. Verify production data-use terms before processing real customer context.

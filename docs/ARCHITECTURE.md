@@ -1,32 +1,60 @@
 # Architecture
 
-## Deployment shape
+Status: current architecture plus outreach-first target additions
 
-The release artifact is a static Azure Static Web Apps export plus a separately packaged managed Node 22 Functions application. Browser requests use the public SWA-shaped URL; `/api/*` crosses the hosted Functions boundary. CI reproduces that route through Floci AZ and never starts a direct API server for production-path evidence.
+## Current deployment boundary
 
-Azure SQL is the relational system of record and is accessed through Kysely's MSSQL dialect. Azure Queue Storage carries bounded work identifiers. Razorpay handles requester collection/refunds, RazorpayX handles verifier payouts, and AgentOrbit is behind the application AI port. Google OAuth is currently limited to Better Auth SSO identity scopes; no mailbox provider is active.
+Preserve the existing monorepo/deployment shape:
 
-## Modules
+- apps/web is the Next.js App Router UI built as a static export for Azure Static Web Apps.
+- apps/api is the Node.js Azure Functions HTTP API.
+- Azure SQL is the relational system of record and packages/db uses Kysely with checked-in SQL migrations.
+- Azure Queue carries bounded work identifiers where enabled.
+- packages/domain exposes the application AI completion port; packages/integrations currently implements AgentOrbit through the Vercel AI SDK.
+- apps/worker is an optional bounded capability, not an always-on runtime.
+- infra/terraform is the infrastructure source.
 
-- `packages/domain`: provider-free entities, policies, state machines, validation, matching, ranking, and the AI completion port.
-- `packages/shared`: transport/result/env helpers safe to share across web, API, and worker code.
-- `packages/db`: Kysely connection/pool, SQL migrations, compatibility repositories, and test/development-only seed data.
-- `packages/integrations`: Azure Queue, Razorpay, RazorpayX, AgentOrbit via Vercel AI SDK, job-feed, and document adapters.
-- `apps/web`: static UI only; it has no server secrets or database access.
-- `apps/api`: Azure Functions handlers for auth, profiles, admin, verification, billing, webhooks, and queue orchestration.
-- `apps/worker`: bounded Playwright execution behind a replaceable queue/worker capability; it is not part of the always-on HTTP path.
-- `scripts/deploy-floci-functions.ts`: builds the Functions ZIP and deploys it through Floci's management surface for deterministic CI/local validation.
-- `scripts/serve-swa-static.ts`: test-only static shell that serves `apps/web/out` and forwards API calls to the Floci Functions invocation URL.
-- `infra/terraform`: reviewed Azure resource declarations; state is always external and untracked.
+Next.js remains the only web framework. The static export does not provide Next.js server runtime/route handlers in production. Keep the Functions API boundary explicit. A hosting/runtime migration requires an ADR and proof; do not assume static hosting runs server-only Next.js code.
 
-## Data and security boundaries
+## Outreach-first journey
 
-Candidate-visible, recruiter-visible, protected, and verifier-scoped fields remain separate. OAuth refresh tokens and external portal credentials are encrypted application data. AI receives purpose-built context, never repository access. Financial records retain provider, external identifiers, amount/currency, timestamps, and idempotency/reconciliation data. Every admin and financial mutation is authorized at the Functions/data boundary and audited.
+Google identity/session → Gmail send authorization → user prompt/context → scheduled or manual research job → source normalization → tenant-specific relevance → individualized draft → policy/duplicate/quota checks → Gmail send → durable activity/send ledger.
 
-## Cost and failure model
+The UI remains small; execution belongs behind the API, durable records and bounded workers.
 
-Static content is CDN-hosted. Functions are bounded request/response handlers. Queue messages contain IDs/version references rather than full candidate records. Worker executions are finite and scale-to-zero where the selected Azure capability supports it. Database/provider/AI failures are explicit and user-visible through sanitized errors; no demo data or alternate provider is silently substituted.
+## Components
 
-## Test fixtures
+### Identity and Gmail
+Google OAuth establishes identity. A send-only Gmail grant provides the separate sending capability. Keep the narrowest scope and encrypt refresh tokens. No inbox sync, Sent-body read or mailbox mirroring in v1.
 
-Production has no client-side database, demo identity, sample records, or alternate repository. CI may seed an isolated schema and create explicitly authorized Better Auth test sessions in `APP_MODE=test`; those fixtures are test-only and never activate in a production build or live runtime.
+### User configuration
+Persist versioned user prompt/context, IANA timezone, schedule preference, automation enabled/paused status, plan assignment and effective quotas. Keep platform instructions separate.
+
+### Dispatcher and jobs
+Store each user's next eligible run. A single configured dispatcher claims a bounded due-user batch transactionally and creates durable jobs. Job messages contain IDs/version references, never tokens or full prompts.
+
+The current Static Web Apps managed HTTP API is not a scheduled worker. Validate the supported scheduler/queue trigger and actual cost before recurring automation. Prefer a single consumption/serverless dispatcher plus bounded queue-driven work using existing Azure boundaries. Do not introduce always-on compute or claim the static API has timer support.
+
+### Research and AI
+Create bounded query plans from user context. Normalize and cache public sources only where provider terms allow. Keep user-specific ranking, recipient selection, prompts and message generation isolated. Use the current AI port/AgentOrbit adapter; model/provider is configuration, not a constant. Model calls receive minimum necessary data and no credentials.
+
+### Gmail send and ledger
+Persist send attempt and quota reservation before calling Gmail. Store recipient, subject/subject hash, stable operation ID, job, timestamp, Gmail message ID when returned and state. Retain draft body only while required for preview/history under configured retention.
+
+Gmail success means accepted by Gmail, not delivered. A timeout after dispatch is uncertain and must not be blindly retried. Send-only scope means the user verifies ambiguous messages directly in Gmail Sent.
+
+## Durable data
+
+Azure SQL/Kysely remains authoritative for identity/roles, owner-managed plans/settings, encrypted Gmail connection metadata, user prompt/context, schedules, jobs/checkpoints/results, permissible public source cache, suppression/deduplication, daily usage/quota reservations, send ledger and audit events.
+
+Reuse existing identity, plan, settings, integration credential and audit primitives. Keep migrations minimal; do not create a generic workflow engine or data lake.
+
+## Stateless execution and scale
+
+Compute is disposable; SQL and queue state is durable. Workers claim leased jobs, process bounded stages, checkpoint and complete/release. Retry only when idempotency allows. Use explicit uncertain states for external side effects.
+
+Scale on active users, jobs, provider quotas and database transactions, not registrations. A million accounts is not proof of capacity. Load-test scheduler, queue, SQL locking/connections, worker concurrency, AI/search/Gmail quotas and cost.
+
+## Existing modules
+
+Candidate, recruiter, verifier, payments, payouts, job-feed and auto-apply capabilities remain future product modules. They are hidden from public routes/navigation until explicitly released. Preserve their access, consent, privacy and financial invariants when touched.

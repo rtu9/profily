@@ -1,3 +1,7 @@
+> HISTORICAL: this checklist records the former hiring-platform release candidate. It is not the active rollout checklist. Use docs/ROADMAP.md and docs/ADR-2026-11-03-OUTREACH-FIRST-LAUNCH.md. Old checkboxes are not evidence for the new Gmail/outreach requirements.
+
+---
+
 # Production completion plan — 2026-09-29
 
 This checklist is the working acceptance record for production hardening. Active implementation and release-candidate work is performed on `main`; `production/razorpay-floci-hardening` is retained as a historical checkpoint. A checkbox is marked complete only after the corresponding code/documentation change is committed and the stated validation evidence has passed.

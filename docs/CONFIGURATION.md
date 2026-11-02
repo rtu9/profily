@@ -1,42 +1,72 @@
-# Configuration and naming contract
+# Configuration and owner-settings contract
 
-## Identity and naming
+## Core rule
 
-`APP_NAME`, `APP_TAGLINE`, and `APP_SLUG` are user-facing/configuration values. `RESOURCE_PREFIX` and `APP_COOKIE_PREFIX` derive logical and infrastructure names. `NEXT_PUBLIC_APP_NAME`, `NEXT_PUBLIC_APP_TAGLINE`, and `NEXT_PUBLIC_APP_SLUG` are build-time public equivalents. Keep the internal `@app/*` package scope neutral.
+No mutable operating policy is hardcoded in source. This includes quotas, plans, model IDs, token budgets, provider rates, search counts, batch size, concurrency, schedule, timeout, retry/lease settings, cache freshness, retention, resource sizing, global spend ceilings and feature exposure.
 
-No application source may hard-code a product name, deployment hostname, database name, queue name, storage account, or resource identifier. The pinned Floci runtime comes from `flake.nix`; endpoint, storage account, Functions app name, and Azure custom domain are supplied by environment/workflow configuration.
+Use validated owner database settings for mutable policy; environment variables for secrets, deployment identity/endpoints, encryption keys, hard platform ceilings and bootstrap values. Code constants are limited to protocol/schema invariants.
 
-## Database and runtime
+## Precedence
 
-- `APP_MODE`: `production`, `test`, or `development`; production requires Better Auth SSO and never enables test fixtures.
-- `DATABASE_URL`: SQL Server URL consumed by Kysely/MSSQL. Pool bounds and request/acquire timeouts are optional deployment settings.
-- `AZURE_STORAGE_CONNECTION_STRING`: Azure Queue/Blob connection for the optional browser-worker environment; it is not required when `AUTO_APPLY_SUPPORT_ENABLED=false`.
-- `APPLICATION_QUEUE_NAME`, `DISCOVERY_QUEUE_NAME`, and `APPLICATION_DEAD_LETTER_QUEUE_NAME`: optional worker queue overrides; otherwise names derive from `RESOURCE_PREFIX` when the worker is enabled.
-- `BETTER_AUTH_SECRET` and `DATA_ENCRYPTION_KEY`: required server-side secrets; generate them outside the repository. Better Auth owns Google SSO, encrypted OAuth tokens, opaque database sessions, and OAuth state.
-- `BETTER_AUTH_URL`: the canonical HTTPS origin used for SSO callbacks and trusted-origin checks. Production deployment requires it to match the configured SWA custom domain.
-- `CORS_ALLOWED_ORIGINS`: exact origin allowlist. The Azure Functions host expects a JSON array (for example, a deployment-generated array of canonical origins); the application security contract also reads comma-delimited values for local tests.
-- `CORS_SUPPORT_CREDENTIALS`: explicit Azure Functions host boolean for credentialed browser requests. Keep it enabled only when the configured exact allowlist is intentional.
+1. Emergency environment kill switches may disable capability or reduce a platform ceiling.
+2. Owner-managed database settings govern runtime policy.
+3. Environment variables supply secrets, deployment endpoints, hard ceilings and bootstrap defaults.
+4. Code constants are protocol/schema invariants only.
 
-CI additionally supplies `FLOCI_AZ_ENDPOINT`, `FLOCI_STORAGE_ACCOUNT_NAME`, and a Functions-specific SQL/storage endpoint so the packaged Functions host joins the Floci network while the test runner uses the published SQL port.
+Validate with Zod at boundaries. Reject invalid/missing required settings. Do not silently clamp, invent defaults, fall back providers or freeze mutable settings at module import. Version and audit owner settings. Per-user prompts, tokens, recipient lists and tier assignments do not belong in environment variables.
 
-When Floci AZ is used locally or in CI, its gateway must receive the equivalent `QUARKUS_HTTP_CORS_ORIGINS` and `QUARKUS_HTTP_CORS_ACCESS_CONTROL_ALLOW_CREDENTIALS` settings. Those configure the emulator gateway; they do not replace the application/Functions CORS allowlist.
+## Existing deployment environment
 
-## Provider configuration
+The tracked .env.example is the source of variable names supported by current code. It currently covers app identity/branding, APP_MODE, origins/CORS, Better Auth and Google identity OAuth, secrets/encryption, DATABASE_URL, Azure Storage/Floci endpoints, queues, AgentOrbit gateway settings, worker controls, Azure deployment inputs and optional public contact/theme values.
 
-Razorpay and RazorpayX credentials are entered in Admin → Integrations and encrypted with `DATA_ENCRYPTION_KEY`. Read endpoints return status and validation metadata, never secret values.
+Inspect actual readers before changing variables. Do not claim a planned variable is implemented merely because it is documented. Keep .env.example synchronized only with variables current code actually consumes. Public NEXT_PUBLIC variables must never contain secrets.
 
-- Razorpay intake: encrypted key ID, key secret, and webhook secret; deployment supplies `RAZORPAY_API_BASE_URL`.
-- RazorpayX disbursement: encrypted key ID, key secret, and account/customer identifier; deployment supplies `RAZORPAYX_API_BASE_URL`.
-- `AGENTORBIT_BASE_URL`, `AGENTORBIT_API_KEY`, and `AGENTORBIT_MODEL`: server-side AgentOrbit configuration consumed only by the application AI port.
+## Deployment and secret settings
 
-Plan names, prices, currencies, intervals, entitlements, coupons, verifier offerings, and commission policy are database/admin data. One-time plan pricing is sent to Razorpay as a server-created payment link. Recurring versions synchronize an immutable Razorpay plan before they become purchasable; a failed synchronization leaves the version unavailable. Coupon arithmetic is application-owned and recurring coupons fail explicitly until a provider-safe subscription discount path is configured.
+Current environment examples include APP_NAME, APP_TAGLINE, APP_SLUG, RESOURCE_PREFIX, APP_COOKIE_PREFIX, APP_ORIGIN, BETTER_AUTH_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI, BETTER_AUTH_SECRET, OWNER_GOOGLE_EMAIL, DATA_ENCRYPTION_KEY, DATABASE_URL, AZURE_STORAGE_CONNECTION_STRING, queue/function endpoints, AGENTORBIT_BASE_URL, AGENTORBIT_API_KEY, AGENTORBIT_MODEL and Azure resource inputs.
 
-## Azure and static web build
+Gmail refresh tokens and third-party integration credentials are user/provider data, not global env values. Store them encrypted in the database/owner integration store. Normal reads expose masked status only.
 
-- `AZURE_LOCATION`, SQL administrator bootstrap values, and other IaC inputs are deployment secrets/configuration, never source constants.
-- `AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN` is the requested custom hostname input. The value is not required for local CI and must not be copied into tracked configuration.
-- `AUTO_APPLY_SUPPORT_ENABLED` is an explicit boolean capability gate. Keep it `false` on the free-only profile unless the operator has separately enabled and validated the worker capability; no queue or browser-worker fallback is implied when it is false.
-- `NEXT_PUBLIC_API_BASE_URL` remains a relative `/api` path in the static artifact so hosting controls the Functions route.
-- `flake.nix` and `flake.lock` pin the Floci runtime and validation toolchain. Do not reintroduce a mutable image variable or an ad-hoc Terraform-container path.
+## Outreach settings to introduce with implementation
 
-See `.env.example` for names without secret values. Never commit `.env`, provider credentials, browser profiles, deployment output containing secrets, or Terraform state.
+The following are target configuration boundaries, not confirmation that current code already reads them:
+
+| Setting | Source |
+| --- | --- |
+| OAuth app credentials and callback | Environment |
+| gmail.send scope | Protocol constant |
+| Gmail refresh-token encryption key/version | Environment/key management |
+| Outreach emergency kill switch | Environment |
+| Initial Free defaults | Environment bootstrap or first-owner setup |
+| Search provider credentials | Encrypted owner integrations |
+| Model/provider credential | Existing gateway or encrypted owner integration |
+| Scheduler endpoint/queue and hard concurrency ceiling | Environment/IaC |
+
+## Owner-managed mutable settings
+
+- public feature rollout and module visibility;
+- automation global enable/pause;
+- plan records and per-plan daily sessions/sends/concurrency;
+- model/provider and token/request ceilings;
+- global AI spend budgets;
+- search provider, query/result limits and cache freshness;
+- scheduler cadence, dispatch batch, worker concurrency, lease/visibility, retries/backoff;
+- retention, cost alerts, user suspension and admin permissions.
+
+Initial proposed Free settings are two research sessions and three automated sends per user per day. They are seeded into owner settings and may change without source edits. The public release exposes Free only; future Pro data may exist internally but is not displayed.
+
+## User-specific settings
+
+Store in SQL under the authenticated identity: Gmail connection/address/status, prompt/context and revision, timezone/run preference, automation enabled/paused, plan assignment, usage, next run and activity. Email address is not a database primary key or authorization token.
+
+## Gemini cost/limits
+
+Do not hardcode Gemini model names, input/output token price, RPM/TPM/RPD or free-tier assumptions. Re-check the actual project/model tier and current documentation. Record usage metadata and calculate estimates from a current owner-maintained pricing/configuration source.
+
+Official references:
+- https://ai.google.dev/gemini-api/docs/pricing
+- https://ai.google.dev/gemini-api/docs/rate-limits
+
+## Change discipline
+
+Each setting has one canonical source, unit, schema/range, precedence and failure behavior. Owner changes are audited. Keep environment templates, runtime schema, deployment config and docs synchronized in the same implementation increment.
