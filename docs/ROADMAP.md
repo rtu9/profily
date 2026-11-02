@@ -59,3 +59,9 @@ Status: current outreach-first rollout roadmap. Completion is evidence-based.
 ## Scale gates
 
 One million registered accounts is not tested million-active-user capacity. Produce a workload model for DAU, sessions, searches, tokens, queue throughput, SQL transactions, provider limits, sends and cost. Load-test actual boundaries before increasing throughput. Do not add Redis, sharding, microservices or always-on compute before measurement identifies a bottleneck.
+
+## Implementation references and mandatory evidence gate
+
+Use [imxade/mailer](https://github.com/imxade/mailer) as the detailed reference for Gmail API client patterns, staged research, strict structured output, recipient/source evidence, SSRF-safe fetching and send-state modeling. See [OUTREACH-AUTOMATION.md](OUTREACH-AUTOMATION.md#implementation-reference-agentorbit-mailer) for pinned source links and the non-copy list. Mailer is not the authority for Profily scopes, identity, persistence, quotas, schedule or public product scope.
+
+Execution is tracked in [IMPLEMENTATION-ISSUES.md](IMPLEMENTATION-ISSUES.md). Issues run in dependency order; each is a complete milestone-sized unit with its own acceptance criteria. Every issue must use dummy accounts and a disposable dummy database, and must complete physical Chrome/Chromium browser validation for affected journeys before closure. See [VALIDATION-STRATEGY.md](VALIDATION-STRATEGY.md).
