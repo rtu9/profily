@@ -36,3 +36,9 @@ PRD.md and PRODUCTION-COMPLETION-PLAN-2026-09-29.md preserve the prior broad hir
 Inspect main, source, migrations, tests, config, IaC and latest validation before work. Floci is not live Azure proof. A mock is not OAuth/Gmail/Gemini proof. Gmail API acceptance is not delivery. Keep every external gate explicit.
 
 For docs-only work, validate references and report that application tests were not run.
+
+## Implementation reference and validation authority
+
+- [AgentOrbit Mailer reference](OUTREACH-AUTOMATION.md#implementation-reference-agentorbit-mailer) — concrete source patterns plus explicit incompatibilities to avoid.
+- [Validation strategy](VALIDATION-STRATEGY.md) — mandatory dummy DB/accounts and physical browser evidence.
+- [Ordered implementation issues](IMPLEMENTATION-ISSUES.md) — milestone-by-milestone issue sequence and closure evidence.
