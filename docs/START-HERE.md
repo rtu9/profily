@@ -47,3 +47,11 @@ For docs-only work, validate references and report that application tests were n
 ## UI design authority
 
 Read [UI-DESIGN-SYSTEM.md](UI-DESIGN-SYSTEM.md) before changing web UI. It requires exact stylesheet parity with Course Platform, all six themes, DaisyUI-only composition and a minimal professional design language with physical browser validation.
+
+
+## Mandatory identity, validation and toolchain contracts
+
+- [Better Auth + Google identity](SECURITY-PRIVACY.md#authentication-implementation-authority--better-auth) is the only application auth/session path. Use the operator's signed-in browser Google account for authorized provider-console setup.
+- [Absolute no-fallback contract](NO-FALLBACKS.md) applies to all runtime and deployable paths. No fallback mode exists.
+- [Validation strategy](VALIDATION-STRATEGY.md): synthetic/dummy data and fake providers are CI-only; production validation uses real production integrations and authorized accounts.
+- [Vite+ toolchain](VITE-PLUS-TOOLCHAIN.md): replace Biome and overlapping JS/TS tooling with Vite+ where proven; retain Next.js/Azure-specific commands.
