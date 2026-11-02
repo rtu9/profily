@@ -65,3 +65,8 @@ One million registered accounts is not tested million-active-user capacity. Prod
 Use [imxade/mailer](https://github.com/imxade/mailer) as the detailed reference for Gmail API client patterns, staged research, strict structured output, recipient/source evidence, SSRF-safe fetching and send-state modeling. See [OUTREACH-AUTOMATION.md](OUTREACH-AUTOMATION.md#implementation-reference-agentorbit-mailer) for pinned source links and the non-copy list. Mailer is not the authority for Profily scopes, identity, persistence, quotas, schedule or public product scope.
 
 Execution is tracked in [IMPLEMENTATION-ISSUES.md](IMPLEMENTATION-ISSUES.md). Issues run in dependency order; each is a complete milestone-sized unit with its own acceptance criteria. Every issue must use dummy accounts and a disposable dummy database, and must complete physical Chrome/Chromium browser validation for affected journeys before closure. See [VALIDATION-STRATEGY.md](VALIDATION-STRATEGY.md).
+
+
+## Shared UI design gate
+
+All web UI stages must follow [UI-DESIGN-SYSTEM.md](UI-DESIGN-SYSTEM.md): exact shared Course Platform CSS file, Tailwind v4 + DaisyUI v5 only, the full six-theme set, consistent page shell/forms/actions/status patterns, responsive accessibility, and physical Chrome/Chromium review across all themes. Include this gate in M1 public-surface work and every later configuration/activity/admin screen; visual consistency is not a one-page-only task.
