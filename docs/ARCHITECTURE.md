@@ -81,3 +81,16 @@ Do not copy Mailer's current product/security/operational choices where they con
 - Do not transplant Mailer's timer/hosting shape or add another scheduler, database, server or gateway. Preserve the accepted Profily ADR.
 
 When behavior differs, Profily's accepted ADR, AGENTS.md, current source and this documentation win. Port reusable ideas behind Profily's existing abstractions and add tenant-aware tests; do not copy code without tracing assumptions and dependency/licensing requirements.
+
+
+## Authentication and operational identity — mandatory
+
+Better Auth owns all application authentication and session lifecycle. Google social sign-in uses the operator-configured Google OAuth client and maps the verified Google `sub` to the internal user. Gmail send consent is separate and limited to `gmail.send`. No parallel auth/session system or alternative sign-in exists. Use the Google account already signed in within the operator's browser for authorized Google Cloud Console and other provider-console setup; store resulting secrets only in the approved secret manager.
+
+## No-fallback invariant
+
+The application has no runtime or deployable fallback path. Missing dependencies/configuration/credentials block the operation visibly. No dummy/sample runtime data, fake provider success, alternate auth/provider/database/storage/API host, silent model downgrade, stale-response substitution or success-shaped UI is allowed. Synthetic data and fake providers are CI-only.
+
+## Validation environment split
+
+CI alone may use synthetic accounts, dummy databases, seeded fixtures and fake providers. Local/manual and production validation use real authorized accounts and real integrations. Production acceptance is against the actual production deployment and requires explicit approval for any mutation; use a controlled owned QA recipient for any authorized email send. Never use dummy data outside CI or send cold outreach.
