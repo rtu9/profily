@@ -16,7 +16,7 @@ The execution authority is [issue #12](https://github.com/imxade/profily/issues/
 ## Execution rules
 
 - A later milestone does not start while its predecessor has unresolved blocking acceptance items.
-- Every issue uses synthetic accounts and a disposable dummy database for state-changing tests. Floci is emulator evidence, not live Azure proof.
+- Synthetic accounts, dummy databases and fake providers are CI-only. Local/manual and deployed validation use real authorized accounts and integrations; production acceptance is against the actual production deployment. Floci/CI is not live Azure or provider proof.
 - Every affected UI journey receives a physical/visible Chrome or Chromium pass against a production-built artifact. Headless tests are supplemental.
 - Fake search/AI/Gmail adapters are test-only and impossible to enable in production. Never send cold outreach during tests.
 - Attach source/build/deployment SHA, dummy DB/migration version, synthetic test-account identifiers, browser/version, exact steps, HTTP/network/console results, screenshots/trace and persisted-state assertions.
