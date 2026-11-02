@@ -1,6 +1,6 @@
 # Vite+ toolchain standard
 
-Status: required toolchain direction for Profily.
+Status: required toolchain direction for Profily. The repository still has transitional Biome scripts/dependencies until M0 (#13) completes the pinned Vite+ migration and CI parity check; this document defines the target, not a claim that migration has already shipped.
 
 ## Standard
 
