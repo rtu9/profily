@@ -95,3 +95,8 @@ For every issue that changes a user journey, run the production-built app in a r
 Provider fakes are test-only adapters and must be structurally impossible to enable in production. Real Google OAuth uses dedicated test users. Never send real cold outreach in validation. Gmail API sends, when absolutely necessary, require explicit human approval, a dedicated test sender and a fixed allowlisted owned recipient mailbox; default automated send remains disabled. Provider acceptance does not mean delivery.
 
 An issue closes only after its own automated checks, dummy-database integration, real-browser E2E and evidence receipt pass. Source inspection, green unit tests, successful build or spinner disappearance alone never establishes end-to-end completion.
+
+
+## Profily mandatory project-specific invariants
+
+When operating in Profily, follow `AGENTS.md` and the linked project contracts. The rules are absolute: Better Auth is the only application auth/session authority; the operator's signed-in browser Google account is used for authorized Google Cloud Console and provider-console setup; no fallback of any kind is permitted; synthetic/dummy data and fake providers are CI-only; production acceptance uses the actual production deployment and real authorized integrations/accounts. Vite+ is the selected unified JS/TS toolchain and replaces Biome/overlapping tools after validated migration. These requirements override generic examples in this playbook that suggest local mocks, demo modes, fallback providers or alternate auth paths.
