@@ -64,3 +64,6 @@ Better Auth is the sole application authentication and session authority, with G
 ## Environment boundary
 
 Synthetic fixtures, dummy users, dummy databases and fake providers are CI-only. No dummy/sample data is allowed in local manual runs, staging, candidate deployments or production. Production validation uses the actual production deployment and real provider integrations with real, explicitly authorized accounts. Any production mutation requires explicit human approval and a controlled, owned QA target. Cold outreach is never a test.
+
+
+Google identity is not an optional development feature: if the required Better Auth Google client ID, client secret, exact redirect URI, trusted origin or session secret is absent/invalid in any environment, authentication setup must fail visibly. Do not silently omit the Google provider in development or expose a different login path.
