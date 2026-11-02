@@ -70,3 +70,13 @@ Official references:
 ## Change discipline
 
 Each setting has one canonical source, unit, schema/range, precedence and failure behavior. Owner changes are audited. Keep environment templates, runtime schema, deployment config and docs synchronized in the same implementation increment.
+
+## Authentication credentials and provider-console ownership
+
+Better Auth is the only session/auth authority. Configure its Google provider with the OAuth client created in Google Cloud Console. The operator's already signed-in Google browser account is the account used for authorized console sign-in and setup across Google and other required providers. Credentials created in those consoles belong in the approved secret manager/deployment configuration only; never commit them or put them in browser-visible settings. Better Auth sign-in credentials and Gmail `gmail.send` authorization are distinct.
+
+Missing or invalid required credentials are fatal to the dependent capability. No alternate credential source, local bypass, mock provider or default secret is allowed.
+
+## CI-only synthetic configuration
+
+Only automated CI may receive dummy accounts, dummy databases, synthetic fixtures or fake provider adapters. Production builds/configuration must reject test adapter selection. Local/manual and production environments require real configured services and authorized accounts; never seed demo data or silently substitute an emulator.
