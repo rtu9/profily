@@ -42,3 +42,25 @@ All mutable limits, schedules, model IDs, prices, timeouts, retry counts, concur
 ## Evidence
 
 Mocks, OAuth test identities and deterministic AI adapters are test-only. Unit tests, Floci and CI do not prove live Google approval, Gmail sending/delivery, Gemini project quotas, Azure subscription eligibility or legal readiness. Never mark a launch gate complete without its specific evidence.
+
+## Absolute rule — no fallback of any kind
+
+This is a strict, universal product and engineering invariant. There is no demo mode, seeded/sample runtime content, fake success, synthetic user, mock provider, local-storage/in-memory substitute, alternate authentication path, secondary identity provider, provider/model downgrade, SMTP/platform sender, alternate database, alternate API host, stale-response substitution, silent retry that changes semantics, or fallback UI that implies success. No feature flag, environment variable, emergency mode or test convenience may enable a fallback in a deployable application.
+
+- Missing required configuration or credentials: fail visibly and do not start the dependent capability.
+- Provider unavailable, rejected, timed out or malformed: preserve the failure/uncertain state; never convert it to an empty success or fabricated result.
+- Database/queue unavailable: do not switch to memory, files, local storage or another service.
+- Authentication/session invalid: deny access; no guest, demo, password or alternate-provider bypass.
+- Cache miss: fetch from the canonical source or report failure. Cache corruption/refresh failure never returns invented or stale success.
+- UI: render the true pending/error/empty/uncertain state. Never use placeholder content or success copy to conceal a failed dependency.
+- A legitimate empty result or absent optional field is not a fallback and must remain distinguishable from an error.
+
+The only permitted synthetic/fake behavior is isolated automated CI. Build-time and production configuration must reject test adapters and synthetic identities. Local/manual and all deployed environments use real integrations and real authorized data.
+
+## Authentication authority
+
+Better Auth is the sole application authentication and session authority, with Google social sign-in and stable Google `sub` identity mapping. There is no parallel auth/session implementation and no alternative sign-in. Gmail `gmail.send` is a separate explicit authorization grant; identity sign-in does not imply permission to send.
+
+## Environment boundary
+
+Synthetic fixtures, dummy users, dummy databases and fake providers are CI-only. No dummy/sample data is allowed in local manual runs, staging, candidate deployments or production. Production validation uses the actual production deployment and real provider integrations with real, explicitly authorized accounts. Any production mutation requires explicit human approval and a controlled, owned QA target. Cold outreach is never a test.
