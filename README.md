@@ -75,3 +75,8 @@ All UI/API workflows must have a real browser end-to-end check for the affected 
 Use fake search/AI/Gmail adapters only through explicit test-only injection points. A test adapter must be impossible to select in production and must not masquerade as real provider success. Real Google OAuth tests use dedicated OAuth test users/project. Gmail has no general-purpose safe send sandbox: any real Gmail API send must be explicitly human-authorized, use a dedicated test sender and allowlisted controlled recipient mailbox, and must never contact a cold/outside recipient. Keep live send disabled in automated tests. Production account credentials, refresh tokens, prompts, contacts and message content must never be copied into fixtures or artifacts.
 
 Do not close an issue because TypeScript compiles, unit tests pass, an emulator is green, or a spinner disappears. Close only after the issue's own automated checks, dummy-database integration, physical browser journey and evidence receipt pass. External gates (Google verification, real provider approval/quota, Azure subscription behavior, Gmail acceptance) remain separate and are not inferred from mocks or Floci.
+
+
+## UI design system
+
+The web UI uses the exact shared Course Platform stylesheet and DaisyUI theme set. See [docs/UI-DESIGN-SYSTEM.md](docs/UI-DESIGN-SYSTEM.md) for the minimal professional visual standard, reusable layout/component conventions and six-theme physical browser acceptance.
