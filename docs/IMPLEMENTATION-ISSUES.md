@@ -1,0 +1,35 @@
+# Ordered Profily implementation issues
+
+The execution authority is [issue #12](https://github.com/imxade/profily/issues/12). Complete the milestone issues in numeric/dependency order. Each issue is a standalone milestone-sized delivery with its own scope, prerequisites, automated acceptance, dummy DB/account requirements, physical browser journey, evidence receipt and closure gate.
+
+| Order | Milestone | Issue | Outcome |
+|---:|---|---|---|
+| 0 | M0/8 | [#13 — validation foundation](https://github.com/imxade/profily/issues/13) | Disposable dummy DB/accounts, test-only provider adapters and visible physical browser evidence harness |
+| 1 | M1/8 | [#14 — outreach-first public surface](https://github.com/imxade/profily/issues/14) | Homepage/navigation alignment and server-side protection of deferred product modules |
+| 2 | M2/8 | [#15 — Google identity and Gmail authorization](https://github.com/imxade/profily/issues/15) | Google subject identity, secure sessions, per-user encrypted send-only Gmail connection |
+| 3 | M3/8 | [#16 — prompt/context and controls](https://github.com/imxade/profily/issues/16) | Generic Markdown editor, safe preview, versions, timezone, explicit automation controls |
+| 4 | M4/8 | [#17 — research and draft generation](https://github.com/imxade/profily/issues/17) | Bounded search, source-backed contact evidence, deterministic validation and individualized drafts |
+| 5 | M5/8 | [#18 — durable sending](https://github.com/imxade/profily/issues/18) | Transactional quota reservation, send ledger, idempotency and Gmail send-only dispatch |
+| 6 | M6/8 | [#19 — scheduled multi-tenant automation](https://github.com/imxade/profily/issues/19) | One global dispatcher, bounded queue workers, leases, fairness and Admin/Owner operations |
+| 7 | M7/8 | [#20 — public beta release gate](https://github.com/imxade/profily/issues/20) | Exact candidate provenance, physical E2E, external provider/legal/Azure checks and human GO/NO-GO |
+
+## Execution rules
+
+- A later milestone does not start while its predecessor has unresolved blocking acceptance items.
+- Every issue uses synthetic accounts and a disposable dummy database for state-changing tests. Floci is emulator evidence, not live Azure proof.
+- Every affected UI journey receives a physical/visible Chrome or Chromium pass against a production-built artifact. Headless tests are supplemental.
+- Fake search/AI/Gmail adapters are test-only and impossible to enable in production. Never send cold outreach during tests.
+- Attach source/build/deployment SHA, dummy DB/migration version, synthetic test-account identifiers, browser/version, exact steps, HTTP/network/console results, screenshots/trace and persisted-state assertions.
+- Close an issue only after its own acceptance checklist and evidence receipt pass. Do not bulk-close all milestones based on a later umbrella smoke test.
+
+## Reference implementation
+
+Use [imxade/mailer](https://github.com/imxade/mailer) for concrete patterns in Gmail operations, research stages, strict schemas, recipient evidence, safe public URL fetching, send-state modeling and offline tests. The source mapping and non-copy rules are in [OUTREACH-AUTOMATION.md](OUTREACH-AUTOMATION.md#implementation-reference-agentorbit-mailer). Profily's ADR and security contracts win whenever Mailer differs.
+
+## Superseded release tracker
+
+[Issue #11](https://github.com/imxade/profily/issues/11) was closed as superseded/not planned, with a comment directing contributors to #12. Its older hiring/payment release checklist remains historical context. Existing business/legal issues #1–#10 were not closed or reclassified by that action.
+
+## GitHub milestone metadata limitation
+
+The available GitHub write integration supports creating issues and assigning an existing milestone, but does not expose a create-milestone operation. Therefore M0–M7 are represented as full, ordered milestone-sized issues with explicit phase tags and acceptance gates; the GitHub Milestones metadata objects themselves still require creation in the repository UI/API if a visual Milestones board is required.
