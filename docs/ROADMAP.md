@@ -70,3 +70,8 @@ Execution is tracked in [IMPLEMENTATION-ISSUES.md](IMPLEMENTATION-ISSUES.md). Is
 ## Shared UI design gate
 
 All web UI stages must follow [UI-DESIGN-SYSTEM.md](UI-DESIGN-SYSTEM.md): exact shared Course Platform CSS file, Tailwind v4 + DaisyUI v5 only, the full six-theme set, consistent page shell/forms/actions/status patterns, responsive accessibility, and physical Chrome/Chromium review across all themes. Include this gate in M1 public-surface work and every later configuration/activity/admin screen; visual consistency is not a one-page-only task.
+
+
+## Cross-cutting mandatory implementation gates
+
+Every milestone inherits Better Auth as the only authentication/session authority, browser-account-based authorized Google/provider-console setup, the absolute no-fallback invariant, and the validation split in [VALIDATION-STRATEGY.md](VALIDATION-STRATEGY.md): dummy data/fake providers only in CI; production validation on the actual production deployment with real integrations and authorized accounts. Vite+ is the standard toolchain replacing Biome and overlapping tools as documented in [VITE-PLUS-TOOLCHAIN.md](VITE-PLUS-TOOLCHAIN.md).
