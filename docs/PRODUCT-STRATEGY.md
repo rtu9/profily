@@ -80,3 +80,7 @@ Audit all privileged changes to plans, quotas, roles, user suspension, global se
 ## Release gates
 
 Do not publish outreach onboarding until Gmail OAuth verification, token security, tenant isolation, atomic quotas, send idempotency, abuse controls, privacy/retention and legal review are complete. The wider platform remains gated until explicitly approved.
+
+## Visual and interaction standard
+
+The product UI is minimal, structurally consistent, clean and professional. Reuse the established Course Platform visual language and DaisyUI component conventions without importing its product complexity. Keep the initial journey focused on connect, configure, preview, enable/pause and activity. The canonical stylesheet, six supported themes, shared layout patterns and physical visual acceptance are specified in [UI-DESIGN-SYSTEM.md](UI-DESIGN-SYSTEM.md).
