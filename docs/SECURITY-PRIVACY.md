@@ -73,3 +73,6 @@ No fallback auth, provider, database, queue, model, storage, API host, credentia
 ## Validation boundary
 
 Dummy accounts, synthetic records, disposable dummy databases and fake providers are permitted only in CI. Production validation uses the actual production deployment and real integrations/authorized accounts. Any production state change requires explicit approval and controlled QA data/recipient; never send cold outreach. Do not copy production secrets or user content into CI.
+
+
+Required Better Auth Google credentials and exact redirect/origin configuration must be present and valid in every environment where sign-in is enabled. Do not silently omit the Google provider in development or degrade to another login method when configuration is absent.
