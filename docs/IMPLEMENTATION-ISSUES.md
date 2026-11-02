@@ -33,3 +33,8 @@ Use [imxade/mailer](https://github.com/imxade/mailer) for concrete patterns in G
 ## GitHub milestone metadata limitation
 
 The available GitHub write integration supports creating issues and assigning an existing milestone, but does not expose a create-milestone operation. Therefore M0–M7 are represented as full, ordered milestone-sized issues with explicit phase tags and acceptance gates; the GitHub Milestones metadata objects themselves still require creation in the repository UI/API if a visual Milestones board is required.
+
+
+## Shared UI system
+
+All milestone UI work follows [UI-DESIGN-SYSTEM.md](UI-DESIGN-SYSTEM.md). Profily's global CSS is byte-for-byte synchronized with Course Platform's canonical globals.css and guarded by `scripts/verify-repo-contract.ts`. Test the six DaisyUI themes on physical browser journeys, not only the default theme.
