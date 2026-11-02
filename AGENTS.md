@@ -123,16 +123,15 @@ Do not copy Mailer's current product/security/operational choices where they con
 When behavior differs, Profily's accepted ADR, AGENTS.md, current source and this documentation win. Port reusable ideas behind Profily's existing abstractions and add tenant-aware tests; do not copy code without tracing assumptions and dependency/licensing requirements.
 
 
-## Mandatory test-data isolation and physical browser validation
+## Validation environment and physical browser evidence — mandatory
 
-Every implementation issue must use a dedicated disposable dummy database and dummy/test accounts for all tests that write data. Use Floci/Azure-SQL-shaped local integration where appropriate, or an isolated non-production Azure SQL database when a cloud-specific behavior must be proven. Never point automated tests, agents, browser runs or seed scripts at production Azure SQL or production user data.
-
-All UI/API workflows must have a real browser end-to-end check for the affected journey. Use a production-built application and real Chrome/Chromium (not only jsdom, mocked components, direct handler invocation or a headless screenshot). Exercise actual browser navigation, forms, cookies/session boundaries, API requests and persisted outcomes. Headless automation may supplement but does not replace the physical/visible browser pass and human inspection. For every issue, attach a receipt: exact source SHA, app/API deployment or local build identity, dummy DB identity and migration version, test account class/ID (never credentials), browser/version, URL and steps, relevant HTTP/network/console results, screenshots or trace, database assertions, failures and limitations.
-
-Use fake search/AI/Gmail adapters only through explicit test-only injection points. A test adapter must be impossible to select in production and must not masquerade as real provider success. Real Google OAuth tests use dedicated OAuth test users/project. Gmail has no general-purpose safe send sandbox: any real Gmail API send must be explicitly human-authorized, use a dedicated test sender and allowlisted controlled recipient mailbox, and must never contact a cold/outside recipient. Keep live send disabled in automated tests. Production account credentials, refresh tokens, prompts, contacts and message content must never be copied into fixtures or artifacts.
-
-Do not close an issue because TypeScript compiles, unit tests pass, an emulator is green, or a spinner disappears. Close only after the issue's own automated checks, dummy-database integration, physical browser journey and evidence receipt pass. External gates (Google verification, real provider approval/quota, Azure subscription behavior, Gmail acceptance) remain separate and are not inferred from mocks or Floci.
-
+- Synthetic fixtures, dummy accounts, disposable dummy databases, seeded records and fake provider adapters are permitted only inside automated CI. CI must be technically isolated from production resources and must reject production endpoints.
+- Local/manual development and all deployed environments must use real services and real accounts/data explicitly owned or authorized for the activity. No dummy/demo data, fake provider success, seeded sample records or local auth bypass is permitted outside CI.
+- Production validation is performed against the actual production deployment and real production integrations. Any state-changing production check requires explicit human authorization, a narrowly scoped QA account, controlled owned recipient for any email send, and a recorded preflight/cleanup/rollback plan. Never send cold/outside outreach. Otherwise production smoke checks are read-only.
+- A visible Chrome/Chromium browser pass is required for changed user journeys. CI browser tests may exercise a production-built artifact with CI-only synthetic services/data, but this is CI code-path evidence, not production acceptance. Production browser acceptance uses real sessions, APIs and authorized production data. Headless automation is supplemental, not a substitute for visible browser inspection.
+- Evidence receipts record source/deployment SHA, environment class, resource/migration/config revision, account class (never credentials), browser/version, URL/steps, sanitized network/console/provider outcomes, screenshots/trace, persisted assertions, approved mutations/cleanup and limitations.
+- Fake adapters must be test-only and impossible to select in production builds/configuration. Do not copy production secrets, tokens, prompts, contacts, messages or user data into CI.
+- Do not close issues from compilation, unit tests, CI mocks or Floci alone. Production-specific claims require production evidence; CI evidence is labeled CI and cannot be promoted to production proof.
 
 ## UI and design-system authority
 
