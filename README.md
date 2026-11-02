@@ -42,6 +42,8 @@ Use Node.js 22 and the committed lockfile. Relevant checks include npm ci, npm r
 
 Never commit OAuth tokens, provider secrets, .env files, database exports, Terraform state, browser profiles, private prompts or generated production data.
 
+The Vite+ migration is tracked in [M0 issue #13](https://github.com/imxade/profily/issues/13). Until that migration and CI parity check are complete, existing package scripts are transitional; do not add new Biome-specific configuration or make Biome a second formatting/lint authority.
+
 ## Implementation reference: AgentOrbit Mailer
 
 Use the existing private [imxade/mailer repository](https://github.com/imxade/mailer) as the concrete implementation reference for the first outreach workflow. The inspected reference baseline was 000a53b208fe58c1b520b6f47784def68941a2e9 on master (2026-11-01). Start from current Mailer master and record the exact SHA before implementation; the pinned links below are reproducible examples, not a claim that Mailer is the target architecture.
