@@ -64,7 +64,7 @@ One million registered accounts is not tested million-active-user capacity. Prod
 
 Use [imxade/mailer](https://github.com/imxade/mailer) as the detailed reference for Gmail API client patterns, staged research, strict structured output, recipient/source evidence, SSRF-safe fetching and send-state modeling. See [OUTREACH-AUTOMATION.md](OUTREACH-AUTOMATION.md#implementation-reference-agentorbit-mailer) for pinned source links and the non-copy list. Mailer is not the authority for Profily scopes, identity, persistence, quotas, schedule or public product scope.
 
-Execution is tracked in [IMPLEMENTATION-ISSUES.md](IMPLEMENTATION-ISSUES.md). Issues run in dependency order; each is a complete milestone-sized unit with its own acceptance criteria. Every issue must use dummy accounts and a disposable dummy database, and must complete physical Chrome/Chromium browser validation for affected journeys before closure. See [VALIDATION-STRATEGY.md](VALIDATION-STRATEGY.md).
+Execution is tracked in [IMPLEMENTATION-ISSUES.md](IMPLEMENTATION-ISSUES.md). Issues run in dependency order; each is a complete milestone-sized unit with its own acceptance criteria. Only automated CI may use synthetic accounts, dummy databases and fake providers. Local/manual and deployed validation use real authorized accounts and integrations; production acceptance is against the actual production deployment. Physical Chrome/Chromium evidence must be labeled by environment and cannot be promoted from CI mocks to production proof. See [VALIDATION-STRATEGY.md](VALIDATION-STRATEGY.md).
 
 
 ## Shared UI design gate
@@ -75,3 +75,8 @@ All web UI stages must follow [UI-DESIGN-SYSTEM.md](UI-DESIGN-SYSTEM.md): exact 
 ## Cross-cutting mandatory implementation gates
 
 Every milestone inherits Better Auth as the only authentication/session authority, browser-account-based authorized Google/provider-console setup, the absolute no-fallback invariant, and the validation split in [VALIDATION-STRATEGY.md](VALIDATION-STRATEGY.md): dummy data/fake providers only in CI; production validation on the actual production deployment with real integrations and authorized accounts. Vite+ is the standard toolchain replacing Biome and overlapping tools as documented in [VITE-PLUS-TOOLCHAIN.md](VITE-PLUS-TOOLCHAIN.md).
+
+
+## Post-release usage tutorials and showcase videos
+
+After the real production user journey is accepted in #20, produce the two video deliverables tracked by [#21 — Profily tutorial videos](https://github.com/imxade/profily/issues/21): a focused cold-email/outreach quickstart and a broader application walkthrough. The videos show actual browser actions, Better Auth Google sign-in, separate Gmail send authorization, context/prompt setup, explicit run/send action, real activity states and the Gmail Sent mailbox. Use subtitle-led, human-paced capture based on [Course Platform #46](https://github.com/imxade/course-platform/issues/46), with synchronized WebVTT and full human review of each final MP4. Real QA sends require explicit authorization and an owned/controlled recipient; never contact cold recipients for the video.
