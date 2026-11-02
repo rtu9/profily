@@ -137,3 +137,29 @@ Do not close an issue because TypeScript compiles, unit tests pass, an emulator 
 ## UI and design-system authority
 
 Follow [docs/UI-DESIGN-SYSTEM.md](docs/UI-DESIGN-SYSTEM.md) on every web UI change. Profily's `apps/web/src/app/globals.css` must remain byte-for-byte identical to Course Platform's `src/app/globals.css`. Use only the existing Tailwind v4 + DaisyUI v5 stack and the full six-theme set (dracula, cupcake, retro, coffee, light, dark). Build a minimal, consistent, polished and professional interface using semantic DaisyUI tokens and reusable layout/component patterns. Do not add a competing UI framework, theme, global CSS fork or hard-coded colors. Validate representative screens in all six themes at desktop and narrow/mobile widths in a visible real browser; see the design-system doc for the exact acceptance checklist.
+
+
+## Authentication, provider-console setup and browser identity (mandatory)
+
+- Better Auth is the only application authentication/session authority. Use its Google social provider for sign-in, stable Google `sub` for identity mapping, and Better Auth-managed secure sessions/cookies. Do not implement a parallel hand-rolled session system or password flow.
+- The Google account already signed in within the operator's browser is the account to use for interactive Google authentication and authorized setup in Google Cloud Console and other required provider/platform consoles. Use that browser session; do not ask the user to paste passwords, OAuth secrets, API keys or recovery codes into chat or source control.
+- Create/configure required OAuth clients, consent settings, APIs and provider credentials in their authoritative consoles only when explicitly authorized. Store resulting secrets in the approved deployment secret store; never commit them, put them in browser-visible config, or expose them to agents/logs.
+- Better Auth Google sign-in and Gmail API authorization are distinct grants. Request only the identity scopes needed for sign-in, then obtain the explicit Gmail `gmail.send` authorization required for sending. Never expand Gmail scopes to read mailbox content.
+- Missing/invalid OAuth credentials, provider approval, callback configuration or session state must block the operation visibly. No alternate identity provider, password login, local bypass, demo session or fake credential path is permitted.
+
+## Absolute no-fallback rule
+
+There are no fallbacks anywhere in Profily. This is a hard acceptance condition, not a configurable mode. No demo/sample/synthetic runtime data; fake or simulated provider success; local/in-memory substitute for failed durable storage; alternate auth/session/provider; silent model downgrade; guessed defaults for required configuration; mock route; stale cached response substituted after failure; alternate API/server/runtime; or success-shaped UI after a dependency failure. Expected absence is represented as absence; a real empty result is empty; every dependency or configuration failure remains an explicit failure. Preserve the original error class and provide sanitized, actionable diagnostics. No compatibility fallback is allowed unless the user explicitly changes this rule in a later instruction.
+
+Synthetic fixtures, dummy accounts, dummy databases and fake provider adapters are permitted only inside automated CI jobs, isolated from all deployed environments. They must be physically impossible to select in production builds/configuration.
+
+## Validation environment rule
+
+- CI is the only environment permitted to use synthetic/dummy data, dummy accounts, disposable dummy databases, seeded fixtures or fake providers.
+- Local/manual development and all deployed validation environments must not use dummy data or fake-provider success. Use real integrations, real credentials and real accounts/data that are explicitly owned/authorized for the test. An empty real database remains empty; do not seed demo content.
+- Production validation is performed against the actual production deployment and production integrations with real authorized accounts. Any state-changing production check requires explicit human authorization, a narrowly scoped QA account, controlled owned recipient where email dispatch is involved, and a recorded rollback/cleanup plan. Never send to cold/outside recipients. A read-only public smoke may not mutate production state.
+- Never copy production secrets, tokens, personal data, prompts, contacts or messages into CI or fixtures. Never use CI identities or fake adapters against production.
+
+## Toolchain standard: Vite+
+
+Use [Vite+](https://viteplus.dev/) as the unified JavaScript/TypeScript toolchain where it replaces existing tools. Standardize formatting/lint/type checks on `vp fmt`, `vp lint` and `vp check` (Oxfmt/Oxlint and configured type checking), replacing Biome. Use Vite+'s integrated Vitest and `vp run` task orchestration where the repo's test/task migration is complete and proven. Keep Next.js-specific `next dev`/`next build`, Azure Functions/Terraform/deployment commands and any runner not yet migrated; Vite+ is a toolchain, not a replacement for the Next.js framework or Azure runtime. Do not keep Biome in parallel after the Vite+ migration is validated. Pin and verify the Vite+ toolchain in CI before removing the old checks.
