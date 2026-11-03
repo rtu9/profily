@@ -15,7 +15,7 @@
 **Status:** Build specification  
 **Prepared:** 10 September 2026  
 **Primary deployment target:** Microsoft Azure, optimized for ongoing free allowances and scale-to-zero services  
-**Repository/CI:** provider-neutral; source hosting is not an application dependency.  
+**Repository/CI:** provider-neutral; source hosting is not an application dependency.
 
 ---
 
@@ -1058,7 +1058,13 @@ The global CSS file must remain exactly:
 @import "katex/dist/katex.min.css";
 
 @plugin "daisyui" {
-  themes: dracula --default --prefersdark, cupcake, retro, coffee, light, dark;
+  themes:
+    dracula --default --prefersdark,
+    cupcake,
+    retro,
+    coffee,
+    light,
+    dark;
 }
 
 @theme {

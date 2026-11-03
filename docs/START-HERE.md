@@ -43,11 +43,9 @@ For docs-only work, validate references and report that application tests were n
 - [Validation strategy](VALIDATION-STRATEGY.md) — mandatory dummy DB/accounts and physical browser evidence.
 - [Ordered implementation issues](IMPLEMENTATION-ISSUES.md) — milestone-by-milestone issue sequence and closure evidence.
 
-
 ## UI design authority
 
 Read [UI-DESIGN-SYSTEM.md](UI-DESIGN-SYSTEM.md) before changing web UI. It requires exact stylesheet parity with Course Platform, all six themes, DaisyUI-only composition and a minimal professional design language with physical browser validation.
-
 
 ## Mandatory identity, validation and toolchain contracts
 

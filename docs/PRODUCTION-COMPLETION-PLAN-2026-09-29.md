@@ -30,6 +30,7 @@ This checklist is the working acceptance record for production hardening. Active
 - [x] Document unsupported/free-tier limitations explicitly rather than hiding them behind fallbacks.
 
 Validation evidence:
+
 - baseline main commit `f333d2bc4dbcd42f86df07d879528368583ae531` and branch `production/razorpay-floci-hardening` recorded before implementation
 - full repository tree inventory completed before the first implementation slice
 - all 98 Markdown files in the reference repository reviewed and classified; portable rules recorded in `REFERENCE-PRACTICES-AUDIT-2026-09-29.md`
@@ -49,6 +50,7 @@ Validation evidence:
 - [x] Add a CI contract test that fails if artifact retention exceeds one day or the Floci job disappears.
 
 Validation evidence:
+
 - CI run `36583030143` on commit `78f8c5508a9f81ee6ce766d505b49ad9cb052115`: full gate passed including Floci queue lifecycle and both Playwright suites
 - CI run `36584779112` on commit `bbea74e70491c6eb192dc89b9197e0ed11359461`: full gate passed after the reference/agent-rule increment
 - artifact `ci-evidence-36584779112-1` created `2026-09-29T14:48:23Z` and expires `2026-09-30T14:48:22Z`, confirming one-day retention
@@ -68,6 +70,7 @@ Validation evidence:
 - [x] Add migration/seed validation to CI without requiring paid Azure resources.
 
 Validation evidence:
+
 - CI run `37130880167` on commit `a28a5a26cc87f8b9da1b95cc9d04b890614dd8d8`: Floci AZ created and ran the managed Azure SQL data plane on a shared Docker network; the repository created the application database inside that Floci-managed SQL runtime, applied the existing migrations, and the complete deterministic gate passed without a separately started SQL Server.
 - artifact `ci-evidence-37130880167-1` created `2026-10-03T14:52:47Z` and expires `2026-10-04T14:52:46Z`, confirming one-day retention.
 - `f3a83b5` local `npm run validate:completion` passed with Kysely typecheck/build, no Prisma-generated runtime types, reviewed SQL migrations, repository/contract tests covering duplicate/reordered financial events, and the complete Floci Functions/static Playwright gate.
@@ -85,6 +88,7 @@ Validation evidence:
 - [x] Remove active Dodo package/config/docs/UI strings after replacement; retained Dodo material is explicitly historical.
 
 Validation evidence:
+
 - payment adapter unit/contract tests
 - webhook replay and ordering tests
 - repository search showing no active Dodo dependency/reference outside migration/history notes, if any are intentionally retained
@@ -103,6 +107,7 @@ Validation evidence:
 - [x] Ensure verifier onboarding exposes only necessary payout setup/status information.
 
 Validation evidence:
+
 - payout adapter tests
 - concurrency/idempotency tests
 - webhook/reconciliation tests
@@ -119,6 +124,7 @@ Validation evidence:
 - [x] Document the real-provider smoke test to run when the user supplies the API URL/key.
 
 Validation evidence:
+
 - AI port tests
 - deterministic worker/domain tests
 - no live AI credential required in CI
@@ -137,6 +143,7 @@ Validation evidence:
 - [x] Document graceful behavior when Azure SQL auto-pauses after free monthly compute is exhausted.
 
 Validation evidence:
+
 - static export size/file-count check
 - architecture contract tests
 - build output inspection
@@ -155,6 +162,7 @@ Validation evidence:
 - [ ] Keep UI tests semantic so visual restyling does not invalidate behavior tests.
 
 Validation evidence:
+
 - desktop and mobile Playwright projects
 - keyboard/accessibility assertions
 - deterministic edge-case E2E scenarios
@@ -172,6 +180,7 @@ Validation evidence:
 - [x] Add dependency/configuration hygiene checks.
 
 Validation evidence:
+
 - security contract tests
 - header/CORS/error-sanitization tests
 - secret/config repository scan
@@ -188,6 +197,7 @@ Validation evidence:
 - [x] Keep dated validation receipts as evidence, not as timeless claims.
 
 Validation evidence:
+
 - repo contract/link checks
 - fresh validation receipt referencing commit/run IDs
 
@@ -219,14 +229,14 @@ These remain unchecked until real credentials/resources are supplied:
 
 ## Validation ledger
 
-| Date | Commit | CI run | Scope | Result | Notes |
-| --- | --- | --- | --- | --- | --- |
-| 2026-09-29 | `f333d2b` baseline | — | Starting point | inventoried | No GitHub Actions workflow directory on baseline; Prisma SQL Server and partial Floci/Playwright support already present. |
-| 2026-09-29 | `78f8c55` | `36583030143` | CI/Floci baseline | pass | Floci readiness + queue integration, disposable SQL Server/Prisma migrations, contract/lint/typecheck/tests/build and both Playwright suites passed. Evidence artifact retained one day. |
-| 2026-09-29 | `bbea74e` | `36584779112` | Reference audit + agent rules | pass | Full CI passed; all 98 reference Markdown files classified and portable engineering rules added without copying product-specific course/IDE scope. |
-| 2026-09-29 | `ad0e593` | `36590387016` | Built production Playwright path | pass | Full Floci AZ production gate passed with production Playwright executing the built web application and built API path. |
-| 2026-09-30 | `847edfc` | `36649402502` | Protected production deployment boundary | pass | Separate manual production workflow and environment/secret boundary were already committed; full deterministic CI passed on the evidence head. Live Azure deployment remains external-only. |
-| 2026-10-04 | `de4f267` | — | Local release-candidate completion gate | pass | `npm ci` and exact-source `npm run validate:completion` passed with Terraform/Floci-managed SQL, packaged Floci Functions, static export (214 files), desktop/mobile Playwright (22), queue lifecycle, and 6 HTTP tests. The final documentation commit still requires the same gate before push. |
-| 2026-10-04 | `1bb3898` | `37211580268` | Latest remote main inspection | failed before steps | Remote CI failed before validation steps; it is not green evidence. Prior green run `37191252806` on `468d2c4` remains historical evidence. |
-| 2026-10-04 | `f3a83b5` | — | Live SWA/domain smoke | pass with blockers | Free SWA, managed Functions `/api/health`, default/custom hostname browser checks, headers, and CORS passed. Azure SQL free-offer provisioning returned an asynchronous provider `InternalServerError`; provider credentials were not supplied. See the dated production-hardening validation receipt. |
-| 2026-10-05 | `37c0624` | — | Owner-managed payment-plan hardening | pass locally | Full Terraform/Floci completion gate passed. Owner-created recruiter pricing persisted in minor units, rendered through billing, and the failed recurring-provider replacement path stayed unavailable without silently selling an older version. |
+| Date       | Commit             | CI run        | Scope                                    | Result              | Notes                                                                                                                                                                                                                                                                                                  |
+| ---------- | ------------------ | ------------- | ---------------------------------------- | ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| 2026-09-29 | `f333d2b` baseline | —             | Starting point                           | inventoried         | No GitHub Actions workflow directory on baseline; Prisma SQL Server and partial Floci/Playwright support already present.                                                                                                                                                                              |
+| 2026-09-29 | `78f8c55`          | `36583030143` | CI/Floci baseline                        | pass                | Floci readiness + queue integration, disposable SQL Server/Prisma migrations, contract/lint/typecheck/tests/build and both Playwright suites passed. Evidence artifact retained one day.                                                                                                               |
+| 2026-09-29 | `bbea74e`          | `36584779112` | Reference audit + agent rules            | pass                | Full CI passed; all 98 reference Markdown files classified and portable engineering rules added without copying product-specific course/IDE scope.                                                                                                                                                     |
+| 2026-09-29 | `ad0e593`          | `36590387016` | Built production Playwright path         | pass                | Full Floci AZ production gate passed with production Playwright executing the built web application and built API path.                                                                                                                                                                                |
+| 2026-09-30 | `847edfc`          | `36649402502` | Protected production deployment boundary | pass                | Separate manual production workflow and environment/secret boundary were already committed; full deterministic CI passed on the evidence head. Live Azure deployment remains external-only.                                                                                                            |
+| 2026-10-04 | `de4f267`          | —             | Local release-candidate completion gate  | pass                | `npm ci` and exact-source `npm run validate:completion` passed with Terraform/Floci-managed SQL, packaged Floci Functions, static export (214 files), desktop/mobile Playwright (22), queue lifecycle, and 6 HTTP tests. The final documentation commit still requires the same gate before push.      |
+| 2026-10-04 | `1bb3898`          | `37211580268` | Latest remote main inspection            | failed before steps | Remote CI failed before validation steps; it is not green evidence. Prior green run `37191252806` on `468d2c4` remains historical evidence.                                                                                                                                                            |
+| 2026-10-04 | `f3a83b5`          | —             | Live SWA/domain smoke                    | pass with blockers  | Free SWA, managed Functions `/api/health`, default/custom hostname browser checks, headers, and CORS passed. Azure SQL free-offer provisioning returned an asynchronous provider `InternalServerError`; provider credentials were not supplied. See the dated production-hardening validation receipt. |
+| 2026-10-05 | `37c0624`          | —             | Owner-managed payment-plan hardening     | pass locally        | Full Terraform/Floci completion gate passed. Owner-created recruiter pricing persisted in minor units, rendered through billing, and the failed recurring-provider replacement path stayed unavailable without silently selling an older version.                                                      |

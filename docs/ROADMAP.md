@@ -66,16 +66,13 @@ Use [imxade/mailer](https://github.com/imxade/mailer) as the detailed reference 
 
 Execution is tracked in [IMPLEMENTATION-ISSUES.md](IMPLEMENTATION-ISSUES.md). Issues run in dependency order; each is a complete milestone-sized unit with its own acceptance criteria. Only automated CI may use synthetic accounts, dummy databases and fake providers. Local/manual and deployed validation use real authorized accounts and integrations; production acceptance is against the actual production deployment. Physical Chrome/Chromium evidence must be labeled by environment and cannot be promoted from CI mocks to production proof. See [VALIDATION-STRATEGY.md](VALIDATION-STRATEGY.md).
 
-
 ## Shared UI design gate
 
 All web UI stages must follow [UI-DESIGN-SYSTEM.md](UI-DESIGN-SYSTEM.md): exact shared Course Platform CSS file, Tailwind v4 + DaisyUI v5 only, the full six-theme set, consistent page shell/forms/actions/status patterns, responsive accessibility, and physical Chrome/Chromium review across all themes. Include this gate in M1 public-surface work and every later configuration/activity/admin screen; visual consistency is not a one-page-only task.
 
-
 ## Cross-cutting mandatory implementation gates
 
 Every milestone inherits Better Auth as the only authentication/session authority, browser-account-based authorized Google/provider-console setup, the absolute no-fallback invariant, and the validation split in [VALIDATION-STRATEGY.md](VALIDATION-STRATEGY.md): dummy data/fake providers only in CI; production validation on the actual production deployment with real integrations and authorized accounts. Vite+ is the standard toolchain replacing Biome and overlapping tools as documented in [VITE-PLUS-TOOLCHAIN.md](VITE-PLUS-TOOLCHAIN.md).
-
 
 ## Post-release usage tutorials and showcase videos
 

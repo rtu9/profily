@@ -42,6 +42,7 @@ Profily already has an application-owned AI port and AgentOrbit adapter. Reuse i
 Enforce per-user session budgets, input/output token caps, project RPM/TPM/RPD ceilings, maximum concurrency, per-run/global spend ceilings, timeouts, backoff and circuit breakers. Record provider/model/token usage metadata where returned, with user/job ID and timestamps. Do not log prompts/responses to measure cost. Missing usage metadata remains unknown, not invented.
 
 Gemini limits/pricing vary by model, project tier and date. Re-check official sources when configuring production:
+
 - https://ai.google.dev/gemini-api/docs/pricing
 - https://ai.google.dev/gemini-api/docs/rate-limits
 
@@ -52,6 +53,7 @@ Google's current pricing page distinguishes free and paid API tiers; its stated 
 One million registered accounts is not one million daily active users. No million-user capacity claim is made.
 
 Model workload explicitly:
+
 - sessions/day = daily active users × sessions per active user;
 - sends/day = daily active users × permitted sends per user;
 - model usage/day = sessions/day × measured calls/tokens per session.

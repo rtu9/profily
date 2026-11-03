@@ -7,7 +7,7 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "db:generate": "node -e \"console.log('Kysely uses checked-in database types; no code generation is required.')\"",
+    "db:generate": "drizzle-kit generate --config=drizzle.config.ts",
     "db:migrate": "tsx src/migrate.ts",
     "db:seed": "tsx src/seed.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
@@ -15,11 +15,12 @@
   },
   "dependencies": {
     "dotenv": "17.2.2",
-    "kysely": "0.29.6",
-    "tarn": "3.0.2",
-    "tedious": "20.3.3"
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.23.1"
   },
   "devDependencies": {
+    "@types/pg": "^8.15.5",
+    "drizzle-kit": "^0.31.11",
     "tsx": "4.20.5",
     "typescript": "5.9.3"
   }

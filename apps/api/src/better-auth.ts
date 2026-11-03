@@ -1,6 +1,6 @@
 import { getDatabase, IdentityRepository } from "@app/db";
 import { appCookiePrefix, getEnv } from "@app/shared";
-import { kyselyAdapter } from "@better-auth/kysely-adapter";
+import { drizzleAdapter } from "@better-auth/drizzle-adapter";
 import { betterAuth } from "better-auth";
 import type { Account } from "better-auth/types";
 import { getAllowedOrigins } from "./security.js";
@@ -24,20 +24,16 @@ function configuredGoogleProvider() {
     scope: ["openid", "email", "profile"],
     redirectURI:
       getEnv("GOOGLE_REDIRECT_URI", false) ||
-      `${getEnv("BETTER_AUTH_URL", false) || getEnv("APP_ORIGIN")}/api/auth/callback/google`,
+      `${getEnv("BETTER_AUTH_URL", false) || getEnv("APP_ORIGIN", false) || "http://localhost:3000"}/api/auth/callback/google`,
   };
 }
 
 async function syncApplicationIdentity(account: Account): Promise<void> {
   if (account.providerId !== "google") return;
 
-  const user = (await getDatabase()
-    .raw.selectFrom("AuthUser" as never)
-    .selectAll()
-    .where("id" as never, "=", account.userId as never)
-    .executeTakeFirst()) as
-    | { id: string; email: string; name: string; image?: string | null }
-    | undefined;
+  const user = await getDatabase().user.findUnique({
+    where: { id: account.userId },
+  });
   if (!user) throw new Error("better_auth_user_missing");
 
   const identity = await new IdentityRepository().upsertBetterAuthIdentity({
@@ -64,24 +60,29 @@ async function syncApplicationIdentity(account: Account): Promise<void> {
   }
 }
 
-const baseURL = getEnv("BETTER_AUTH_URL", false) || getEnv("APP_ORIGIN");
+const baseURL =
+  getEnv("BETTER_AUTH_URL", false) || getEnv("APP_ORIGIN", false) || "http://localhost:3000";
 const trustedOrigins = Array.from(new Set([baseURL, ...getAllowedOrigins()])).filter(Boolean);
 const google = configuredGoogleProvider();
 
 export const auth = betterAuth({
-  database: kyselyAdapter(getDatabase().raw, { type: "mssql", transaction: true }),
+  database: drizzleAdapter(getDatabase().drizzle, { provider: "pg" }),
   baseURL,
   basePath: "/api/auth",
-  secret: getEnv("BETTER_AUTH_SECRET"),
+  secret:
+    getEnv("BETTER_AUTH_SECRET", false) ||
+    (runtimeMode() === "production"
+      ? getEnv("BETTER_AUTH_SECRET")
+      : "test-secret-at-least-32-characters-long"),
   trustedOrigins,
-  user: { modelName: "AuthUser" },
+  user: { modelName: "user" },
   session: {
-    modelName: "AuthSession",
+    modelName: "session",
     expiresIn: 60 * 60 * 24 * 14,
     updateAge: 60 * 60 * 24,
   },
   account: {
-    modelName: "AuthAccount",
+    modelName: "account",
     encryptOAuthTokens: true,
     storeStateStrategy: "database",
     accountLinking: {
@@ -91,7 +92,7 @@ export const auth = betterAuth({
       disableImplicitLinking: false,
     },
   },
-  verification: { modelName: "AuthVerification" },
+  verification: { modelName: "verification" },
   ...(google ? { socialProviders: { google } } : {}),
   advanced: {
     cookiePrefix: appCookiePrefix(),

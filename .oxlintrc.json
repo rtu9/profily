@@ -1,0 +1,40 @@
+{
+  "plugins": ["typescript", "unicorn", "react", "nextjs"],
+  "categories": {
+    "correctness": "warn"
+  },
+  "rules": {
+    "no-unused-vars": "off",
+    "typescript/no-unused-vars": "off",
+    "unicorn/prefer-string-starts-ends-with": "off",
+    "unicorn/no-new-array": "off",
+    "unicorn/no-useless-spread": "off",
+    "unicorn/no-invalid-fetch-options": "off",
+    "unicorn/no-useless-fallback-in-spread": "off",
+    "react/no-unescaped-entities": "off",
+    "react/set-state-in-effect": "off",
+    "react/purity": "off",
+    "react/refs": "off",
+    "react/error-boundaries": "off",
+    "react/immutability": "off",
+    "react-hooks/exhaustive-deps": "off",
+    "nextjs/no-img-element": "off",
+    "nextjs/no-html-link-for-pages": "off",
+    "nextjs/no-assign-module-variable": "off"
+  },
+  "ignorePatterns": [
+    "node_modules",
+    ".next",
+    "out",
+    "dist",
+    "coverage",
+    "playwright-report",
+    "test-results",
+    "src/app/globals.css",
+    "**/src/app/globals.css",
+    "apps/web/src/app/globals.css",
+    ".data",
+    ".tmp",
+    "floci-data"
+  ]
+}

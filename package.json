@@ -2,30 +2,26 @@
   "name": "platform",
   "version": "0.1.0",
   "private": true,
-  "type": "module",
-  "engines": {
-    "node": ">=22.12 <25",
-    "npm": ">=10"
-  },
   "workspaces": [
     "apps/*",
     "packages/*"
   ],
+  "type": "module",
   "scripts": {
     "build": "npm run build -ws --if-present",
     "typecheck": "npm run db:generate && npm run typecheck -ws --if-present && tsc -p scripts/tsconfig.json --noEmit",
     "verify:static": "tsx scripts/verify-static-output.ts",
-    "lint": "biome check .",
-    "format": "biome check --write .",
+    "lint": "vp lint",
+    "format": "vp fmt",
     "test": "npm run test:domain && npm run test:integrations && npm run test:contracts",
     "test:domain": "tsx --test packages/domain/src/**/*.test.ts",
     "test:integrations": "tsx --test packages/integrations/src/**/*.test.ts",
     "test:contracts": "tsx --test tests/contracts/**/*.test.ts",
     "test:e2e": "tsx scripts/test-e2e.ts",
-    "verify": "npm run contract && npm run verify:nix && npm run lint && npm run typecheck && npm run test",
+    "verify": "npm run contract && npm run verify:docker && npm run lint && npm run typecheck && npm run test",
     "validate:completion": "npm run verify && npm run build && npm run verify:static && npm run test:e2e && npm run test:e2e:floci",
     "contract": "tsx scripts/verify-repo-contract.ts",
-    "verify:nix": "tsx scripts/verify-nix-parity.ts",
+    "verify:docker": "tsx scripts/verify-docker-parity.ts",
     "deploy:azure": "tsx scripts/deploy-azure.ts",
     "infra:validate": "tsx scripts/terraform.ts validate",
     "infra:plan": "tsx scripts/terraform.ts plan",
@@ -42,12 +38,19 @@
   },
   "devDependencies": {
     "@azure/static-web-apps-cli": "2.0.10",
-    "@biomejs/biome": "2.5.12",
     "@playwright/test": "1.55.0",
     "@types/archiver": "^8.0.0",
     "@types/node": "22.15.29",
+    "@types/pg": "^8.15.5",
     "archiver": "^8.0.0",
+    "drizzle-orm": "^0.45.4",
+    "pg": "^8.23.1",
     "tsx": "4.20.5",
-    "typescript": "5.9.3"
+    "typescript": "5.9.3",
+    "vite-plus": "^1.4.0"
+  },
+  "engines": {
+    "node": ">=22.12 <25",
+    "npm": ">=10"
   }
 }

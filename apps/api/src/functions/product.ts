@@ -132,17 +132,22 @@ export async function recruiterSearch(request: HttpRequest) {
     const now = Date.now();
     const rows = candidates
       .map((candidate) => {
+        const fieldValues = candidate.fieldValues || [];
+        const attestations = candidate.attestations || [];
+        const employments = candidate.employments || [];
         const fields = new Map(
-          candidate.fieldValues.map((v: any) => [v.fieldDefinition.key, v.valueText]),
+          fieldValues.map((v: any) => [v.fieldDefinition?.key || "", v.valueText]),
         );
-        const verified = candidate.attestations.some(
-          (a: any) => a.verifiedAt.getTime() + a.freshnessDays * 86_400_000 > now,
+        const verified = attestations.some(
+          (a: any) =>
+            a.verifiedAt &&
+            new Date(a.verifiedAt).getTime() + (a.freshnessDays || 0) * 86_400_000 > now,
         );
         return {
           id: candidate.id,
-          name: candidate.identity.displayName || fields.get("identity.full_name") || "Candidate",
-          title: candidate.employments[0]?.roleTitle || "",
-          location: fields.get("location.current") || candidate.employments[0]?.locationText || "",
+          name: candidate.identity?.displayName || fields.get("identity.full_name") || "Candidate",
+          title: employments[0]?.roleTitle || employments[0]?.title || "",
+          location: fields.get("location.current") || employments[0]?.locationText || "",
           skills: fields.get("skills.primary") || "",
           verified,
         };

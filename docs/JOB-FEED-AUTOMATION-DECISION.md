@@ -27,63 +27,63 @@ The integration uses demand-derived query partitions rather than repeatedly mirr
 
 ## 40-factor evaluation summary
 
-| # | Decision factor | Result |
-|---:|---|---|
-| 1 | Live-job volume | FreeHire is the strongest no-cost hosted candidate found, reporting ~3.3M open jobs. |
-| 2 | Company breadth | FreeHire reports ~294k companies. |
-| 3 | Source breadth | FreeHire reports 225 live sources including many ATS families and direct career sites. |
-| 4 | Original application links | FreeHire preserves source/application URLs needed by the application worker. |
-| 5 | Full descriptions | `/agent/jobs/search` returns full descriptions. |
-| 6 | Structured enrichment | Skills, seniority, employment type, salary, visa and experience signals reduce local parsing work. |
-| 7 | Stable public identifiers | Public slugs provide an upstream identity suitable for synchronization. |
-| 8 | Deduplication | FreeHire already normalizes and deduplicates syndicated/source copies. |
-| 9 | Freshness | Active jobs are exposed separately from closed detail records and include timing metadata. |
-| 10 | Closure support | Closed postings are retained by detail lookup, enabling revalidation of known jobs. |
-| 11 | Application-form metadata | FreeHire exposes captured ATS basics/questions for a subset of jobs. |
-| 12 | Geographic breadth | FreeHire includes country/region filtering and multiple global sources. |
-| 13 | India relevance | Country/region filters plus India-oriented collections/sources make it usable for the initial market. |
-| 14 | Remote roles | Work-mode filtering is first-class. |
-| 15 | Non-tech expansion | FreeHire is currently positioned around IT jobs, so the provider boundary preserves future broader feeds. |
-| 16 | Authentication burden | Public job reads are keyless. |
-| 17 | Zero-cost startup | Hosted public reads have no published per-request price. |
-| 18 | Page throughput | Search supports up to 100 jobs per page. |
-| 19 | Deep pagination | One filtered query is bounded to 10,000 rows, favoring deterministic market partitioning. |
-| 20 | Query selectivity | Search exposes skill, geography, mode, seniority, experience, visa, salary and other filters. |
-| 21 | Hosted quota uncertainty | Provider-health/backoff/cache controls absorb undocumented operational limits. |
-| 22 | Commercial continuity | Provider-specific behavior is isolated from the product domain. |
-| 23 | Open-source license | FreeHire is MIT-licensed. |
-| 24 | Self-hostability | FreeHire documents Docker/local deployment and exposes the same API shape. |
-| 25 | Permanent-service failure | The configured base URL can move the existing adapter to a self-hosted compatible instance. |
-| 26 | Temporary-service failure | Last-successful normalized cache continues within a configurable freshness window. |
-| 27 | Source-level failure | Upstream source issues remain a feed/provider concern rather than a core-product connector concern. |
-| 28 | Schema containment | Zod parsing and internal normalization keep upstream schema changes at the integration boundary. |
-| 29 | Provenance | Normalized records retain provider/source/upstream IDs and URLs. |
-| 30 | Local-cache fit | Search-by-market partitions creates a bounded rolling dataset tied to actual candidate demand. |
-| 31 | JSearch comparison | Broad real-time open-web coverage is useful, but the free tier is 200 requests/month. |
-| 32 | TheirStack comparison | Excellent commercial breadth, but the free plan is 200 API credits/month and 125 browsable results per search. |
-| 33 | Adzuna comparison | Useful API and 2,500 default monthly calls, but ongoing commercial aggregation may require a licence agreement. |
-| 34 | Jooble comparison | Broad aggregator, but its free REST quota is 500 lifetime requests per country-specific key. |
-| 35 | Himalayas comparison | Excellent free/keyless API and cursor feed, but it is remote-job focused and pages at 20 records. |
-| 36 | Jobicy/Remotive comparison | Useful remote supplements; Jobicy is keyless, while Remotive requires attribution and serves delayed public jobs. |
-| 37 | The Muse/USAJOBS comparison | Useful specialist feeds; The Muse requires app registration and USAJOBS is limited to US federal roles. |
-| 38 | Implementation complexity | One `JobFeedProvider` plus cache is materially smaller than maintaining job-source crawlers. |
-| 39 | Operational cost | Hosted FreeHire avoids crawler/browser/proxy infrastructure during early growth. |
-| 40 | Failure-resilient fit | Hosted FreeHire + local cache + configurable self-host fallback gives the best current cost/coverage/continuity balance. |
+|   # | Decision factor             | Result                                                                                                                   |
+| --: | --------------------------- | ------------------------------------------------------------------------------------------------------------------------ |
+|   1 | Live-job volume             | FreeHire is the strongest no-cost hosted candidate found, reporting ~3.3M open jobs.                                     |
+|   2 | Company breadth             | FreeHire reports ~294k companies.                                                                                        |
+|   3 | Source breadth              | FreeHire reports 225 live sources including many ATS families and direct career sites.                                   |
+|   4 | Original application links  | FreeHire preserves source/application URLs needed by the application worker.                                             |
+|   5 | Full descriptions           | `/agent/jobs/search` returns full descriptions.                                                                          |
+|   6 | Structured enrichment       | Skills, seniority, employment type, salary, visa and experience signals reduce local parsing work.                       |
+|   7 | Stable public identifiers   | Public slugs provide an upstream identity suitable for synchronization.                                                  |
+|   8 | Deduplication               | FreeHire already normalizes and deduplicates syndicated/source copies.                                                   |
+|   9 | Freshness                   | Active jobs are exposed separately from closed detail records and include timing metadata.                               |
+|  10 | Closure support             | Closed postings are retained by detail lookup, enabling revalidation of known jobs.                                      |
+|  11 | Application-form metadata   | FreeHire exposes captured ATS basics/questions for a subset of jobs.                                                     |
+|  12 | Geographic breadth          | FreeHire includes country/region filtering and multiple global sources.                                                  |
+|  13 | India relevance             | Country/region filters plus India-oriented collections/sources make it usable for the initial market.                    |
+|  14 | Remote roles                | Work-mode filtering is first-class.                                                                                      |
+|  15 | Non-tech expansion          | FreeHire is currently positioned around IT jobs, so the provider boundary preserves future broader feeds.                |
+|  16 | Authentication burden       | Public job reads are keyless.                                                                                            |
+|  17 | Zero-cost startup           | Hosted public reads have no published per-request price.                                                                 |
+|  18 | Page throughput             | Search supports up to 100 jobs per page.                                                                                 |
+|  19 | Deep pagination             | One filtered query is bounded to 10,000 rows, favoring deterministic market partitioning.                                |
+|  20 | Query selectivity           | Search exposes skill, geography, mode, seniority, experience, visa, salary and other filters.                            |
+|  21 | Hosted quota uncertainty    | Provider-health/backoff/cache controls absorb undocumented operational limits.                                           |
+|  22 | Commercial continuity       | Provider-specific behavior is isolated from the product domain.                                                          |
+|  23 | Open-source license         | FreeHire is MIT-licensed.                                                                                                |
+|  24 | Self-hostability            | FreeHire documents Docker/local deployment and exposes the same API shape.                                               |
+|  25 | Permanent-service failure   | The configured base URL can move the existing adapter to a self-hosted compatible instance.                              |
+|  26 | Temporary-service failure   | Last-successful normalized cache continues within a configurable freshness window.                                       |
+|  27 | Source-level failure        | Upstream source issues remain a feed/provider concern rather than a core-product connector concern.                      |
+|  28 | Schema containment          | Zod parsing and internal normalization keep upstream schema changes at the integration boundary.                         |
+|  29 | Provenance                  | Normalized records retain provider/source/upstream IDs and URLs.                                                         |
+|  30 | Local-cache fit             | Search-by-market partitions creates a bounded rolling dataset tied to actual candidate demand.                           |
+|  31 | JSearch comparison          | Broad real-time open-web coverage is useful, but the free tier is 200 requests/month.                                    |
+|  32 | TheirStack comparison       | Excellent commercial breadth, but the free plan is 200 API credits/month and 125 browsable results per search.           |
+|  33 | Adzuna comparison           | Useful API and 2,500 default monthly calls, but ongoing commercial aggregation may require a licence agreement.          |
+|  34 | Jooble comparison           | Broad aggregator, but its free REST quota is 500 lifetime requests per country-specific key.                             |
+|  35 | Himalayas comparison        | Excellent free/keyless API and cursor feed, but it is remote-job focused and pages at 20 records.                        |
+|  36 | Jobicy/Remotive comparison  | Useful remote supplements; Jobicy is keyless, while Remotive requires attribution and serves delayed public jobs.        |
+|  37 | The Muse/USAJOBS comparison | Useful specialist feeds; The Muse requires app registration and USAJOBS is limited to US federal roles.                  |
+|  38 | Implementation complexity   | One `JobFeedProvider` plus cache is materially smaller than maintaining job-source crawlers.                             |
+|  39 | Operational cost            | Hosted FreeHire avoids crawler/browser/proxy infrastructure during early growth.                                         |
+|  40 | Failure-resilient fit       | Hosted FreeHire + local cache + configurable self-host fallback gives the best current cost/coverage/continuity balance. |
 
 ## Provider comparison
 
-| Provider | Free access useful for production bootstrap | Breadth | Original/apply link usefulness | Continuity characteristics | Role in architecture |
-|---|---|---|---|---|---|
-| FreeHire | Yes; public keyless reads | Very high for IT/technical jobs | Strong | MIT and self-hostable | Default v1 provider |
-| JSearch / OpenWeb Ninja | 200 requests/month | Broad open web / Google for Jobs | Strong | Proprietary hosted API | Optional future provider/fallback |
-| TheirStack | 200 API credits/month | Very high | Strong | Proprietary; paid scale | Optional future provider |
-| Adzuna | 2,500 default calls/month | Broad by supported countries | Strong | Commercial licence terms matter | Optional licensed provider |
-| Jooble | 500 lifetime calls/key | Broad by country | Useful | Country-specific keys | Evaluation/limited use |
-| Himalayas | Free, keyless | Remote-focused | Strong | Public JSON + OpenAPI | Optional remote supplement |
-| Jobicy | Free, keyless | Remote-focused | Strong | Simple public feed | Optional remote supplement |
-| Remotive | Free public API | Remote-focused | Strong | 24h delayed; attribution terms | Optional supplement under its terms |
-| The Muse | Registration required | Curated jobs/companies | Strong | Hosted API | Optional specialist feed |
-| USAJOBS | API key | US federal | Strong | Government API | Optional specialist feed |
+| Provider                | Free access useful for production bootstrap | Breadth                          | Original/apply link usefulness | Continuity characteristics      | Role in architecture                |
+| ----------------------- | ------------------------------------------- | -------------------------------- | ------------------------------ | ------------------------------- | ----------------------------------- |
+| FreeHire                | Yes; public keyless reads                   | Very high for IT/technical jobs  | Strong                         | MIT and self-hostable           | Default v1 provider                 |
+| JSearch / OpenWeb Ninja | 200 requests/month                          | Broad open web / Google for Jobs | Strong                         | Proprietary hosted API          | Optional future provider/fallback   |
+| TheirStack              | 200 API credits/month                       | Very high                        | Strong                         | Proprietary; paid scale         | Optional future provider            |
+| Adzuna                  | 2,500 default calls/month                   | Broad by supported countries     | Strong                         | Commercial licence terms matter | Optional licensed provider          |
+| Jooble                  | 500 lifetime calls/key                      | Broad by country                 | Useful                         | Country-specific keys           | Evaluation/limited use              |
+| Himalayas               | Free, keyless                               | Remote-focused                   | Strong                         | Public JSON + OpenAPI           | Optional remote supplement          |
+| Jobicy                  | Free, keyless                               | Remote-focused                   | Strong                         | Simple public feed              | Optional remote supplement          |
+| Remotive                | Free public API                             | Remote-focused                   | Strong                         | 24h delayed; attribution terms  | Optional supplement under its terms |
+| The Muse                | Registration required                       | Curated jobs/companies           | Strong                         | Hosted API                      | Optional specialist feed            |
+| USAJOBS                 | API key                                     | US federal                       | Strong                         | Government API                  | Optional specialist feed            |
 
 ## Browser-automation decision
 

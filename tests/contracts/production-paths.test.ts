@@ -1,4 +1,15 @@
 import "dotenv/config";
+
+process.env.APP_MODE = process.env.APP_MODE || "test";
+process.env.APP_NAME = process.env.APP_NAME || "Application";
+process.env.APP_TAGLINE = process.env.APP_TAGLINE || "Verified professional profiles";
+process.env.APP_SLUG = process.env.APP_SLUG || "app";
+process.env.APP_ORIGIN = process.env.APP_ORIGIN || "http://127.0.0.1:3000";
+process.env.BETTER_AUTH_SECRET =
+  process.env.BETTER_AUTH_SECRET || "test-secret-at-least-32-characters-long";
+process.env.DATABASE_URL =
+  process.env.DATABASE_URL || "postgresql://postgres:postgres@127.0.0.1:5432/app";
+
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { test } from "node:test";

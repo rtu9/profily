@@ -2,16 +2,16 @@
 
 The execution authority is [issue #12](https://github.com/imxade/profily/issues/12). Complete the milestone issues in numeric/dependency order. Each issue is a standalone milestone-sized delivery with its own scope, prerequisites, automated acceptance, dummy DB/account requirements, physical browser journey, evidence receipt and closure gate.
 
-| Order | Milestone | Issue | Outcome |
-|---:|---|---|---|
-| 0 | M0/8 | [#13 — validation foundation](https://github.com/imxade/profily/issues/13) | Disposable dummy DB/accounts, test-only provider adapters and visible physical browser evidence harness |
-| 1 | M1/8 | [#14 — outreach-first public surface](https://github.com/imxade/profily/issues/14) | Homepage/navigation alignment and server-side protection of deferred product modules |
-| 2 | M2/8 | [#15 — Google identity and Gmail authorization](https://github.com/imxade/profily/issues/15) | Google subject identity, secure sessions, per-user encrypted send-only Gmail connection |
-| 3 | M3/8 | [#16 — prompt/context and controls](https://github.com/imxade/profily/issues/16) | Generic Markdown editor, safe preview, versions, timezone, explicit automation controls |
-| 4 | M4/8 | [#17 — research and draft generation](https://github.com/imxade/profily/issues/17) | Bounded search, source-backed contact evidence, deterministic validation and individualized drafts |
-| 5 | M5/8 | [#18 — durable sending](https://github.com/imxade/profily/issues/18) | Transactional quota reservation, send ledger, idempotency and Gmail send-only dispatch |
-| 6 | M6/8 | [#19 — scheduled multi-tenant automation](https://github.com/imxade/profily/issues/19) | One global dispatcher, bounded queue workers, leases, fairness and Admin/Owner operations |
-| 7 | M7/8 | [#20 — public beta release gate](https://github.com/imxade/profily/issues/20) | Exact production provenance, real integration/browser acceptance, external provider/legal/Azure checks and human GO/NO-GO |
+| Order | Milestone | Issue                                                                                        | Outcome                                                                                                                   |
+| ----: | --------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
+|     0 | M0/8      | [#13 — validation foundation](https://github.com/imxade/profily/issues/13)                   | Disposable dummy DB/accounts, test-only provider adapters and visible physical browser evidence harness                   |
+|     1 | M1/8      | [#14 — outreach-first public surface](https://github.com/imxade/profily/issues/14)           | Homepage/navigation alignment and server-side protection of deferred product modules                                      |
+|     2 | M2/8      | [#15 — Google identity and Gmail authorization](https://github.com/imxade/profily/issues/15) | Google subject identity, secure sessions, per-user encrypted send-only Gmail connection                                   |
+|     3 | M3/8      | [#16 — prompt/context and controls](https://github.com/imxade/profily/issues/16)             | Generic Markdown editor, safe preview, versions, timezone, explicit automation controls                                   |
+|     4 | M4/8      | [#17 — research and draft generation](https://github.com/imxade/profily/issues/17)           | Bounded search, source-backed contact evidence, deterministic validation and individualized drafts                        |
+|     5 | M5/8      | [#18 — durable sending](https://github.com/imxade/profily/issues/18)                         | Transactional quota reservation, send ledger, idempotency and Gmail send-only dispatch                                    |
+|     6 | M6/8      | [#19 — scheduled multi-tenant automation](https://github.com/imxade/profily/issues/19)       | One global dispatcher, bounded queue workers, leases, fairness and Admin/Owner operations                                 |
+|     7 | M7/8      | [#20 — public beta release gate](https://github.com/imxade/profily/issues/20)                | Exact production provenance, real integration/browser acceptance, external provider/legal/Azure checks and human GO/NO-GO |
 
 ## Execution rules
 
@@ -34,11 +34,9 @@ Use [imxade/mailer](https://github.com/imxade/mailer) for concrete patterns in G
 
 The available GitHub write integration supports creating issues and assigning an existing milestone, but does not expose a create-milestone operation. Therefore M0–M7 are represented as full, ordered milestone-sized issues with explicit phase tags and acceptance gates; the GitHub Milestones metadata objects themselves still require creation in the repository UI/API if a visual Milestones board is required.
 
-
 ## Shared UI system
 
 All milestone UI work follows [UI-DESIGN-SYSTEM.md](UI-DESIGN-SYSTEM.md). Profily's global CSS is byte-for-byte synchronized with Course Platform's canonical globals.css and guarded by `scripts/verify-repo-contract.ts`. Test the six DaisyUI themes on physical browser journeys, not only the default theme.
-
 
 ## Mandatory cross-cutting corrections (supersede older issue wording)
 
@@ -47,11 +45,10 @@ All milestone UI work follows [UI-DESIGN-SYSTEM.md](UI-DESIGN-SYSTEM.md). Profil
 - Synthetic/dummy data, dummy accounts/databases and fake providers are CI-only. Local/manual and production validation use real authorized accounts and real integrations. Production acceptance runs against the actual production deployment, with explicit authorization for mutations.
 - Vite+ replaces Biome and overlapping JS/TS tooling where its capabilities are proven. See [VITE-PLUS-TOOLCHAIN.md](VITE-PLUS-TOOLCHAIN.md).
 
-
 ## Post-M7 usage education and showcase asset
 
-| Issue | Deliverable | Dependency |
-|---|---|---|
+| Issue                                                                        | Deliverable                                                                                                                                                                                                                     | Dependency                                                                                |
+| ---------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ----------------------------------------------------------------------------------------- |
 | [#21 — Profily tutorial videos](https://github.com/imxade/profily/issues/21) | Two professional browser-recorded videos: focused cold-email/outreach quickstart and general Profily app walkthrough, with synchronized subtitles/WebVTT, real Gmail Sent inspection, source artifacts and full human visual QA | Record against the actual production release after #20 is accepted; no mock/demo fallback |
 
 Use [Course Platform #46](https://github.com/imxade/course-platform/issues/46) as the process reference for a maintainable script/shot-list/manifest/capture/subtitle/composition/QA pipeline. Profily's real-account, Gmail consent, no-fallback and CI-only synthetic-data rules always override the reference project's data/capture setup.

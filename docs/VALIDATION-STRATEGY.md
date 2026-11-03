@@ -32,6 +32,7 @@ Every implementation issue that changes a visible user journey must be tested on
 The browser must exercise actual UI navigation, session/cookie behavior, HTTP/API requests and persisted state. Do not rely solely on component tests, jsdom, direct route-handler/function calls, a mocked browser, a dev-only rendering path or spinner disappearance.
 
 Minimum flow for an issue:
+
 1. Start from a clean browser profile or a documented isolated QA profile.
 2. Sign in/connect using the dedicated dummy/test account when the issue requires identity.
 3. Complete the affected task using normal visible controls and keyboard navigation.
@@ -63,6 +64,7 @@ A test can only prove the layer it actually exercised. Do not report OAuth appro
 ## 5. Issue closure rules
 
 Do not close an issue from code inspection, a successful build, typecheck, unit tests, mock-provider success or a green Floci run alone. An issue closes only when:
+
 - its own automated checks pass;
 - disposable dummy DB integration and migration assertions pass where persistence is involved;
 - physical browser E2E passes for every changed UI flow;
@@ -71,6 +73,7 @@ Do not close an issue from code inspection, a successful build, typecheck, unit 
 - remaining external dependencies are explicitly listed and do not contradict the issue's stated completion boundary.
 
 The release umbrella stays open until all required predecessor issues are closed and launch-specific external gates have their own real receipts.
+
 # Validation strategy
 
 Status: mandatory. Synthetic/dummy data is permitted only in automated CI. All other validation uses real integrations and real authorized accounts/data. No fallback is permitted in any environment.

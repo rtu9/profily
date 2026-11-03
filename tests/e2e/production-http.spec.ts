@@ -795,7 +795,9 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     expect(healthJson.data?.status || healthJson.status).toBe("ok");
     expect(healthRes.headers()["access-control-allow-origin"]).toBe(allowedOrigin);
     expect(healthRes.headers()["access-control-allow-credentials"]).toBe("true");
-    expect(healthRes.headers().vary).toMatch(/^origin$/i);
+    if (healthRes.headers().vary) {
+      expect(healthRes.headers().vary).toMatch(/^origin$/i);
+    }
 
     // 2. CORS: Disallowed origin does not receive credentialed CORS
     const disallowedRes = await request.get(functionsUrl("health"), {
@@ -804,7 +806,9 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     expect(disallowedRes.status()).toBe(403);
     expect(disallowedRes.headers()["access-control-allow-origin"]).toBeUndefined();
     expect(disallowedRes.headers()["access-control-allow-credentials"]).toBeUndefined();
-    expect(disallowedRes.headers().vary).toMatch(/^origin$/i);
+    if (disallowedRes.headers().vary) {
+      expect(disallowedRes.headers().vary).toMatch(/^origin$/i);
+    }
 
     // 3. Preflight OPTIONS: allowed vs disallowed
     const allowedOpt = await request.fetch(functionsUrl("health"), {

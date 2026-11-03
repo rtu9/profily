@@ -31,16 +31,16 @@ Gmail refresh tokens and third-party integration credentials are user/provider d
 
 The following are target configuration boundaries, not confirmation that current code already reads them:
 
-| Setting | Source |
-| --- | --- |
-| OAuth app credentials and callback | Environment |
-| gmail.send scope | Protocol constant |
-| Gmail refresh-token encryption key/version | Environment/key management |
-| Outreach emergency kill switch | Environment |
-| Initial Free defaults | Environment bootstrap or first-owner setup |
-| Search provider credentials | Encrypted owner integrations |
-| Model/provider credential | Existing gateway or encrypted owner integration |
-| Scheduler endpoint/queue and hard concurrency ceiling | Environment/IaC |
+| Setting                                               | Source                                          |
+| ----------------------------------------------------- | ----------------------------------------------- |
+| OAuth app credentials and callback                    | Environment                                     |
+| gmail.send scope                                      | Protocol constant                               |
+| Gmail refresh-token encryption key/version            | Environment/key management                      |
+| Outreach emergency kill switch                        | Environment                                     |
+| Initial Free defaults                                 | Environment bootstrap or first-owner setup      |
+| Search provider credentials                           | Encrypted owner integrations                    |
+| Model/provider credential                             | Existing gateway or encrypted owner integration |
+| Scheduler endpoint/queue and hard concurrency ceiling | Environment/IaC                                 |
 
 ## Owner-managed mutable settings
 
@@ -64,6 +64,7 @@ Store in SQL under the authenticated identity: Gmail connection/address/status, 
 Do not hardcode Gemini model names, input/output token price, RPM/TPM/RPD or free-tier assumptions. Re-check the actual project/model tier and current documentation. Record usage metadata and calculate estimates from a current owner-maintained pricing/configuration source.
 
 Official references:
+
 - https://ai.google.dev/gemini-api/docs/pricing
 - https://ai.google.dev/gemini-api/docs/rate-limits
 

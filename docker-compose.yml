@@ -1,0 +1,47 @@
+services:
+  postgres:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-app}
+      POSTGRES_USER: ${POSTGRES_USER:-postgres}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-postgres}
+    ports:
+      - "127.0.0.1:${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d $${POSTGRES_DB:-app}"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  floci-az:
+    image: floci/floci-az@sha256:0c673d49bb75b502ea0750f1c1347777483ffc33945539e1d9254438cb441a03
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${FLOCI_HOST_PORT:-4578}:4577"
+    environment:
+      FLOCI_AZ_TLS_ENABLED: "false"
+      FLOCI_AZ_HOSTNAME: "floci-az"
+      FLOCI_AZ_SERVICES_ARM_ENABLED: "false"
+      FLOCI_AZ_SERVICES_SQL_ENABLED: "false"
+      FLOCI_AZ_SERVICES_FUNCTIONS_ENABLED: "true"
+      FLOCI_AZ_SERVICES_FUNCTIONS_MOCKED: "false"
+      FLOCI_AZ_SERVICES_STORAGE_ENABLED: "true"
+      QUARKUS_HTTP_CORS_ENABLED: "true"
+      QUARKUS_HTTP_CORS_ACCESS_CONTROL_ALLOW_CREDENTIALS: "true"
+      QUARKUS_HTTP_CORS_ORIGINS: "http://127.0.0.1:3000,http://localhost:3000"
+      QUARKUS_HTTP_CORS_VARY_ORIGIN: "true"
+    volumes:
+      - floci_data:/app/data
+      - ${DOCKER_SOCKET_PATH:-/var/run/docker.sock}:/var/run/docker.sock
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://127.0.0.1:4577/health >/dev/null || exit 1"]
+      interval: 2s
+      timeout: 5s
+      retries: 60
+
+volumes:
+  postgres_data:
+  floci_data:

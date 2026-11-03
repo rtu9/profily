@@ -15,7 +15,7 @@
     "@app/integrations": "0.1.0",
     "@app/shared": "0.1.0",
     "@azure/functions": "4.7.2",
-    "@better-auth/kysely-adapter": "1.7.7",
+    "@better-auth/drizzle-adapter": "1.7.7",
     "better-auth": "1.7.7",
     "tsx": "4.20.5",
     "zod": "4.1.8"

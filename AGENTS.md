@@ -58,6 +58,7 @@ Do not add a second frontend, permanent API server, Redis, another database, mic
 No mutable operational, commercial, resource, provider or policy value may be a source-code default. Examples include daily sessions/sends, plan limits, model IDs, token budgets, provider rates, search counts, batch size, concurrency, schedule, timeout, retry/lease settings, cache freshness, retention, spend budgets and feature exposure.
 
 Precedence:
+
 1. Emergency environment kill switches may disable or reduce capability.
 2. Owner-controlled database settings govern mutable runtime policy.
 3. Environment variables supply secrets, deployment identity/endpoints, encryption keys, hard platform ceilings and bootstrap values.
@@ -104,6 +105,7 @@ Update relevant docs with material behavior changes. Mark superseded material as
 Use the existing private [imxade/mailer repository](https://github.com/imxade/mailer) as the concrete implementation reference for the first outreach workflow. The inspected reference baseline was 000a53b208fe58c1b520b6f47784def68941a2e9 on master (2026-11-01). Start from current Mailer master and record the exact SHA before implementation; the pinned links below are reproducible examples, not a claim that Mailer is the target architecture.
 
 Reusable patterns to study:
+
 - [Gmail integration](https://github.com/imxade/mailer/blob/000a53b208fe58c1b520b6f47784def68941a2e9/src/gmail.ts) — Google API client usage and explicit Gmail operations.
 - [Send ledger](https://github.com/imxade/mailer/blob/000a53b208fe58c1b520b6f47784def68941a2e9/src/ledger.ts) — explicit attempt states, content hashes and run-lock intent.
 - [Pipeline](https://github.com/imxade/mailer/blob/000a53b208fe58c1b520b6f47784def68941a2e9/src/pipeline.ts) and [research planner](https://github.com/imxade/mailer/blob/000a53b208fe58c1b520b6f47784def68941a2e9/src/research.ts) — staged research/validation/draft orchestration.
@@ -114,6 +116,7 @@ Reusable patterns to study:
 Adapt these patterns to Profily's existing TypeScript/Node, Azure Functions, Azure SQL/Kysely, queue, AI-port and tenant boundaries. The Mailer repo is a reference implementation, not a second Profily runtime, dependency to vendor wholesale, or replacement source of truth.
 
 Do not copy Mailer's current product/security/operational choices where they conflict with Profily:
+
 - Mailer's Gmail client requests both gmail.readonly and gmail.send, reads Sent metadata and message bodies, and performs Sent reconciliation. Profily v1 is send-only (gmail.send); never add mailbox-reading scopes or body reads to imitate Mailer.
 - Mailer's single configured refresh token is not a multi-tenant connection model. Profily tokens must be per-user, encrypted and identity/connection-bound.
 - Mailer's local JSON ledger/lock and ephemeral /tmp paths are not durable multi-instance storage. Profily uses Azure SQL transactions/leases and existing queue boundaries.
@@ -121,7 +124,6 @@ Do not copy Mailer's current product/security/operational choices where they con
 - Do not transplant Mailer's timer/hosting shape or add another scheduler, database, server or gateway. Preserve the accepted Profily ADR.
 
 When behavior differs, Profily's accepted ADR, AGENTS.md, current source and this documentation win. Port reusable ideas behind Profily's existing abstractions and add tenant-aware tests; do not copy code without tracing assumptions and dependency/licensing requirements.
-
 
 ## Validation environment and physical browser evidence — mandatory
 
@@ -136,7 +138,6 @@ When behavior differs, Profily's accepted ADR, AGENTS.md, current source and thi
 ## UI and design-system authority
 
 Follow [docs/UI-DESIGN-SYSTEM.md](docs/UI-DESIGN-SYSTEM.md) on every web UI change. Profily's `apps/web/src/app/globals.css` must remain byte-for-byte identical to Course Platform's `src/app/globals.css`. Use only the existing Tailwind v4 + DaisyUI v5 stack and the full six-theme set (dracula, cupcake, retro, coffee, light, dark). Build a minimal, consistent, polished and professional interface using semantic DaisyUI tokens and reusable layout/component patterns. Do not add a competing UI framework, theme, global CSS fork or hard-coded colors. Validate representative screens in all six themes at desktop and narrow/mobile widths in a visible real browser; see the design-system doc for the exact acceptance checklist.
-
 
 ## Authentication, provider-console setup and browser identity (mandatory)
 

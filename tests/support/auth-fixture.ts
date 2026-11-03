@@ -35,9 +35,9 @@ export async function createTestSessionCookie(input: SessionInput): Promise<stri
   const now = new Date();
   const userId = identity.authUserId || `test-auth-user-${randomUUID()}`;
   const sessionToken = `test-auth-session-${randomUUID()}`;
-  await database.raw
-    .insertInto("AuthUser" as never)
-    .values({
+
+  await database.user.create({
+    data: {
       id: userId,
       createdAt: now,
       updatedAt: now,
@@ -45,11 +45,11 @@ export async function createTestSessionCookie(input: SessionInput): Promise<stri
       emailVerified: true,
       name: identity.displayName || identity.displayEmail,
       image: identity.avatarUrl ?? null,
-    } as never)
-    .execute();
-  await database.raw
-    .insertInto("AuthAccount" as never)
-    .values({
+    },
+  });
+
+  await database.account.create({
+    data: {
       id: `test-auth-account-${randomUUID()}`,
       createdAt: now,
       updatedAt: now,
@@ -63,11 +63,11 @@ export async function createTestSessionCookie(input: SessionInput): Promise<stri
       refreshTokenExpiresAt: null,
       scope: null,
       password: null,
-    } as never)
-    .execute();
-  await database.raw
-    .insertInto("AuthSession" as never)
-    .values({
+    },
+  });
+
+  await database.session.create({
+    data: {
       id: `test-auth-session-row-${randomUUID()}`,
       createdAt: now,
       updatedAt: now,
@@ -76,8 +76,9 @@ export async function createTestSessionCookie(input: SessionInput): Promise<stri
       token: sessionToken,
       ipAddress: "127.0.0.1",
       userAgent: "test-fixture",
-    } as never)
-    .execute();
+    },
+  });
+
   await database.identity.update({ where: { id: identity.id }, data: { authUserId: userId } });
 
   const signature = createHmac("sha256", getEnv("BETTER_AUTH_SECRET"))

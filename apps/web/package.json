@@ -10,13 +10,13 @@
   "dependencies": {
     "@app/domain": "0.1.0",
     "@app/shared": "0.1.0",
+    "@tailwindcss/postcss": "4.1.18",
     "daisyui": "5.0.54",
     "katex": "0.16.22",
     "next": "16.0.10",
     "react": "19.2.3",
     "react-dom": "19.2.3",
     "tailwindcss": "4.1.18",
-    "@tailwindcss/postcss": "4.1.18",
     "zod": "4.1.8"
   },
   "devDependencies": {

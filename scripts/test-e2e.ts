@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { spawnSync } from "node:child_process";
 
 const FLOCI_ROUTE_QUERY = "__floci_route";
@@ -106,7 +107,11 @@ const invokeUrl = `${endpoint}/${account}-functions/api/${functionApp}/http`;
 await waitForFunctionsHealth(invokeUrl);
 await warmFunctionsRoutes(invokeUrl);
 
-const result = spawnSync("npx", ["playwright", "test", "--config", config], {
+const playwrightArgs = ["playwright", "test", "--config", config];
+if (!process.env.CI) {
+  playwrightArgs.push("--workers=1");
+}
+const result = spawnSync("npx", playwrightArgs, {
   stdio: "inherit",
   env: {
     ...process.env,

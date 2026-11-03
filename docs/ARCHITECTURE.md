@@ -25,20 +25,25 @@ The UI remains small; execution belongs behind the API, durable records and boun
 ## Components
 
 ### Identity and Gmail
+
 Google OAuth establishes identity. A send-only Gmail grant provides the separate sending capability. Keep the narrowest scope and encrypt refresh tokens. No inbox sync, Sent-body read or mailbox mirroring in v1.
 
 ### User configuration
+
 Persist versioned user prompt/context, IANA timezone, schedule preference, automation enabled/paused status, plan assignment and effective quotas. Keep platform instructions separate.
 
 ### Dispatcher and jobs
+
 Store each user's next eligible run. A single configured dispatcher claims a bounded due-user batch transactionally and creates durable jobs. Job messages contain IDs/version references, never tokens or full prompts.
 
 The current Static Web Apps managed HTTP API is not a scheduled worker. Validate the supported scheduler/queue trigger and actual cost before recurring automation. Prefer a single consumption/serverless dispatcher plus bounded queue-driven work using existing Azure boundaries. Do not introduce always-on compute or claim the static API has timer support.
 
 ### Research and AI
+
 Create bounded query plans from user context. Normalize and cache public sources only where provider terms allow. Keep user-specific ranking, recipient selection, prompts and message generation isolated. Use the current AI port/AgentOrbit adapter; model/provider is configuration, not a constant. Model calls receive minimum necessary data and no credentials.
 
 ### Gmail send and ledger
+
 Persist send attempt and quota reservation before calling Gmail. Store recipient, subject/subject hash, stable operation ID, job, timestamp, Gmail message ID when returned and state. Retain draft body only while required for preview/history under configured retention.
 
 Gmail success means accepted by Gmail, not delivered. A timeout after dispatch is uncertain and must not be blindly retried. Send-only scope means the user verifies ambiguous messages directly in Gmail Sent.
@@ -64,6 +69,7 @@ Candidate, recruiter, verifier, payments, payouts, job-feed and auto-apply capab
 Use the existing private [imxade/mailer repository](https://github.com/imxade/mailer) as the concrete implementation reference for the first outreach workflow. The inspected reference baseline was 000a53b208fe58c1b520b6f47784def68941a2e9 on master (2026-11-01). Start from current Mailer master and record the exact SHA before implementation; the pinned links below are reproducible examples, not a claim that Mailer is the target architecture.
 
 Reusable patterns to study:
+
 - [Gmail integration](https://github.com/imxade/mailer/blob/000a53b208fe58c1b520b6f47784def68941a2e9/src/gmail.ts) — Google API client usage and explicit Gmail operations.
 - [Send ledger](https://github.com/imxade/mailer/blob/000a53b208fe58c1b520b6f47784def68941a2e9/src/ledger.ts) — explicit attempt states, content hashes and run-lock intent.
 - [Pipeline](https://github.com/imxade/mailer/blob/000a53b208fe58c1b520b6f47784def68941a2e9/src/pipeline.ts) and [research planner](https://github.com/imxade/mailer/blob/000a53b208fe58c1b520b6f47784def68941a2e9/src/research.ts) — staged research/validation/draft orchestration.
@@ -74,6 +80,7 @@ Reusable patterns to study:
 Adapt these patterns to Profily's existing TypeScript/Node, Azure Functions, Azure SQL/Kysely, queue, AI-port and tenant boundaries. The Mailer repo is a reference implementation, not a second Profily runtime, dependency to vendor wholesale, or replacement source of truth.
 
 Do not copy Mailer's current product/security/operational choices where they conflict with Profily:
+
 - Mailer's Gmail client requests both gmail.readonly and gmail.send, reads Sent metadata and message bodies, and performs Sent reconciliation. Profily v1 is send-only (gmail.send); never add mailbox-reading scopes or body reads to imitate Mailer.
 - Mailer's single configured refresh token is not a multi-tenant connection model. Profily tokens must be per-user, encrypted and identity/connection-bound.
 - Mailer's local JSON ledger/lock and ephemeral /tmp paths are not durable multi-instance storage. Profily uses Azure SQL transactions/leases and existing queue boundaries.
@@ -81,7 +88,6 @@ Do not copy Mailer's current product/security/operational choices where they con
 - Do not transplant Mailer's timer/hosting shape or add another scheduler, database, server or gateway. Preserve the accepted Profily ADR.
 
 When behavior differs, Profily's accepted ADR, AGENTS.md, current source and this documentation win. Port reusable ideas behind Profily's existing abstractions and add tenant-aware tests; do not copy code without tracing assumptions and dependency/licensing requirements.
-
 
 ## Authentication and operational identity — mandatory
 

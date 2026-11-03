@@ -38,6 +38,7 @@ Continue this repository end to end. Treat the Markdown documents in `docs/` as 
 The Prisma schema targets Azure SQL / SQL Server. Generate a real initial migration against a suitable development/shadow SQL Server, review the SQL, commit it, and verify `prisma migrate deploy`. Do not bypass the production migration guard with `prisma db push`.
 
 Verify constraints around:
+
 - single normalized Google identity owning only one platform role;
 - candidate phone uniqueness when phone verification is enabled;
 - immutable plan versions and historical prices;
@@ -52,6 +53,7 @@ Verify constraints around:
 Plans are runtime owner/admin data, not environment variables. Preserve arbitrary Dodo-supported billing periods using interval unit + count, one-time plans with optional finite access duration, enabled/disabled/coming-soon state, immutable versions and grandfathering.
 
 Verify the complete lifecycle:
+
 - create plan definition/version locally;
 - synchronize the version to Dodo;
 - do not retire the previous sellable version if replacement sync fails;
@@ -82,6 +84,7 @@ Keep BGV customer-collection approval and Dodo Distribution provider-disbursemen
 ## BGV workflow and privacy
 
 Verify end-to-end:
+
 - request/quote expiration;
 - candidate consent per ticket candidate;
 - access only for the assigned verifier while the ticket grants it;
@@ -98,6 +101,7 @@ Never expose unrestricted candidate evidence or Gmail tokens to an agent/verifie
 ## Automated application system
 
 Preserve the external-feed + learn-once/execute-deterministically design:
+
 - synchronize current jobs through the provider-neutral `JobFeedProvider` once per discovery cycle, with FreeHire as the default v1 provider;
 - derive bounded market-query partitions from active candidate demand, cache normalized results, and preserve the last successful snapshot within the configured freshness window;
 - keep the FreeHire base URL configurable so the same adapter can target the hosted API or a compatible self-hosted deployment;
@@ -129,6 +133,7 @@ Verify the narrowest viable Gmail restricted scope, encrypted refresh-token stor
 Use the checked-in Nix flake and pinned `imxade/floci-nix` input with Floci-AZ. Do not reintroduce Docker Compose or a mutable `FLOCI_AZ_IMAGE` variable. The Nix-owned launcher must keep real Functions and managed SQL on the declared Floci network and fail closed when its Docker-compatible daemon socket is unavailable.
 
 Run real Terraform validation:
+
 - `terraform fmt -check -recursive infra/terraform`
 - `terraform init -backend=false`
 - `terraform validate`

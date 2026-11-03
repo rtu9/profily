@@ -31,194 +31,89 @@ env:
   APP_ORIGIN: http://127.0.0.1:3000
   CORS_ALLOWED_ORIGINS: '["http://127.0.0.1:3000","http://localhost:3000"]'
   CORS_SUPPORT_CREDENTIALS: "true"
-  QUARKUS_HTTP_CORS_ORIGINS: http://127.0.0.1:3000,http://localhost:3000
-  QUARKUS_HTTP_CORS_ACCESS_CONTROL_ALLOW_CREDENTIALS: "true"
-  FLOCI_AZ_ENDPOINT: http://127.0.0.1:4577
-  FLOCI_AZ_HOSTNAME: floci-az
-  FLOCI_AZ_PORT: "4577"
-  FLOCI_AZ_NETWORK_NAME: floci-ci
-  FLOCI_AZ_SQL_CONTAINER_PREFIX: floci-az
-  FLOCI_AZ_DATA_DIRECTORY: ${{ github.workspace }}/.ci-floci-data
-  FLOCI_AZ_LOCATION: eastus
-  FLOCI_TERRAFORM_ENVIRONMENT: ci
-  FLOCI_SQL_ADMIN_LOGIN: sa
-  FLOCI_SQLCMD_PATH: /opt/mssql-tools18/bin/sqlcmd
-  FLOCI_AZ_STORAGE_MODE: memory
-  FLOCI_AZ_TLS_ENABLED: "true"
-  FLOCI_AZ_SERVICES_FUNCTIONS_ENABLED: "true"
-  FLOCI_AZ_SERVICES_SQL_ACCEPT_EULA: Y
-  FLOCI_AZ_SERVICES_SQL_DATA_PLANE_PROVIDER: managed
-  AUTO_APPLY_SUPPORT_ENABLED: "false"
+  FLOCI_AZ_ENDPOINT: http://127.0.0.1:4578
+  FLOCI_STORAGE_ACCOUNT_NAME: devstoreaccount1
+  AZURE_STORAGE_CONNECTION_STRING: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;QueueEndpoint=http://127.0.0.1:4578/devstoreaccount1-queue;"
+  FLOCI_FUNCTION_STORAGE_CONNECTION_STRING: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;QueueEndpoint=http://floci-az:4577/devstoreaccount1-queue;"
+  DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/app
+  FLOCI_FUNCTION_DATABASE_URL: postgresql://postgres:postgres@postgres:5432/app
 
 jobs:
-  floci-ci:
-    name: Floci AZ production gate
+  ci-gate:
+    name: Docker + Floci AZ production gate
     runs-on: ubuntu-latest
-    timeout-minutes: 35
+    timeout-minutes: 25
 
     steps:
       - name: Checkout
         uses: actions/checkout@v4
 
-      - name: Install Nix
-        uses: DeterminateSystems/nix-installer-action@v19
-
-      - name: Enable Nix cache
-        uses: DeterminateSystems/magic-nix-cache-action@v8
-
-      - name: Check pinned toolchain and launcher
-        run: nix flake check --no-build
-
-      - name: Check Nix formatting
-        run: nix develop .#ci --command nixfmt --check flake.nix
-
-      - name: Validate GitHub Actions workflow
-        run: nix develop .#ci --command actionlint .github/workflows/ci.yml
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
 
       - name: Create ephemeral CI credentials
         shell: bash
         run: |
           set -euo pipefail
-          # shellcheck disable=SC2016
-          nix develop .#ci --command bash -euo pipefail -c '
-            better_auth_secret=$(openssl rand -hex 32)
-            encryption_key=$(openssl rand -base64 32 | tr -d "\\n")
-            sql_password="Ci-Aa1!$(openssl rand -hex 12)"
-            echo "::add-mask::$better_auth_secret"
-            echo "::add-mask::$encryption_key"
-            echo "::add-mask::$sql_password"
-            {
-              echo "BETTER_AUTH_SECRET=$better_auth_secret"
-              echo "DATA_ENCRYPTION_KEY=$encryption_key"
-              echo "FLOCI_SQL_PASSWORD=$sql_password"
-            } >> "$GITHUB_ENV"
-          '
-
-      - name: Start Floci AZ through the pinned Nix launcher
-        shell: bash
-        run: |
-          set -euo pipefail
-          mkdir -p artifacts "$FLOCI_AZ_DATA_DIRECTORY"
-          nix run .#floci-az-managed -- start
+          better_auth_secret=$(openssl rand -hex 32)
+          encryption_key=$(openssl rand -base64 32 | tr -d "\n")
+          echo "::add-mask::$better_auth_secret"
+          echo "::add-mask::$encryption_key"
+          {
+            echo "BETTER_AUTH_SECRET=$better_auth_secret"
+            echo "DATA_ENCRYPTION_KEY=$encryption_key"
+          } >> "$GITHUB_ENV"
 
       - name: Install dependencies
-        run: nix develop .#ci --command npm ci
+        run: npm ci --legacy-peer-deps
 
-      - name: Wait for Floci AZ
-        shell: bash
-        run: |
-          set -euo pipefail
-          for attempt in {1..60}; do
-            : "$attempt"
-            if nix run .#floci-az-managed -- wait >/dev/null 2>&1 && \
-              nix develop .#ci --command curl --fail --silent --show-error \
-                "$FLOCI_AZ_ENDPOINT/_floci/health" > /tmp/floci-health.json; then
-              cat /tmp/floci-health.json
-              exit 0
-            fi
-            sleep 2
-          done
-          nix run .#floci-az-managed -- logs || true
-          exit 1
+      - name: Start Docker Compose stack
+        run: docker compose up -d --wait
 
-      - name: Trust the Floci AZ TLS certificate
-        shell: bash
-        run: |
-          set -euo pipefail
-          nix develop .#ci --command curl --fail --silent --show-error \
-            "$FLOCI_AZ_ENDPOINT/_floci/tls-cert" > artifacts/floci-az.crt
-          sudo cp artifacts/floci-az.crt /usr/local/share/ca-certificates/floci-az.crt
-          sudo update-ca-certificates
-          echo "SSL_CERT_FILE=$GITHUB_WORKSPACE/artifacts/floci-az.crt" >> "$GITHUB_ENV"
-          echo "NODE_EXTRA_CA_CERTS=$GITHUB_WORKSPACE/artifacts/floci-az.crt" >> "$GITHUB_ENV"
-
-      - name: Provision Floci AZ runtime through Terraform
-        shell: bash
-        run: |
-          set -euo pipefail
-          # shellcheck disable=SC2016
-          nix develop .#ci --command bash -euo pipefail -c '
-            storage_name="$(printf "%s%sst" "$APP_SLUG" "$FLOCI_TERRAFORM_ENVIRONMENT" | tr -cd "[:alnum:]" | cut -c1-24)"
-            echo "FLOCI_STORAGE_ACCOUNT_NAME=$storage_name" >> "$GITHUB_ENV"
-            export FLOCI_STORAGE_ACCOUNT_NAME="$storage_name"
-            export TERRAFORM_OUTPUT_FILE="$GITHUB_ENV"
-            export FLOCI_TERRAFORM_OUTPUT_JSON_FILE="$RUNNER_TEMP/floci-terraform-output.json"
-            npm run infra:floci
-
-            storage_connection="$(jq -er ".storage_connection_string.value" "$FLOCI_TERRAFORM_OUTPUT_JSON_FILE")"
-            storage_key="$(sed -n "s/.*AccountKey=\\([^;]*\\).*/\\1/p" <<<"$storage_connection")"
-            test -n "$storage_key"
-            function_storage="DefaultEndpointsProtocol=http;AccountName=$FLOCI_STORAGE_ACCOUNT_NAME;AccountKey=$storage_key;BlobEndpoint=http://$FLOCI_AZ_HOSTNAME:$FLOCI_AZ_PORT/$FLOCI_STORAGE_ACCOUNT_NAME;QueueEndpoint=http://$FLOCI_AZ_HOSTNAME:$FLOCI_AZ_PORT/$FLOCI_STORAGE_ACCOUNT_NAME-queue;TableEndpoint=http://$FLOCI_AZ_HOSTNAME:$FLOCI_AZ_PORT/$FLOCI_STORAGE_ACCOUNT_NAME-table;"
-            case "$FLOCI_AZ_ENDPOINT" in
-              http://*) storage_protocol=http ;;
-              https://*) storage_protocol=https ;;
-              *) echo "FLOCI_AZ_ENDPOINT must use http or https" >&2; exit 1 ;;
-            esac
-            host_storage="DefaultEndpointsProtocol=$storage_protocol;AccountName=$FLOCI_STORAGE_ACCOUNT_NAME;AccountKey=$storage_key;BlobEndpoint=$FLOCI_AZ_ENDPOINT/$FLOCI_STORAGE_ACCOUNT_NAME;QueueEndpoint=$FLOCI_AZ_ENDPOINT/$FLOCI_STORAGE_ACCOUNT_NAME-queue;TableEndpoint=$FLOCI_AZ_ENDPOINT/$FLOCI_STORAGE_ACCOUNT_NAME-table;"
-            printf "AZURE_STORAGE_CONNECTION_STRING=%s\\n" "$host_storage" >> "$GITHUB_ENV"
-            printf "FLOCI_FUNCTION_STORAGE_CONNECTION_STRING=%s\\n" "$function_storage" >> "$GITHUB_ENV"
-            sql_server="$APP_SLUG-$FLOCI_TERRAFORM_ENVIRONMENT-sql"
-            sql_database="$APP_SLUG-$FLOCI_TERRAFORM_ENVIRONMENT-db"
-            printf "FLOCI_SQL_SERVER=%s\\n" "$sql_server" >> "$GITHUB_ENV"
-            printf "FLOCI_SQL_DATABASE=%s\\n" "$sql_database" >> "$GITHUB_ENV"
-            export FLOCI_SQL_SERVER="$sql_server"
-            export FLOCI_SQL_DATABASE="$sql_database"
-            connection="$(curl --fail --silent --show-error "$FLOCI_AZ_ENDPOINT/$FLOCI_STORAGE_ACCOUNT_NAME-sql/servers/$FLOCI_SQL_SERVER/databases/$FLOCI_SQL_DATABASE/connect")"
-            floci_host="$(jq -er ".host" <<<"$connection")"
-            floci_port="$(jq -er ".port" <<<"$connection")"
-            expected_child="$FLOCI_AZ_HOSTNAME-sql-$FLOCI_SQL_SERVER"
-            test "$floci_host" = "$expected_child"
-            test "$floci_port" = 1433
-            sql_port="$(nix run .#floci-az-managed -- sql-port)"
-            printf "DATABASE_URL=sqlserver://127.0.0.1:%s;database=%s;user=%s;password=%s;encrypt=true;trustServerCertificate=true\\n" \
-              "$sql_port" "$FLOCI_SQL_DATABASE" "$FLOCI_SQL_ADMIN_LOGIN" "$FLOCI_SQL_PASSWORD" >> "$GITHUB_ENV"
-            printf "FLOCI_FUNCTION_DATABASE_URL=sqlserver://%s:1433;database=%s;user=%s;password=%s;encrypt=true;trustServerCertificate=true\\n" \
-              "$expected_child" "$FLOCI_SQL_DATABASE" "$FLOCI_SQL_ADMIN_LOGIN" "$FLOCI_SQL_PASSWORD" >> "$GITHUB_ENV"
-          '
-
-      - name: Apply Kysely SQL migrations
-        run: nix develop .#ci --command npm run db:migrate
+      - name: Apply Drizzle PostgreSQL migrations
+        run: npm run db:migrate
 
       - name: Seed CI schema fixtures
-        run: nix develop .#ci --command npm run db:seed
+        run: npm run db:seed
 
       - name: Install Playwright browser
-        run: nix develop .#ci --command npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps chromium
 
       - name: Repository contract
-        run: nix develop .#ci --command npm run contract
+        run: npm run contract
 
-      - name: Nix parity contract
-        run: nix develop .#ci --command npm run verify:nix
+      - name: Docker and database parity contract
+        run: npm run verify:docker
 
-      - name: Lint
-        run: nix develop .#ci --command npm run lint
+      - name: Lint (Vite+ / Oxlint)
+        run: npm run lint
 
       - name: Typecheck
-        run: nix develop .#ci --command npm run typecheck
+        run: npm run typecheck
 
       - name: Unit and contract tests
-        run: nix develop .#ci --command npm test
+        run: npm test
 
-      - name: Production build
-        run: nix develop .#ci --command npm run build
+      - name: Production web build
+        run: npm run build
 
       - name: Verify static export contract
-        run: nix develop .#ci --command npm run verify:static
+        run: npm run verify:static
 
       - name: Standard deterministic Playwright
-        run: nix develop .#ci --command npm run test:e2e
+        run: npm run test:e2e
 
       - name: Floci AZ integrated production Playwright
-        run: nix develop .#ci --command npm run test:e2e:floci
+        run: npm run test:e2e:floci
 
-      - name: Capture emulator logs
+      - name: Capture container logs
         if: always()
-        shell: bash
         run: |
           mkdir -p artifacts
-          nix run .#floci-az-managed -- logs > artifacts/floci-az.log 2>&1 || true
-          nix run .#floci-az-managed -- sql-logs > artifacts/floci-az-sql.log 2>&1 || true
+          docker compose logs > artifacts/compose.log 2>&1 || true
 
       - name: Upload CI evidence
         if: always()
@@ -232,6 +127,6 @@ jobs:
           if-no-files-found: ignore
           retention-days: 1
 
-      - name: Stop Floci AZ
+      - name: Stop Docker Compose stack
         if: always()
-        run: nix run .#floci-az-managed -- stop || true
+        run: docker compose down -v || true

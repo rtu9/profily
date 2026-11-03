@@ -17,6 +17,7 @@ Encrypt refresh tokens at rest with authenticated encryption and connection/iden
 Admins may see account email, connection state, usage and operational metadata according to permission. They do not retrieve tokens or read mailbox contents. User prompts/context are private by default.
 
 Google references:
+
 - https://developers.google.com/workspace/gmail/api/auth/scopes
 - https://developers.google.com/identity/protocols/oauth2/production-readiness/restricted-scope-verification
 
@@ -73,6 +74,5 @@ No fallback auth, provider, database, queue, model, storage, API host, credentia
 ## Validation boundary
 
 Dummy accounts, synthetic records, disposable dummy databases and fake providers are permitted only in CI. Production validation uses the actual production deployment and real integrations/authorized accounts. Any production state change requires explicit approval and controlled QA data/recipient; never send cold outreach. Do not copy production secrets or user content into CI.
-
 
 Required Better Auth Google credentials and exact redirect/origin configuration must be present and valid in every environment where sign-in is enabled. Do not silently omit the Google provider in development or degrade to another login method when configuration is absent.

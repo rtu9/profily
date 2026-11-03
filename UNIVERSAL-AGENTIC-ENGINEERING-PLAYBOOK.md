@@ -86,6 +86,7 @@ At handoff, state what changed, exact validation, what did not run, risks and th
 Build only what is required for current scope, correctness, security and explicit roadmap decisions. Prefer one application, one database, one queue boundary and narrow ports until measured evidence justifies more. Avoid generic workflow engines, agent swarms, multiple databases, speculative microservices, premature sharding and bespoke security protocols.
 
 Future compatibility means clean boundaries and durable contracts, not implementing every future feature now.
+
 ## 12. Dummy-data isolation and physical browser acceptance
 
 All automated integration/E2E work uses disposable dummy data, dedicated test identities and a dedicated non-production database. Never use production databases, real customer records, production refresh tokens or real recipient lists in tests. Prefer Floci for Azure-SQL-shaped integration; use a separately provisioned disposable non-production Azure SQL database only when a cloud-specific behavior cannot be established locally. Record database identity and migration version without credentials.
@@ -95,7 +96,6 @@ For every issue that changes a user journey, run the production-built app in a r
 Provider fakes are test-only adapters and must be structurally impossible to enable in production. Real Google OAuth uses dedicated test users. Never send real cold outreach in validation. Gmail API sends, when absolutely necessary, require explicit human approval, a dedicated test sender and a fixed allowlisted owned recipient mailbox; default automated send remains disabled. Provider acceptance does not mean delivery.
 
 An issue closes only after its own automated checks, dummy-database integration, real-browser E2E and evidence receipt pass. Source inspection, green unit tests, successful build or spinner disappearance alone never establishes end-to-end completion.
-
 
 ## Profily mandatory project-specific invariants
 

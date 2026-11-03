@@ -1,3 +1,4 @@
+import "dotenv/config";
 import { execFileSync } from "node:child_process";
 import {
   copyFileSync,
@@ -126,6 +127,20 @@ function createPackage(): string {
       ],
     }),
   );
+  const corsSupport = process.env.CORS_SUPPORT_CREDENTIALS !== "false";
+  writeFileSync(
+    join(directory, "host.json"),
+    JSON.stringify({
+      version: "2.0",
+      extensions: {
+        http: {
+          cors: {
+            supportCredentials: corsSupport,
+          },
+        },
+      },
+    }),
+  );
 
   writeFileSync(
     join(directory, "package.json"),
@@ -138,7 +153,15 @@ function createPackage(): string {
   );
   execFileSync(
     "npm",
-    ["install", "--omit=dev", "--ignore-scripts", "--no-package-lock", "--no-audit", "--no-fund"],
+    [
+      "install",
+      "--omit=dev",
+      "--ignore-scripts",
+      "--no-package-lock",
+      "--no-audit",
+      "--no-fund",
+      "--legacy-peer-deps",
+    ],
     {
       cwd: directory,
       stdio: "inherit",
@@ -232,6 +255,9 @@ function functionEnvironment(): Record<string, string> {
   if (environment.FLOCI_FUNCTION_STORAGE_CONNECTION_STRING) {
     environment.AZURE_STORAGE_CONNECTION_STRING =
       environment.FLOCI_FUNCTION_STORAGE_CONNECTION_STRING;
+  }
+  if (environment.CORS_SUPPORT_CREDENTIALS === "true") {
+    environment["AzureFunctionsJobHost__extensions__http__cors__supportCredentials"] = "true";
   }
   return environment;
 }

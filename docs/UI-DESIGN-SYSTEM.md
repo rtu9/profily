@@ -7,6 +7,7 @@ Status: binding visual and interaction standard for every Profily web surface.
 Profily should feel **minimal, structurally consistent, calm, polished and professional**. Use the visual language and practical component conventions already established in the private [imxade/course-platform](https://github.com/imxade/course-platform) repository. Keep Profily's own product information architecture and workflows; do not copy unrelated Course Platform pages or product-specific navigation.
 
 The interface should be clean rather than decorative:
+
 - clear hierarchy, restrained spacing and typography, readable line lengths and strong alignment;
 - one obvious primary action per page/section and secondary actions visually subordinate;
 - compact, purposeful cards and forms; no oversized empty dashboard panels or information-dense tables where a simple list/summary is clearer;
@@ -46,7 +47,13 @@ The CSS plugin declaration remains exactly:
 
 ```css
 @plugin "daisyui" {
-  themes: dracula --default --prefersdark, cupcake, retro, coffee, light, dark;
+  themes:
+    dracula --default --prefersdark,
+    cupcake,
+    retro,
+    coffee,
+    light,
+    dark;
 }
 ```
 
@@ -59,6 +66,7 @@ The theme control should be compact and discoverable, use DaisyUI control/menu p
 ## Component and layout conventions
 
 Prefer existing DaisyUI primitives and compose them consistently:
+
 - `navbar`, `menu`, `dropdown` for navigation and compact menus;
 - `btn`, `btn-primary`, `btn-secondary`, `btn-ghost`, `btn-outline` for actions with a consistent hierarchy;
 - `card`, `divider`, `alert`, `badge`, `skeleton` for grouped content and state;
@@ -73,6 +81,7 @@ Avoid arbitrary per-page CSS. Prefer DaisyUI component classes and small, intent
 ## Theme and browser validation
 
 For every material shared-shell/component change, validate the production-built app in visible Chrome/Chromium:
+
 - inspect all six themes on representative public, configuration, activity and admin screens;
 - verify text, surfaces, borders, status colors, menus, dropdown layering and form controls remain legible and coherent;
 - verify theme selection by mouse and keyboard, persistence after reload, configured default in a clean profile and graceful browser-storage failure;

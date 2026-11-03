@@ -6,7 +6,11 @@ export function json(status: number, body: unknown): HttpResponseInit {
   return {
     status,
     jsonBody: body,
-    headers: { "cache-control": "no-store", "content-type": "application/json; charset=utf-8" },
+    headers: {
+      "cache-control": "no-store",
+      "content-type": "application/json; charset=utf-8",
+      vary: "Origin",
+    },
   };
 }
 

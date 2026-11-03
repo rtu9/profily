@@ -1,824 +1,213 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, readFileSync } from "node:fs";
-import { resolve } from "node:path";
-import { Kysely, MssqlDialect, sql, type Transaction } from "kysely";
-import * as Tarn from "tarn";
-import * as Tedious from "tedious";
+import {
+  and,
+  asc,
+  desc,
+  eq,
+  gt,
+  gte,
+  inArray,
+  isNotNull,
+  isNull,
+  like,
+  lt,
+  lte,
+  ne,
+  notInArray,
+  or,
+  sql,
+} from "drizzle-orm";
+import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
+import pg from "pg";
+import * as schema from "./schema";
+
+const { Pool } = pg;
 
 type Row = Record<string, any>;
-
-type Relation = {
-  table: string;
-  localKey: string;
-  foreignKey: string;
-  many: boolean;
-};
-
-type Include =
-  | boolean
-  | {
-      include?: Record<string, Include> | undefined;
-      select?: Record<string, any> | undefined;
-      where?: Where;
-      orderBy?: OrderBy | undefined;
-      take?: number | undefined;
-    };
 type Where = Record<string, any> | undefined;
-type OrderBy = Record<string, any> | Array<Record<string, any>>;
+type OrderBy = Record<string, any> | Array<Record<string, any>> | undefined;
 
-const TABLES = {
-  identity: "Identity",
-  adminRole: "AdminRole",
-  adminMembership: "AdminMembership",
-  auditLog: "AuditLog",
-  profileFieldDefinition: "ProfileFieldDefinition",
-  candidateProfile: "CandidateProfile",
-  candidateFieldValue: "CandidateFieldValue",
-  candidateEmployment: "CandidateEmployment",
-  candidateEducation: "CandidateEducation",
-  candidateDocumentLink: "CandidateDocumentLink",
-  candidatePreference: "CandidatePreference",
-  recruiterProfile: "RecruiterProfile",
-  recruiterContact: "RecruiterContact",
-  recruiterCandidateBlacklist: "RecruiterCandidateBlacklist",
-  verifierProfile: "VerifierProfile",
-  verifierOffering: "VerifierOffering",
-  verificationCommissionPolicy: "VerificationCommissionPolicy",
-  verificationTicket: "VerificationTicket",
-  verificationTicketCandidate: "VerificationTicketCandidate",
-  verificationClaim: "VerificationClaim",
-  verificationAttestation: "VerificationAttestation",
-  portal: "Portal",
-  discoveryCycle: "DiscoveryCycle",
-  jobSnapshot: "JobSnapshot",
-  jobRequirement: "JobRequirement",
-  applicationBlueprint: "ApplicationBlueprint",
-  blueprintField: "BlueprintField",
-  blueprintQuestion: "BlueprintQuestion",
-  answerSet: "AnswerSet",
-  generatedAnswer: "GeneratedAnswer",
-  applicationLedger: "ApplicationLedger",
-  applicationQueueItem: "ApplicationQueueItem",
-  portalCredential: "PortalCredential",
-  planDefinition: "PlanDefinition",
-  planVersion: "PlanVersion",
-  entitlementGrant: "EntitlementGrant",
-  paymentCapabilityApproval: "PaymentCapabilityApproval",
-  paymentCustomer: "PaymentCustomer",
-  paymentRecord: "PaymentRecord",
-  refundRecord: "RefundRecord",
-  verificationRefundRequest: "VerificationRefundRequest",
-  disputeRecord: "DisputeRecord",
-  subscriptionRecord: "SubscriptionRecord",
-  couponDefinition: "CouponDefinition",
-  couponReservation: "CouponReservation",
-  couponRedemption: "CouponRedemption",
-  webhookReceipt: "WebhookReceipt",
-  report: "Report",
-  verifierPayout: "VerifierPayout",
-  verifierPayoutLine: "VerifierPayoutLine",
-  verifierBalanceAdjustment: "VerifierBalanceAdjustment",
-  integrationCredential: "IntegrationCredential",
-  appSetting: "AppSetting",
-} as const;
+export interface QueryOptions {
+  where?: Where | undefined;
+  include?: Record<string, any> | undefined;
+  select?: Record<string, any> | undefined;
+  orderBy?: OrderBy | undefined;
+  take?: number | undefined;
+  skip?: number | undefined;
+}
 
-const RELATIONS: Record<string, Record<string, Relation>> = {
-  Identity: {
-    candidate: { table: "CandidateProfile", localKey: "id", foreignKey: "identityId", many: false },
-    recruiter: { table: "RecruiterProfile", localKey: "id", foreignKey: "identityId", many: false },
-    verifier: { table: "VerifierProfile", localKey: "id", foreignKey: "identityId", many: false },
-    adminMemberships: {
-      table: "AdminMembership",
-      localKey: "id",
-      foreignKey: "identityId",
-      many: true,
-    },
-    reportsFiled: { table: "Report", localKey: "id", foreignKey: "reporterIdentityId", many: true },
-    reportsAgainst: {
-      table: "Report",
-      localKey: "id",
-      foreignKey: "subjectIdentityId",
-      many: true,
-    },
-    entitlementGrants: {
-      table: "EntitlementGrant",
-      localKey: "id",
-      foreignKey: "identityId",
-      many: true,
-    },
-  },
-  AdminRole: {
-    memberships: { table: "AdminMembership", localKey: "id", foreignKey: "roleId", many: true },
-  },
-  AdminMembership: {
-    identity: { table: "Identity", localKey: "identityId", foreignKey: "id", many: false },
-    role: { table: "AdminRole", localKey: "roleId", foreignKey: "id", many: false },
-  },
-  ProfileFieldDefinition: {
-    values: {
-      table: "CandidateFieldValue",
-      localKey: "id",
-      foreignKey: "fieldDefinitionId",
-      many: true,
-    },
-    attestations: {
-      table: "VerificationAttestation",
-      localKey: "id",
-      foreignKey: "fieldDefinitionId",
-      many: true,
-    },
-  },
-  CandidateProfile: {
-    identity: { table: "Identity", localKey: "identityId", foreignKey: "id", many: false },
-    fieldValues: {
-      table: "CandidateFieldValue",
-      localKey: "id",
-      foreignKey: "candidateId",
-      many: true,
-    },
-    employments: {
-      table: "CandidateEmployment",
-      localKey: "id",
-      foreignKey: "candidateId",
-      many: true,
-    },
-    educations: {
-      table: "CandidateEducation",
-      localKey: "id",
-      foreignKey: "candidateId",
-      many: true,
-    },
-    documents: {
-      table: "CandidateDocumentLink",
-      localKey: "id",
-      foreignKey: "candidateId",
-      many: true,
-    },
-    preferences: {
-      table: "CandidatePreference",
-      localKey: "id",
-      foreignKey: "candidateId",
-      many: false,
-    },
-    applicationLedger: {
-      table: "ApplicationLedger",
-      localKey: "id",
-      foreignKey: "candidateId",
-      many: true,
-    },
-    queueItems: {
-      table: "ApplicationQueueItem",
-      localKey: "id",
-      foreignKey: "candidateId",
-      many: true,
-    },
-    portalCredentials: {
-      table: "PortalCredential",
-      localKey: "id",
-      foreignKey: "candidateId",
-      many: true,
-    },
-    verificationCandidates: {
-      table: "VerificationTicketCandidate",
-      localKey: "id",
-      foreignKey: "candidateId",
-      many: true,
-    },
-    attestations: {
-      table: "VerificationAttestation",
-      localKey: "id",
-      foreignKey: "candidateId",
-      many: true,
-    },
-    recruiterContacts: {
-      table: "RecruiterContact",
-      localKey: "id",
-      foreignKey: "candidateId",
-      many: true,
-    },
-    blacklistedBy: {
-      table: "RecruiterCandidateBlacklist",
-      localKey: "id",
-      foreignKey: "candidateId",
-      many: true,
-    },
-  },
-  CandidateFieldValue: {
-    candidate: {
-      table: "CandidateProfile",
-      localKey: "candidateId",
-      foreignKey: "id",
-      many: false,
-    },
-    fieldDefinition: {
-      table: "ProfileFieldDefinition",
-      localKey: "fieldDefinitionId",
-      foreignKey: "id",
-      many: false,
-    },
-  },
-  CandidateEmployment: {
-    candidate: {
-      table: "CandidateProfile",
-      localKey: "candidateId",
-      foreignKey: "id",
-      many: false,
-    },
-  },
-  CandidateEducation: {
-    candidate: {
-      table: "CandidateProfile",
-      localKey: "candidateId",
-      foreignKey: "id",
-      many: false,
-    },
-  },
-  CandidateDocumentLink: {
-    candidate: {
-      table: "CandidateProfile",
-      localKey: "candidateId",
-      foreignKey: "id",
-      many: false,
-    },
-  },
-  CandidatePreference: {
-    candidate: {
-      table: "CandidateProfile",
-      localKey: "candidateId",
-      foreignKey: "id",
-      many: false,
-    },
-  },
-  RecruiterProfile: {
-    identity: { table: "Identity", localKey: "identityId", foreignKey: "id", many: false },
-    contacts: { table: "RecruiterContact", localKey: "id", foreignKey: "recruiterId", many: true },
-    blacklists: {
-      table: "RecruiterCandidateBlacklist",
-      localKey: "id",
-      foreignKey: "recruiterId",
-      many: true,
-    },
-  },
-  RecruiterContact: {
-    recruiter: {
-      table: "RecruiterProfile",
-      localKey: "recruiterId",
-      foreignKey: "id",
-      many: false,
-    },
-    candidate: {
-      table: "CandidateProfile",
-      localKey: "candidateId",
-      foreignKey: "id",
-      many: false,
-    },
-  },
-  RecruiterCandidateBlacklist: {
-    recruiter: {
-      table: "RecruiterProfile",
-      localKey: "recruiterId",
-      foreignKey: "id",
-      many: false,
-    },
-    candidate: {
-      table: "CandidateProfile",
-      localKey: "candidateId",
-      foreignKey: "id",
-      many: false,
-    },
-  },
-  VerifierProfile: {
-    identity: { table: "Identity", localKey: "identityId", foreignKey: "id", many: false },
-    tickets: { table: "VerificationTicket", localKey: "id", foreignKey: "verifierId", many: true },
-    attestations: {
-      table: "VerificationAttestation",
-      localKey: "id",
-      foreignKey: "verifierId",
-      many: true,
-    },
-    offerings: { table: "VerifierOffering", localKey: "id", foreignKey: "verifierId", many: true },
-    payouts: { table: "VerifierPayout", localKey: "id", foreignKey: "verifierId", many: true },
-    balanceAdjustments: {
-      table: "VerifierBalanceAdjustment",
-      localKey: "id",
-      foreignKey: "verifierId",
-      many: true,
-    },
-  },
-  VerifierOffering: {
-    verifier: { table: "VerifierProfile", localKey: "verifierId", foreignKey: "id", many: false },
-  },
-  VerificationTicket: {
-    verifier: { table: "VerifierProfile", localKey: "verifierId", foreignKey: "id", many: false },
-    candidates: {
-      table: "VerificationTicketCandidate",
-      localKey: "id",
-      foreignKey: "ticketId",
-      many: true,
-    },
-    claims: { table: "VerificationClaim", localKey: "id", foreignKey: "ticketId", many: true },
-    attestations: {
-      table: "VerificationAttestation",
-      localKey: "id",
-      foreignKey: "ticketId",
-      many: true,
-    },
-    payoutLines: {
-      table: "VerifierPayoutLine",
-      localKey: "id",
-      foreignKey: "ticketId",
-      many: true,
-    },
-  },
-  VerificationTicketCandidate: {
-    ticket: { table: "VerificationTicket", localKey: "ticketId", foreignKey: "id", many: false },
-    candidate: {
-      table: "CandidateProfile",
-      localKey: "candidateId",
-      foreignKey: "id",
-      many: false,
-    },
-    payoutLine: {
-      table: "VerifierPayoutLine",
-      localKey: "id",
-      foreignKey: "ticketCandidateId",
-      many: false,
-    },
-    refundRequests: {
-      table: "VerificationRefundRequest",
-      localKey: "id",
-      foreignKey: "ticketCandidateId",
-      many: true,
-    },
-  },
-  VerificationClaim: {
-    ticket: { table: "VerificationTicket", localKey: "ticketId", foreignKey: "id", many: false },
-  },
-  VerificationAttestation: {
-    ticket: { table: "VerificationTicket", localKey: "ticketId", foreignKey: "id", many: false },
-    candidate: {
-      table: "CandidateProfile",
-      localKey: "candidateId",
-      foreignKey: "id",
-      many: false,
-    },
-    verifier: { table: "VerifierProfile", localKey: "verifierId", foreignKey: "id", many: false },
-    fieldDefinition: {
-      table: "ProfileFieldDefinition",
-      localKey: "fieldDefinitionId",
-      foreignKey: "id",
-      many: false,
-    },
-  },
-  Portal: {
-    jobs: { table: "JobSnapshot", localKey: "id", foreignKey: "portalId", many: true },
-    blueprints: {
-      table: "ApplicationBlueprint",
-      localKey: "id",
-      foreignKey: "portalId",
-      many: true,
-    },
-    credentials: { table: "PortalCredential", localKey: "id", foreignKey: "portalId", many: true },
-    queueItems: {
-      table: "ApplicationQueueItem",
-      localKey: "id",
-      foreignKey: "portalId",
-      many: true,
-    },
-  },
-  DiscoveryCycle: {
-    jobs: { table: "JobSnapshot", localKey: "id", foreignKey: "cycleId", many: true },
-  },
-  JobSnapshot: {
-    cycle: { table: "DiscoveryCycle", localKey: "cycleId", foreignKey: "id", many: false },
-    portal: { table: "Portal", localKey: "portalId", foreignKey: "id", many: false },
-    requirements: {
-      table: "JobRequirement",
-      localKey: "id",
-      foreignKey: "jobSnapshotId",
-      many: true,
-    },
-    blueprints: {
-      table: "ApplicationBlueprint",
-      localKey: "id",
-      foreignKey: "jobSnapshotId",
-      many: true,
-    },
-    ledger: { table: "ApplicationLedger", localKey: "id", foreignKey: "jobSnapshotId", many: true },
-    queueItems: {
-      table: "ApplicationQueueItem",
-      localKey: "id",
-      foreignKey: "jobSnapshotId",
-      many: true,
-    },
-  },
-  JobRequirement: {
-    jobSnapshot: { table: "JobSnapshot", localKey: "jobSnapshotId", foreignKey: "id", many: false },
-  },
-  ApplicationBlueprint: {
-    portal: { table: "Portal", localKey: "portalId", foreignKey: "id", many: false },
-    jobSnapshot: { table: "JobSnapshot", localKey: "jobSnapshotId", foreignKey: "id", many: false },
-    fields: { table: "BlueprintField", localKey: "id", foreignKey: "blueprintId", many: true },
-    questions: {
-      table: "BlueprintQuestion",
-      localKey: "id",
-      foreignKey: "blueprintId",
-      many: true,
-    },
-    queueItems: {
-      table: "ApplicationQueueItem",
-      localKey: "id",
-      foreignKey: "blueprintId",
-      many: true,
-    },
-  },
-  BlueprintField: {
-    blueprint: {
-      table: "ApplicationBlueprint",
-      localKey: "blueprintId",
-      foreignKey: "id",
-      many: false,
-    },
-  },
-  BlueprintQuestion: {
-    blueprint: {
-      table: "ApplicationBlueprint",
-      localKey: "blueprintId",
-      foreignKey: "id",
-      many: false,
-    },
-    answers: { table: "GeneratedAnswer", localKey: "id", foreignKey: "questionId", many: true },
-  },
-  AnswerSet: {
-    answers: { table: "GeneratedAnswer", localKey: "id", foreignKey: "answerSetId", many: true },
-    queueItems: {
-      table: "ApplicationQueueItem",
-      localKey: "id",
-      foreignKey: "answerSetId",
-      many: true,
-    },
-  },
-  GeneratedAnswer: {
-    answerSet: { table: "AnswerSet", localKey: "answerSetId", foreignKey: "id", many: false },
-    question: { table: "BlueprintQuestion", localKey: "questionId", foreignKey: "id", many: false },
-  },
-  ApplicationLedger: {
-    candidate: {
-      table: "CandidateProfile",
-      localKey: "candidateId",
-      foreignKey: "id",
-      many: false,
-    },
-    jobSnapshot: { table: "JobSnapshot", localKey: "jobSnapshotId", foreignKey: "id", many: false },
-  },
-  ApplicationQueueItem: {
-    candidate: {
-      table: "CandidateProfile",
-      localKey: "candidateId",
-      foreignKey: "id",
-      many: false,
-    },
-    jobSnapshot: { table: "JobSnapshot", localKey: "jobSnapshotId", foreignKey: "id", many: false },
-    portal: { table: "Portal", localKey: "portalId", foreignKey: "id", many: false },
-    blueprint: {
-      table: "ApplicationBlueprint",
-      localKey: "blueprintId",
-      foreignKey: "id",
-      many: false,
-    },
-    answerSet: { table: "AnswerSet", localKey: "answerSetId", foreignKey: "id", many: false },
-  },
-  PortalCredential: {
-    candidate: {
-      table: "CandidateProfile",
-      localKey: "candidateId",
-      foreignKey: "id",
-      many: false,
-    },
-    portal: { table: "Portal", localKey: "portalId", foreignKey: "id", many: false },
-  },
-  PlanDefinition: {
-    versions: { table: "PlanVersion", localKey: "id", foreignKey: "planId", many: true },
-  },
-  PlanVersion: {
-    plan: { table: "PlanDefinition", localKey: "planId", foreignKey: "id", many: false },
-    subscriptions: {
-      table: "SubscriptionRecord",
-      localKey: "id",
-      foreignKey: "planVersionId",
-      many: true,
-    },
-    payments: { table: "PaymentRecord", localKey: "id", foreignKey: "planVersionId", many: true },
-    grants: { table: "EntitlementGrant", localKey: "id", foreignKey: "planVersionId", many: true },
-  },
-  EntitlementGrant: {
-    identity: { table: "Identity", localKey: "identityId", foreignKey: "id", many: false },
-    planVersion: { table: "PlanVersion", localKey: "planVersionId", foreignKey: "id", many: false },
-  },
-  PaymentRecord: {
-    planVersion: { table: "PlanVersion", localKey: "planVersionId", foreignKey: "id", many: false },
-    refunds: { table: "RefundRecord", localKey: "id", foreignKey: "paymentRecordId", many: true },
-    disputes: { table: "DisputeRecord", localKey: "id", foreignKey: "paymentRecordId", many: true },
-    couponRedemptions: {
-      table: "CouponRedemption",
-      localKey: "id",
-      foreignKey: "paymentRecordId",
-      many: true,
-    },
-  },
-  RefundRecord: {
-    payment: { table: "PaymentRecord", localKey: "paymentRecordId", foreignKey: "id", many: false },
-  },
-  VerificationRefundRequest: {
-    ticketCandidate: {
-      table: "VerificationTicketCandidate",
-      localKey: "ticketCandidateId",
-      foreignKey: "id",
-      many: false,
-    },
-  },
-  DisputeRecord: {
-    payment: { table: "PaymentRecord", localKey: "paymentRecordId", foreignKey: "id", many: false },
-  },
-  SubscriptionRecord: {
-    planVersion: { table: "PlanVersion", localKey: "planVersionId", foreignKey: "id", many: false },
-  },
-  CouponDefinition: {
-    redemptions: { table: "CouponRedemption", localKey: "id", foreignKey: "couponId", many: true },
-    reservations: {
-      table: "CouponReservation",
-      localKey: "id",
-      foreignKey: "couponId",
-      many: true,
-    },
-  },
-  CouponReservation: {
-    coupon: { table: "CouponDefinition", localKey: "couponId", foreignKey: "id", many: false },
-    redemption: {
-      table: "CouponRedemption",
-      localKey: "id",
-      foreignKey: "reservationId",
-      many: false,
-    },
-  },
-  CouponRedemption: {
-    coupon: { table: "CouponDefinition", localKey: "couponId", foreignKey: "id", many: false },
-    reservation: {
-      table: "CouponReservation",
-      localKey: "reservationId",
-      foreignKey: "id",
-      many: false,
-    },
-    payment: { table: "PaymentRecord", localKey: "paymentRecordId", foreignKey: "id", many: false },
-  },
-  Report: {
-    reporter: { table: "Identity", localKey: "reporterIdentityId", foreignKey: "id", many: false },
-    subject: { table: "Identity", localKey: "subjectIdentityId", foreignKey: "id", many: false },
-  },
-  VerifierPayout: {
-    verifier: { table: "VerifierProfile", localKey: "verifierId", foreignKey: "id", many: false },
-    lines: { table: "VerifierPayoutLine", localKey: "id", foreignKey: "payoutId", many: true },
-    adjustments: {
-      table: "VerifierBalanceAdjustment",
-      localKey: "id",
-      foreignKey: "settledPayoutId",
-      many: true,
-    },
-  },
-  VerifierPayoutLine: {
-    payout: { table: "VerifierPayout", localKey: "payoutId", foreignKey: "id", many: false },
-    ticket: { table: "VerificationTicket", localKey: "ticketId", foreignKey: "id", many: false },
-    ticketCandidate: {
-      table: "VerificationTicketCandidate",
-      localKey: "ticketCandidateId",
-      foreignKey: "id",
-      many: false,
-    },
-  },
-  VerifierBalanceAdjustment: {
-    verifier: { table: "VerifierProfile", localKey: "verifierId", foreignKey: "id", many: false },
-    settledPayout: {
-      table: "VerifierPayout",
-      localKey: "settledPayoutId",
-      foreignKey: "id",
-      many: false,
-    },
-  },
+const TABLE_MAP: Record<string, any> = {
+  identity: schema.identities,
+  Identity: schema.identities,
+  adminRole: schema.adminRoles,
+  AdminRole: schema.adminRoles,
+  adminMembership: schema.adminMemberships,
+  AdminMembership: schema.adminMemberships,
+  auditLog: schema.auditLogs,
+  AuditLog: schema.auditLogs,
+  profileFieldDefinition: schema.profileFieldDefinitions,
+  ProfileFieldDefinition: schema.profileFieldDefinitions,
+  candidateProfile: schema.candidateProfiles,
+  CandidateProfile: schema.candidateProfiles,
+  candidateFieldValue: schema.candidateFieldValues,
+  CandidateFieldValue: schema.candidateFieldValues,
+  candidateEmployment: schema.candidateEmployments,
+  CandidateEmployment: schema.candidateEmployments,
+  candidateEducation: schema.candidateEducations,
+  CandidateEducation: schema.candidateEducations,
+  candidateDocumentLink: schema.candidateDocumentLinks,
+  CandidateDocumentLink: schema.candidateDocumentLinks,
+  candidatePreference: schema.candidatePreferences,
+  CandidatePreference: schema.candidatePreferences,
+  recruiterProfile: schema.recruiterProfiles,
+  RecruiterProfile: schema.recruiterProfiles,
+  recruiterContact: schema.recruiterContacts,
+  RecruiterContact: schema.recruiterContacts,
+  recruiterCandidateBlacklist: schema.recruiterCandidateBlacklists,
+  RecruiterCandidateBlacklist: schema.recruiterCandidateBlacklists,
+  verifierProfile: schema.verifierProfiles,
+  VerifierProfile: schema.verifierProfiles,
+  verifierOffering: schema.verifierOfferings,
+  VerifierOffering: schema.verifierOfferings,
+  verificationCommissionPolicy: schema.verificationCommissionPolicies,
+  VerificationCommissionPolicy: schema.verificationCommissionPolicies,
+  verificationTicket: schema.verificationTickets,
+  VerificationTicket: schema.verificationTickets,
+  verificationTicketCandidate: schema.verificationTicketCandidates,
+  VerificationTicketCandidate: schema.verificationTicketCandidates,
+  verificationClaim: schema.verificationClaims,
+  VerificationClaim: schema.verificationClaims,
+  verificationAttestation: schema.verificationAttestations,
+  VerificationAttestation: schema.verificationAttestations,
+  portal: schema.portals,
+  Portal: schema.portals,
+  discoveryCycle: schema.discoveryCycles,
+  DiscoveryCycle: schema.discoveryCycles,
+  jobSnapshot: schema.jobSnapshots,
+  JobSnapshot: schema.jobSnapshots,
+  jobRequirement: schema.jobRequirements,
+  JobRequirement: schema.jobRequirements,
+  applicationBlueprint: schema.applicationBlueprints,
+  ApplicationBlueprint: schema.applicationBlueprints,
+  blueprintField: schema.blueprintFields,
+  BlueprintField: schema.blueprintFields,
+  blueprintQuestion: schema.blueprintQuestions,
+  BlueprintQuestion: schema.blueprintQuestions,
+  answerSet: schema.answerSets,
+  AnswerSet: schema.answerSets,
+  generatedAnswer: schema.generatedAnswers,
+  GeneratedAnswer: schema.generatedAnswers,
+  applicationLedger: schema.applicationLedger,
+  ApplicationLedger: schema.applicationLedger,
+  applicationQueueItem: schema.applicationQueueItems,
+  ApplicationQueueItem: schema.applicationQueueItems,
+  portalCredential: schema.portalCredentials,
+  PortalCredential: schema.portalCredentials,
+  planDefinition: schema.planDefinitions,
+  PlanDefinition: schema.planDefinitions,
+  planVersion: schema.planVersions,
+  PlanVersion: schema.planVersions,
+  entitlementGrant: schema.entitlementGrants,
+  EntitlementGrant: schema.entitlementGrants,
+  paymentCapabilityApproval: schema.paymentCapabilityApprovals,
+  PaymentCapabilityApproval: schema.paymentCapabilityApprovals,
+  paymentCustomer: schema.paymentCustomers,
+  PaymentCustomer: schema.paymentCustomers,
+  paymentRecord: schema.paymentRecords,
+  PaymentRecord: schema.paymentRecords,
+  refundRecord: schema.refundRecords,
+  RefundRecord: schema.refundRecords,
+  verificationRefundRequest: schema.verificationRefundRequests,
+  VerificationRefundRequest: schema.verificationRefundRequests,
+  disputeRecord: schema.disputeRecords,
+  DisputeRecord: schema.disputeRecords,
+  subscriptionRecord: schema.subscriptionRecords,
+  SubscriptionRecord: schema.subscriptionRecords,
+  couponDefinition: schema.couponDefinitions,
+  CouponDefinition: schema.couponDefinitions,
+  couponReservation: schema.couponReservations,
+  CouponReservation: schema.couponReservations,
+  couponRedemption: schema.couponRedemptions,
+  CouponRedemption: schema.couponRedemptions,
+  webhookReceipt: schema.webhookReceipts,
+  WebhookReceipt: schema.webhookReceipts,
+  report: schema.reports,
+  Report: schema.reports,
+  verifierPayout: schema.verifierPayouts,
+  VerifierPayout: schema.verifierPayouts,
+  verifierPayoutLine: schema.verifierPayoutLines,
+  VerifierPayoutLine: schema.verifierPayoutLines,
+  verifierBalanceAdjustment: schema.verifierBalanceAdjustments,
+  VerifierBalanceAdjustment: schema.verifierBalanceAdjustments,
+  integrationCredential: schema.integrationCredentials,
+  IntegrationCredential: schema.integrationCredentials,
+  appSetting: schema.appSettings,
+  AppSetting: schema.appSettings,
+
+  // Outreach models
+  gmailConnection: schema.gmailConnections,
+  GmailConnection: schema.gmailConnections,
+  userPromptContext: schema.userPromptContexts,
+  UserPromptContext: schema.userPromptContexts,
+  userPromptContextVersion: schema.userPromptContextVersions,
+  UserPromptContextVersion: schema.userPromptContextVersions,
+  outreachRun: schema.outreachRuns,
+  OutreachRun: schema.outreachRuns,
+  outreachContact: schema.outreachContacts,
+  OutreachContact: schema.outreachContacts,
+  outreachDraft: schema.outreachDrafts,
+  OutreachDraft: schema.outreachDrafts,
+  sendLedger: schema.sendLedger,
+  SendLedger: schema.sendLedger,
+  sendQuota: schema.sendQuotas,
+  SendQuota: schema.sendQuotas,
+  quotaReservation: schema.quotaReservations,
+  QuotaReservation: schema.quotaReservations,
+  suppression: schema.suppressions,
+  Suppression: schema.suppressions,
+
+  // Auth models
+  user: schema.user,
+  AuthUser: schema.user,
+  session: schema.session,
+  AuthSession: schema.session,
+  account: schema.account,
+  AuthAccount: schema.account,
+  verification: schema.verification,
+  AuthVerification: schema.verification,
 };
 
-const CREATED_AT_TABLES = new Set([
-  "Identity",
-  "AdminRole",
-  "AdminMembership",
-  "AuditLog",
-  "ProfileFieldDefinition",
-  "CandidateProfile",
-  "CandidateDocumentLink",
-  "RecruiterProfile",
-  "RecruiterContact",
-  "RecruiterCandidateBlacklist",
-  "VerifierProfile",
-  "VerifierOffering",
-  "VerificationCommissionPolicy",
-  "VerificationTicket",
-  "Portal",
-  "AnswerSet",
-  "GeneratedAnswer",
-  "ApplicationLedger",
-  "ApplicationQueueItem",
-  "PortalCredential",
-  "PlanDefinition",
-  "PlanVersion",
-  "EntitlementGrant",
-  "PaymentCustomer",
-  "PaymentRecord",
-  "RefundRecord",
-  "VerificationRefundRequest",
-  "DisputeRecord",
-  "SubscriptionRecord",
-  "CouponDefinition",
-  "CouponReservation",
-  "WebhookReceipt",
-  "Report",
-  "VerifierPayout",
-  "VerifierPayoutLine",
-  "VerifierBalanceAdjustment",
-  "IntegrationCredential",
-]);
+function buildWhereClause(table: any, where: Where, tableName?: string) {
+  if (!where || typeof where !== "object") return undefined;
+  const conditions: any[] = [];
 
-const UPDATED_AT_TABLES = new Set([
-  "Identity",
-  "AdminRole",
-  "ProfileFieldDefinition",
-  "CandidateProfile",
-  "CandidateFieldValue",
-  "CandidateDocumentLink",
-  "CandidatePreference",
-  "RecruiterProfile",
-  "VerifierProfile",
-  "VerifierOffering",
-  "VerificationCommissionPolicy",
-  "VerificationTicket",
-  "Portal",
-  "ApplicationLedger",
-  "ApplicationQueueItem",
-  "PortalCredential",
-  "PlanDefinition",
-  "PaymentRecord",
-  "RefundRecord",
-  "VerificationRefundRequest",
-  "DisputeRecord",
-  "SubscriptionRecord",
-  "CouponDefinition",
-  "CouponReservation",
-  "VerifierPayout",
-  "IntegrationCredential",
-  "AppSetting",
-]);
-
-const MODEL_DELEGATES = TABLES as Record<string, string>;
-
-function loadEnv(): void {
-  if (process.env.DATABASE_URL) return;
-  const paths = [resolve(process.cwd(), ".env"), resolve(process.cwd(), "../../.env")];
-  for (const path of paths) {
-    if (!existsSync(path)) continue;
-    for (const line of readFileSync(path, "utf8").split(/\r?\n/)) {
-      const trimmed = line.trim();
-      if (!trimmed || trimmed.startsWith("#")) continue;
-      const separator = trimmed.indexOf("=");
-      if (separator <= 0) continue;
-      const key = trimmed.slice(0, separator).trim();
-      let value = trimmed.slice(separator + 1).trim();
-      if (
-        (value.startsWith('"') && value.endsWith('"')) ||
-        (value.startsWith("'") && value.endsWith("'"))
-      )
-        value = value.slice(1, -1);
-      if (process.env[key] === undefined) process.env[key] = value;
-    }
-    if (process.env.DATABASE_URL) return;
-  }
-}
-
-function booleanSetting(value: string | undefined, fallback: boolean): boolean {
-  if (value === undefined || value === "") return fallback;
-  if (value === "true" || value === "1") return true;
-  if (value === "false" || value === "0") return false;
-  throw new Error("DATABASE_URL_boolean_setting_invalid");
-}
-
-function positiveIntegerEnv(name: string, fallback: number): number {
-  const raw = process.env[name];
-  if (!raw) return fallback;
-  const parsed = Number(raw);
-  if (!Number.isSafeInteger(parsed) || parsed < 1) throw new Error(`${name}_invalid`);
-  return parsed;
-}
-
-function parseDatabaseUrl(raw: string): Tedious.ConnectionConfiguration {
-  if (!raw.startsWith("sqlserver://")) throw new Error("DATABASE_URL_must_use_sqlserver_scheme");
-  const parts = raw.slice("sqlserver://".length).split(";");
-  const authority = parts.shift()?.trim();
-  if (!authority) throw new Error("DATABASE_URL_server_required");
-  const settings = new Map<string, string>();
-  for (const part of parts) {
-    const separator = part.indexOf("=");
-    if (separator > 0)
-      settings.set(part.slice(0, separator).trim().toLowerCase(), part.slice(separator + 1).trim());
-  }
-  const at = authority.lastIndexOf("@");
-  const hostPort = at >= 0 ? authority.slice(at + 1) : authority;
-  const credentials = at >= 0 ? authority.slice(0, at) : "";
-  const [host, portText] = hostPort.split(":");
-  const user =
-    settings.get("user") ??
-    settings.get("username") ??
-    (credentials ? decodeURIComponent(credentials.split(":")[0] ?? "") : "");
-  const password =
-    settings.get("password") ??
-    (credentials.includes(":")
-      ? decodeURIComponent(credentials.slice(credentials.indexOf(":") + 1))
-      : "");
-  const database = settings.get("database") ?? settings.get("initial catalog") ?? "";
-  const port = Number(settings.get("port") ?? portText ?? "1433");
-  if (
-    !host ||
-    !database ||
-    !user ||
-    !password ||
-    !Number.isInteger(port) ||
-    port < 1 ||
-    port > 65535
-  )
-    throw new Error("DATABASE_URL_sqlserver_components_invalid");
-  return {
-    server: host,
-    authentication: { type: "default", options: { userName: user, password } },
-    options: {
-      database,
-      port,
-      encrypt: booleanSetting(settings.get("encrypt"), true),
-      trustServerCertificate: booleanSetting(settings.get("trustservercertificate"), false),
-      requestTimeout: positiveIntegerEnv("DATABASE_REQUEST_TIMEOUT_MS", 30_000),
-    },
-  };
-}
-
-function tableRef(table: string, column: string): string {
-  return `${table}.${column}`;
-}
-
-function isRecord(value: unknown): value is Row {
-  return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-function compoundWhere(where: Row): Row {
-  const flattened: Row = {};
   for (const [key, value] of Object.entries(where)) {
-    if (
-      key.includes("_") &&
-      isRecord(value) &&
-      !Object.keys(value).some((item) => ["in", "not", "gte", "lte", "gt", "lt"].includes(item))
-    ) {
-      Object.assign(flattened, value);
-    } else flattened[key] = value;
-  }
-  return flattened;
-}
+    if (key === "NOT") {
+      const nested = buildWhereClause(table, value as Where, tableName);
+      if (nested) conditions.push(sql`NOT (${nested})`);
+      continue;
+    }
+    if (key === "OR" && Array.isArray(value)) {
+      const orConditions = value.map((w) => buildWhereClause(table, w, tableName)).filter(Boolean);
+      if (orConditions.length) conditions.push(or(...orConditions));
+      continue;
+    }
+    if (key === "AND" && Array.isArray(value)) {
+      const andConditions = value.map((w) => buildWhereClause(table, w, tableName)).filter(Boolean);
+      if (andConditions.length) conditions.push(and(...andConditions));
+      continue;
+    }
 
-class Delegate {
-  constructor(
-    private readonly database: DatabaseClient,
-    private readonly table: string,
-  ) {}
-
-  private base() {
-    return this.database.raw.selectFrom(this.table as never);
-  }
-
-  private expression(eb: any, table: string, input: unknown): any {
-    if (!isRecord(input)) return eb.val(true);
-    const where = compoundWhere(input);
-    const expressions: any[] = [];
-    for (const [key, value] of Object.entries(where)) {
-      if (key === "AND") {
-        const children = Array.isArray(value) ? value : [value];
-        expressions.push(eb.and(children.map((child) => this.expression(eb, table, child))));
-        continue;
-      }
-      if (key === "OR") {
-        const children = Array.isArray(value) ? value : [value];
-        expressions.push(eb.or(children.map((child) => this.expression(eb, table, child))));
-        continue;
-      }
-      if (key === "NOT") {
-        expressions.push(eb.not(this.expression(eb, table, value)));
-        continue;
-      }
-      const relation = RELATIONS[table]?.[key];
-      if (relation) {
-        const filter = isRecord(value) ? value : {};
+    const normTableName = tableName
+      ? tableName.charAt(0).toLowerCase() + tableName.slice(1)
+      : undefined;
+    const tableRelations =
+      normTableName && tableName ? RELATIONS[normTableName] || RELATIONS[tableName] : undefined;
+    const relation = tableRelations?.[key];
+    if (relation && typeof value === "object" && value !== null) {
+      const relTable = TABLE_MAP[relation.table];
+      if (relTable) {
+        const filter = value as Record<string, any>;
         const quantifier = relation.many
           ? filter.some !== undefined
             ? "some"
@@ -831,398 +220,704 @@ class Delegate {
         const nested = relation.many
           ? (filter[quantifier] ?? (quantifier === "some" ? filter : {}))
           : filter;
-        let query: any = this.database.raw
-          .selectFrom(relation.table as never)
-          .select("id" as never);
-        query = query.whereRef(
-          tableRef(relation.table, relation.foreignKey) as never,
-          "=",
-          tableRef(table, relation.localKey) as never,
-        );
-        if (nested && isRecord(nested) && Object.keys(nested).length)
-          query = query.where((nestedEb: any) => this.expression(nestedEb, relation.table, nested));
-        const exists = eb.exists(query);
-        expressions.push(quantifier === "none" ? eb.not(exists) : exists);
+        const subWhere = buildWhereClause(relTable, nested, relation.table);
+        const joinCondition = sql`${relTable[relation.foreignKey]} = ${table[relation.localKey]}`;
+        const subQueryWhere = subWhere ? sql`${joinCondition} AND (${subWhere})` : joinCondition;
+        const existsQuery = sql`EXISTS (SELECT 1 FROM ${relTable} WHERE ${subQueryWhere})`;
+        if (quantifier === "none") {
+          conditions.push(sql`NOT (${existsQuery})`);
+        } else {
+          conditions.push(existsQuery);
+        }
         continue;
       }
-      const column = tableRef(table, key);
-      if (isRecord(value)) {
-        if (value.in !== undefined) expressions.push(eb(column as never, "in", value.in));
-        else if (value.notIn !== undefined)
-          expressions.push(eb(column as never, "not in", value.notIn));
-        else if (value.gte !== undefined) expressions.push(eb(column as never, ">=", value.gte));
-        else if (value.lte !== undefined) expressions.push(eb(column as never, "<=", value.lte));
-        else if (value.gt !== undefined) expressions.push(eb(column as never, ">", value.gt));
-        else if (value.lt !== undefined) expressions.push(eb(column as never, "<", value.lt));
-        else if (value.contains !== undefined)
-          expressions.push(eb(column as never, "like", `%${String(value.contains)}%`));
-        else if (value.startsWith !== undefined)
-          expressions.push(eb(column as never, "like", `${String(value.startsWith)}%`));
-        else if (value.endsWith !== undefined)
-          expressions.push(eb(column as never, "like", `%${String(value.endsWith)}`));
-        else if (value.not !== undefined)
-          expressions.push(eb(column as never, value.not === null ? "is not" : "!=", value.not));
-        else expressions.push(eb(column as never, "=", value));
-      } else if (value === null) expressions.push(eb(column as never, "is", null));
-      else expressions.push(eb(column as never, "=", value));
     }
-    return expressions.length === 1
-      ? expressions[0]
-      : expressions.length
-        ? eb.and(expressions)
-        : eb.val(true);
-  }
 
-  private applyWhere(query: any, where: Where): any {
-    return where ? query.where((eb: any) => this.expression(eb, this.table, where)) : query;
-  }
-
-  private applyOrder(query: any, orderBy: OrderBy | undefined): any {
-    if (!orderBy) return query;
-    const entries = Array.isArray(orderBy)
-      ? orderBy.flatMap((item) => Object.entries(item))
-      : Object.entries(orderBy);
-    for (const [column, direction] of entries) {
-      if (isRecord(direction)) {
-        const relation = RELATIONS[this.table]?.[column];
-        const nested = Object.entries(direction)[0];
-        if (!relation || !nested) continue;
-        const [nestedColumn, nestedDirection] = nested;
-        const subquery = this.database.raw
-          .selectFrom(relation.table as never)
-          .select(nestedColumn as never)
-          .whereRef(
-            tableRef(relation.table, relation.foreignKey) as never,
-            "=",
-            tableRef(this.table, relation.localKey) as never,
-          )
-          .top(1);
-        query = query.orderBy(sql`(${subquery})` as never, nestedDirection as "asc" | "desc");
-      } else
-        query = query.orderBy(tableRef(this.table, column) as never, direction as "asc" | "desc");
-    }
-    return query;
-  }
-
-  private projection(row: Row, select: Record<string, any> | undefined): Row {
-    if (!select) return row;
-    return Object.fromEntries(
-      Object.keys(select)
-        .filter((key) => select[key])
-        .map((key) => [key, row[key]]),
-    );
-  }
-
-  private async includeRow(
-    row: Row,
-    include: Record<string, Include> | undefined,
-    select?: Record<string, any>,
-  ): Promise<Row> {
-    const selectedRelations = Object.fromEntries(
-      Object.entries(select ?? {}).filter(
-        ([name, value]) => RELATIONS[this.table]?.[name] && isRecord(value),
-      ),
-    );
-    if (!include && !Object.keys(selectedRelations).length) return this.projection(row, select);
-    const result = { ...this.projection(row, select) };
-    for (const [name, options] of Object.entries({ ...(include ?? {}), ...selectedRelations })) {
-      const relation = RELATIONS[this.table]?.[name];
-      if (!relation) throw new Error(`database_relation_not_defined:${this.table}.${name}`);
-      const config = isRecord(options) ? options : {};
-      const delegate = new Delegate(this.database, relation.table);
-      const childWhere: Row = { [relation.foreignKey]: row[relation.localKey] };
-      const mergedWhere = config.where ? { AND: [childWhere, config.where] } : childWhere;
-      const children = await delegate.findMany({
-        where: mergedWhere,
-        include: config.include,
-        select: config.select,
-        orderBy: config.orderBy,
-        take: config.take,
-      });
-      result[name] = relation.many ? children : (children[0] ?? null);
-    }
-    return result;
-  }
-
-  async findMany(
-    args: {
-      where?: Where;
-      include?: Record<string, Include> | undefined;
-      select?: Record<string, any> | undefined;
-      orderBy?: OrderBy | undefined;
-      take?: number | undefined;
-      skip?: number | undefined;
-    } = {},
-  ): Promise<Row[]> {
-    let query: any = this.base().selectAll();
-    query = this.applyWhere(query, args.where);
-    query = this.applyOrder(query, args.orderBy);
-    if (args.skip !== undefined) {
-      // SQL Server requires an ORDER BY before OFFSET. An explicit primary-key
-      // order keeps compatibility reads deterministic when callers only ask
-      // for pagination bounds.
-      if (
-        !args.orderBy ||
-        (Array.isArray(args.orderBy) ? !args.orderBy.length : !Object.keys(args.orderBy).length)
-      ) {
-        query = query.orderBy(tableRef(this.table, "id") as never, "asc");
+    // Compound unique keys like identityId_roleId or candidateId_fieldDefinitionId
+    if (key.includes("_") && !table[key] && typeof value === "object" && value !== null) {
+      for (const [subKey, subVal] of Object.entries(value)) {
+        if (table[subKey]) {
+          conditions.push(eq(table[subKey], subVal));
+        }
       }
-      query = query.offset(args.skip);
-      if (args.take !== undefined) query = query.fetch(args.take);
-    } else if (args.take !== undefined) {
-      query = query.top(args.take);
+      continue;
     }
-    const rows = (await query.execute()) as Row[];
-    return Promise.all(rows.map((row) => this.includeRow(row, args.include, args.select)));
+
+    const column = table[key];
+    if (!column) continue;
+
+    if (value === null) {
+      conditions.push(isNull(column));
+    } else if (typeof value === "object" && !(value instanceof Date)) {
+      if (value.in !== undefined) conditions.push(inArray(column, value.in));
+      else if (value.notIn !== undefined) conditions.push(notInArray(column, value.notIn));
+      else if (value.gte !== undefined) conditions.push(gte(column, value.gte));
+      else if (value.lte !== undefined) conditions.push(lte(column, value.lte));
+      else if (value.gt !== undefined) conditions.push(gt(column, value.gt));
+      else if (value.lt !== undefined) conditions.push(lt(column, value.lt));
+      else if (value.contains !== undefined) conditions.push(like(column, `%${value.contains}%`));
+      else if (value.startsWith !== undefined)
+        conditions.push(like(column, `${value.startsWith}%`));
+      else if (value.endsWith !== undefined) conditions.push(like(column, `%${value.endsWith}`));
+      else if (value.not !== undefined) {
+        if (value.not === null) conditions.push(isNotNull(column));
+        else conditions.push(ne(column, value.not));
+      } else {
+        conditions.push(eq(column, value));
+      }
+    } else {
+      conditions.push(eq(column, value));
+    }
   }
 
-  async findFirst(
-    args: {
-      where?: Where;
-      include?: Record<string, Include> | undefined;
-      select?: Record<string, any> | undefined;
-      orderBy?: OrderBy | undefined;
-    } = {},
+  return conditions.length ? and(...conditions) : undefined;
+}
+
+function buildOrderBy(table: any, orderBy: OrderBy) {
+  if (!orderBy) return [];
+  const entries = Array.isArray(orderBy)
+    ? orderBy.flatMap((item) => Object.entries(item))
+    : Object.entries(orderBy);
+
+  const clauses: any[] = [];
+  for (const [key, direction] of entries) {
+    const col = table[key];
+    if (!col) continue;
+    if (direction === "desc") clauses.push(desc(col));
+    else clauses.push(asc(col));
+  }
+  return clauses;
+}
+
+const RELATIONS: Record<
+  string,
+  Record<string, { table: string; localKey: string; foreignKey: string; many: boolean }>
+> = {
+  identity: {
+    candidate: { table: "candidateProfile", localKey: "id", foreignKey: "identityId", many: false },
+    recruiter: { table: "recruiterProfile", localKey: "id", foreignKey: "identityId", many: false },
+    verifier: { table: "verifierProfile", localKey: "id", foreignKey: "identityId", many: false },
+    adminMemberships: {
+      table: "adminMembership",
+      localKey: "id",
+      foreignKey: "identityId",
+      many: true,
+    },
+    userPromptContext: {
+      table: "userPromptContext",
+      localKey: "id",
+      foreignKey: "identityId",
+      many: false,
+    },
+    gmailConnections: {
+      table: "gmailConnection",
+      localKey: "id",
+      foreignKey: "identityId",
+      many: true,
+    },
+  },
+  adminRole: {
+    memberships: { table: "adminMembership", localKey: "id", foreignKey: "roleId", many: true },
+  },
+  adminMembership: {
+    identity: { table: "identity", localKey: "identityId", foreignKey: "id", many: false },
+    role: { table: "adminRole", localKey: "roleId", foreignKey: "id", many: false },
+  },
+  candidateProfile: {
+    identity: { table: "identity", localKey: "identityId", foreignKey: "id", many: false },
+    fieldValues: {
+      table: "candidateFieldValue",
+      localKey: "id",
+      foreignKey: "candidateId",
+      many: true,
+    },
+    employments: {
+      table: "candidateEmployment",
+      localKey: "id",
+      foreignKey: "candidateId",
+      many: true,
+    },
+    educations: {
+      table: "candidateEducation",
+      localKey: "id",
+      foreignKey: "candidateId",
+      many: true,
+    },
+    documents: {
+      table: "candidateDocumentLink",
+      localKey: "id",
+      foreignKey: "candidateId",
+      many: true,
+    },
+    preferences: {
+      table: "candidatePreference",
+      localKey: "id",
+      foreignKey: "candidateId",
+      many: false,
+    },
+    applicationLedger: {
+      table: "applicationLedger",
+      localKey: "id",
+      foreignKey: "candidateId",
+      many: true,
+    },
+    attestations: {
+      table: "verificationAttestation",
+      localKey: "id",
+      foreignKey: "candidateId",
+      many: true,
+    },
+    blacklistedBy: {
+      table: "recruiterCandidateBlacklist",
+      localKey: "id",
+      foreignKey: "candidateId",
+      many: true,
+    },
+    recruiterContacts: {
+      table: "recruiterContact",
+      localKey: "id",
+      foreignKey: "candidateId",
+      many: true,
+    },
+  },
+  candidateFieldValue: {
+    candidate: {
+      table: "candidateProfile",
+      localKey: "candidateId",
+      foreignKey: "id",
+      many: false,
+    },
+    fieldDefinition: {
+      table: "profileFieldDefinition",
+      localKey: "fieldDefinitionId",
+      foreignKey: "id",
+      many: false,
+    },
+  },
+  recruiterProfile: {
+    identity: { table: "identity", localKey: "identityId", foreignKey: "id", many: false },
+    contacts: { table: "recruiterContact", localKey: "id", foreignKey: "recruiterId", many: true },
+    blacklists: {
+      table: "recruiterCandidateBlacklist",
+      localKey: "id",
+      foreignKey: "recruiterId",
+      many: true,
+    },
+  },
+  verifierProfile: {
+    identity: { table: "identity", localKey: "identityId", foreignKey: "id", many: false },
+    offerings: { table: "verifierOffering", localKey: "id", foreignKey: "verifierId", many: true },
+    tickets: { table: "verificationTicket", localKey: "id", foreignKey: "verifierId", many: true },
+    payouts: { table: "verifierPayout", localKey: "id", foreignKey: "verifierId", many: true },
+  },
+  verificationTicket: {
+    candidate: {
+      table: "candidateProfile",
+      localKey: "candidateId",
+      foreignKey: "id",
+      many: false,
+    },
+    verifier: { table: "verifierProfile", localKey: "verifierId", foreignKey: "id", many: false },
+    candidates: {
+      table: "verificationTicketCandidate",
+      localKey: "id",
+      foreignKey: "ticketId",
+      many: true,
+    },
+    claims: { table: "verificationClaim", localKey: "id", foreignKey: "ticketId", many: true },
+    attestations: {
+      table: "verificationAttestation",
+      localKey: "id",
+      foreignKey: "ticketId",
+      many: true,
+    },
+  },
+  verificationTicketCandidate: {
+    ticket: { table: "verificationTicket", localKey: "ticketId", foreignKey: "id", many: false },
+    candidate: {
+      table: "candidateProfile",
+      localKey: "candidateId",
+      foreignKey: "id",
+      many: false,
+    },
+  },
+  applicationLedger: {
+    candidate: {
+      table: "candidateProfile",
+      localKey: "candidateId",
+      foreignKey: "id",
+      many: false,
+    },
+    jobSnapshot: { table: "jobSnapshot", localKey: "jobSnapshotId", foreignKey: "id", many: false },
+  },
+  planDefinition: {
+    versions: { table: "planVersion", localKey: "id", foreignKey: "planId", many: true },
+  },
+  planVersion: {
+    plan: { table: "planDefinition", localKey: "planId", foreignKey: "id", many: false },
+  },
+  userPromptContext: {
+    identity: { table: "identity", localKey: "identityId", foreignKey: "id", many: false },
+    versions: {
+      table: "userPromptContextVersion",
+      localKey: "id",
+      foreignKey: "userPromptContextId",
+      many: true,
+    },
+  },
+  outreachRun: {
+    identity: { table: "identity", localKey: "identityId", foreignKey: "id", many: false },
+    contacts: { table: "outreachContact", localKey: "id", foreignKey: "runId", many: true },
+    drafts: { table: "outreachDraft", localKey: "id", foreignKey: "runId", many: true },
+  },
+  outreachDraft: {
+    identity: { table: "identity", localKey: "identityId", foreignKey: "id", many: false },
+    contact: { table: "outreachContact", localKey: "contactId", foreignKey: "id", many: false },
+    run: { table: "outreachRun", localKey: "runId", foreignKey: "id", many: false },
+  },
+  sendLedger: {
+    identity: { table: "identity", localKey: "identityId", foreignKey: "id", many: false },
+    draft: { table: "outreachDraft", localKey: "draftId", foreignKey: "id", many: false },
+  },
+};
+
+export class TableDelegate {
+  constructor(
+    private tableName: string,
+    private table: any,
+    private db: NodePgDatabase<typeof schema>,
+    private appDb: AppDatabase,
+  ) {}
+
+  private async attachIncludes(
+    row: Row | null,
+    include?: Record<string, any>,
   ): Promise<Row | null> {
-    const rows = await this.findMany({ ...args, take: 1 });
-    return rows[0] ?? null;
-  }
+    if (!row || !include) return row;
+    const result = { ...row };
 
-  async findUnique(args: {
-    where: Where;
-    include?: Record<string, Include> | undefined;
-    select?: Record<string, any> | undefined;
-  }): Promise<Row | null> {
-    return this.findFirst(args);
-  }
+    const normTableName = this.tableName.charAt(0).toLowerCase() + this.tableName.slice(1);
+    const tableRelations = RELATIONS[normTableName] || RELATIONS[this.tableName] || {};
 
-  async findUniqueOrThrow(args: {
-    where: Where;
-    include?: Record<string, Include> | undefined;
-    select?: Record<string, any> | undefined;
-  }): Promise<Row> {
-    const result = await this.findUnique(args);
-    if (!result) throw new Error(`database_record_not_found:${this.table}`);
+    for (const [relName, relOption] of Object.entries(include)) {
+      if (!relOption) continue;
+      const relation = tableRelations[relName];
+      if (!relation) continue;
+
+      const targetDelegate = this.appDb.getTable(relation.table);
+      const foreignVal = row[relation.localKey];
+      if (foreignVal === undefined || foreignVal === null) {
+        result[relName] = relation.many ? [] : null;
+        continue;
+      }
+
+      const nestedInclude = typeof relOption === "object" ? relOption.include : undefined;
+      const nestedOrderBy = typeof relOption === "object" ? relOption.orderBy : undefined;
+
+      if (relation.many) {
+        result[relName] = await targetDelegate.findMany({
+          where: { [relation.foreignKey]: foreignVal },
+          include: nestedInclude,
+          orderBy: nestedOrderBy,
+        });
+      } else {
+        result[relName] = await targetDelegate.findUnique({
+          where: { [relation.foreignKey]: foreignVal },
+          include: nestedInclude,
+        });
+      }
+    }
+
     return result;
   }
 
-  private async prepareData(
-    input: Row,
-    parent?: Row,
-  ): Promise<{ scalar: Row; nested: Array<[string, Relation, unknown]> }> {
-    const scalar: Row = { ...input };
-    const nested: Array<[string, Relation, unknown]> = [];
-    for (const [key, value] of Object.entries(input)) {
-      const relation = RELATIONS[this.table]?.[key];
-      if (!relation) continue;
-      delete scalar[key];
-      nested.push([key, relation, value]);
-      if (isRecord(value) && isRecord(value.connect)) scalar[relation.localKey] = value.connect.id;
-    }
-    if (!scalar.id && this.table !== "AppSetting") scalar.id = randomUUID();
-    const now = new Date();
-    if (CREATED_AT_TABLES.has(this.table) && "createdAt" in scalar === false)
-      scalar.createdAt = now;
-    if (UPDATED_AT_TABLES.has(this.table) && !scalar.updatedAt) scalar.updatedAt = now;
-    if (parent && !scalar.id && this.table !== "AppSetting") scalar.id = randomUUID();
-    return { scalar, nested };
+  async findUnique(options: QueryOptions): Promise<Row | null> {
+    const whereClause = buildWhereClause(this.table, options.where, this.tableName);
+    let query = this.db.select().from(this.table);
+    if (whereClause) query = query.where(whereClause) as any;
+    const rows = await (query.limit(1) as any);
+    const row = rows[0] ?? null;
+    return this.attachIncludes(row, options.include);
   }
 
-  async create(args: {
-    data: Row;
-    include?: Record<string, Include> | undefined;
-    select?: Record<string, any> | undefined;
-  }): Promise<Row> {
-    const { scalar, nested } = await this.prepareData(args.data);
-    const inserted = await this.database.raw
-      .insertInto(this.table as never)
-      .values(scalar as never)
-      .executeTakeFirst();
-    const id = scalar.id ?? (inserted as unknown as Row | undefined)?.id;
-    const lookup = id
-      ? { id }
-      : this.table === "AppSetting" && scalar.key
-        ? { key: scalar.key }
-        : scalar;
-    let row = await this.findUnique({
-      where: lookup,
-      include: args.include,
-      select: args.select,
-    });
-    if (!row) throw new Error(`database_insert_not_returned:${this.table}`);
-    for (const [, relation, value] of nested) {
-      if (!isRecord(value) || value.create === undefined) continue;
-      const records = Array.isArray(value.create) ? value.create : [value.create];
-      for (const record of records)
-        await new Delegate(this.database, relation.table).create({
-          data: { ...record, [relation.foreignKey]: row[relation.localKey] },
-        });
-    }
-    if (nested.length)
-      row =
-        (await this.findUnique({
-          where: { id: row.id },
-          include: args.include,
-          select: args.select,
-        })) ?? row;
+  async findUniqueOrThrow(options: QueryOptions): Promise<Row> {
+    const row = await this.findUnique(options);
+    if (!row) throw new Error(`${this.tableName}_not_found`);
     return row;
   }
 
-  async createMany(args: { data: Row[] | Row }): Promise<{ count: number }> {
-    const rows = Array.isArray(args.data) ? args.data : [args.data];
-    for (const data of rows) await this.create({ data });
+  async findFirst(options: QueryOptions = {}): Promise<Row | null> {
+    const whereClause = buildWhereClause(this.table, options.where, this.tableName);
+    let query = this.db.select().from(this.table);
+    if (whereClause) query = query.where(whereClause) as any;
+    const orderClauses = buildOrderBy(this.table, options.orderBy);
+    if (orderClauses.length) query = query.orderBy(...orderClauses) as any;
+    const rows = await (query.limit(1) as any);
+    const row = rows[0] ?? null;
+    return this.attachIncludes(row, options.include);
+  }
+
+  async findMany(options: QueryOptions = {}): Promise<Row[]> {
+    const whereClause = buildWhereClause(this.table, options.where, this.tableName);
+    let query = this.db.select().from(this.table);
+    if (whereClause) query = query.where(whereClause) as any;
+    const orderClauses = buildOrderBy(this.table, options.orderBy);
+    if (orderClauses.length) query = query.orderBy(...orderClauses) as any;
+    if (options.take) query = query.limit(options.take) as any;
+    if (options.skip) query = query.offset(options.skip) as any;
+    const rows: Row[] = await (query as any);
+    if (!options.include) return rows;
+    return Promise.all(rows.map((r) => this.attachIncludes(r, options.include) as Promise<Row>));
+  }
+
+  async create(options: {
+    data: Row;
+    select?: Record<string, any> | undefined;
+    include?: Record<string, any> | undefined;
+  }): Promise<Row> {
+    const record: Row = {};
+    const nestedWrites: Array<{ relName: string; createData: any }> = [];
+
+    const normTableName = this.tableName.charAt(0).toLowerCase() + this.tableName.slice(1);
+    const tableRelations = RELATIONS[normTableName] || RELATIONS[this.tableName] || {};
+
+    for (const [k, v] of Object.entries(options.data)) {
+      if (
+        v &&
+        typeof v === "object" &&
+        !Array.isArray(v) &&
+        !(v instanceof Date) &&
+        "create" in v &&
+        tableRelations[k]
+      ) {
+        nestedWrites.push({ relName: k, createData: v.create });
+      } else {
+        record[k] = v;
+      }
+    }
+
+    if (!record.id && this.table.id) record.id = randomUUID();
+    const rows = await (this.db.insert(this.table).values(record).returning() as any);
+    const parentRow = rows[0];
+
+    for (const { relName, createData } of nestedWrites) {
+      const relation = tableRelations[relName];
+      if (!relation) continue;
+      const targetDelegate = this.appDb.getTable(relation.table);
+      const items = Array.isArray(createData) ? createData : [createData];
+      for (const item of items) {
+        await targetDelegate.create({
+          data: {
+            ...item,
+            [relation.foreignKey]: parentRow[relation.localKey],
+          },
+        });
+      }
+    }
+
+    if (!options.include) return parentRow;
+    return (await this.attachIncludes(parentRow, options.include))!;
+  }
+
+  async update(options: {
+    where: Where;
+    data: Row;
+    select?: Record<string, any> | undefined;
+    include?: Record<string, any> | undefined;
+  }): Promise<Row> {
+    const whereClause = buildWhereClause(this.table, options.where, this.tableName);
+    if (!whereClause) throw new Error("update_requires_where_clause");
+    const dataToSet: Row = { ...options.data };
+    if (Object.keys(dataToSet).length === 0) {
+      const existing = await this.findUnique({ where: options.where });
+      return existing!;
+    }
+    // Handle increment operations like { profileVersion: { increment: 1 } }
+    for (const [k, v] of Object.entries(dataToSet)) {
+      if (typeof v === "object" && v !== null && "increment" in v) {
+        dataToSet[k] = sql`${this.table[k]} + ${v.increment}`;
+      }
+    }
+    const rows = await (this.db
+      .update(this.table)
+      .set(dataToSet)
+      .where(whereClause)
+      .returning() as any);
+    if (!options.include) return rows[0];
+    return (await this.attachIncludes(rows[0], options.include))!;
+  }
+
+  async updateMany(options: { where: Where; data: Row }): Promise<{ count: number }> {
+    const whereClause = buildWhereClause(this.table, options.where, this.tableName);
+    let query = this.db.update(this.table).set(options.data);
+    if (whereClause) query = query.where(whereClause) as any;
+    const rows = await (query.returning() as any);
     return { count: rows.length };
   }
 
-  private updateValues(data: Row): Row {
-    const values: Row = {};
-    for (const [key, value] of Object.entries(data)) {
-      if (RELATIONS[this.table]?.[key]) continue;
-      if (isRecord(value) && value.increment !== undefined)
-        values[key] = sql`${sql.ref(tableRef(this.table, key))} + ${value.increment}`;
-      else if (isRecord(value) && value.decrement !== undefined)
-        values[key] = sql`${sql.ref(tableRef(this.table, key))} - ${value.decrement}`;
-      else values[key] = value;
-    }
-    if (UPDATED_AT_TABLES.has(this.table) && values.updatedAt === undefined)
-      values.updatedAt = new Date();
-    return values;
-  }
-
-  async update(args: {
-    where: Where;
-    data: Row;
-    include?: Record<string, Include> | undefined;
-    select?: Record<string, any> | undefined;
-  }): Promise<Row> {
-    const existing = await this.findUniqueOrThrow({ where: args.where });
-    const values = this.updateValues(args.data);
-    await this.applyWhere(
-      this.database.raw.updateTable(this.table as never).set(values as never),
-      args.where,
-    ).executeTakeFirst();
-    return (
-      (await this.findUnique({
-        where: args.where,
-        include: args.include,
-        select: args.select,
-      })) ?? existing
-    );
-  }
-
-  async updateMany(args: { where?: Where; data: Row }): Promise<{ count: number }> {
-    const result = await this.applyWhere(
-      this.database.raw.updateTable(this.table as never).set(this.updateValues(args.data) as never),
-      args.where,
-    ).executeTakeFirst();
-    return { count: Number(result.numUpdatedRows ?? 0) };
-  }
-
-  async upsert(args: {
+  async upsert(options: {
     where: Where;
     update: Row;
     create: Row;
-    include?: Record<string, Include> | undefined;
     select?: Record<string, any> | undefined;
+    include?: Record<string, any> | undefined;
   }): Promise<Row> {
-    const current = await this.findUnique({ where: args.where });
-    if (current)
-      return this.update({
-        where: args.where,
-        data: args.update,
-        include: args.include,
-        select: args.select,
-      });
-    return this.create({ data: args.create, include: args.include, select: args.select });
+    const existing = await this.findUnique({ where: options.where });
+    if (existing) {
+      if (Object.keys(options.update).length === 0) return existing;
+      return this.update({ where: options.where, data: options.update, include: options.include });
+    }
+    return this.create({ data: options.create, include: options.include });
   }
 
-  async delete(args: { where: Where }): Promise<Row> {
-    const existing = await this.findUniqueOrThrow({ where: args.where });
-    await this.applyWhere(
-      this.database.raw.deleteFrom(this.table as never),
-      args.where,
-    ).executeTakeFirst();
-    return existing;
+  async delete(options: { where: Where }): Promise<Row> {
+    const whereClause = buildWhereClause(this.table, options.where, this.tableName);
+    if (!whereClause) throw new Error("delete_requires_where_clause");
+    const rows = await (this.db.delete(this.table).where(whereClause).returning() as any);
+    return rows[0];
   }
 
-  async deleteMany(args: { where?: Where } = {}): Promise<{ count: number }> {
-    const result = await this.applyWhere(
-      this.database.raw.deleteFrom(this.table as never),
-      args.where,
-    ).executeTakeFirst();
-    return { count: Number(result.numDeletedRows ?? 0) };
+  async deleteMany(options: { where?: Where }): Promise<{ count: number }> {
+    const whereClause = buildWhereClause(this.table, options.where, this.tableName);
+    let query = this.db.delete(this.table);
+    if (whereClause) query = query.where(whereClause) as any;
+    const rows = await (query.returning() as any);
+    return { count: rows.length };
   }
 
-  async count(args: { where?: Where } = {}): Promise<number> {
-    const result = await this.applyWhere(
-      this.base().select(sql<number>`count(*)`.as("count")),
-      args.where,
-    ).executeTakeFirstOrThrow();
-    return Number(result.count);
+  async count(options: { where?: Where } = {}): Promise<number> {
+    const whereClause = buildWhereClause(this.table, options.where, this.tableName);
+    let query = this.db.select({ count: sql<number>`count(*)` }).from(this.table);
+    if (whereClause) query = query.where(whereClause) as any;
+    const rows = await (query as any);
+    return Number(rows[0]?.count ?? 0);
   }
 }
 
-export class DatabaseClient {
-  readonly raw: Kysely<unknown>;
-  private readonly transaction: boolean;
+export class AppDatabase {
+  public drizzle: NodePgDatabase<typeof schema>;
+  public pool: pg.Pool;
+  private delegates: Map<string, TableDelegate> = new Map();
 
-  constructor(raw: Kysely<unknown>, transaction = false) {
-    this.raw = raw;
-    this.transaction = transaction;
-    for (const [delegate, table] of Object.entries(MODEL_DELEGATES))
-      Object.defineProperty(this, delegate, {
-        enumerable: true,
-        get: () => new Delegate(this, table),
-      });
+  // Typed table delegates
+  public identity: TableDelegate;
+  public adminRole: TableDelegate;
+  public adminMembership: TableDelegate;
+  public auditLog: TableDelegate;
+  public profileFieldDefinition: TableDelegate;
+  public candidateProfile: TableDelegate;
+  public candidateFieldValue: TableDelegate;
+  public candidateEmployment: TableDelegate;
+  public candidateEducation: TableDelegate;
+  public candidateDocumentLink: TableDelegate;
+  public candidatePreference: TableDelegate;
+  public recruiterProfile: TableDelegate;
+  public recruiterContact: TableDelegate;
+  public recruiterCandidateBlacklist: TableDelegate;
+  public verifierProfile: TableDelegate;
+  public verifierOffering: TableDelegate;
+  public verificationCommissionPolicy: TableDelegate;
+  public verificationTicket: TableDelegate;
+  public verificationTicketCandidate: TableDelegate;
+  public verificationClaim: TableDelegate;
+  public verificationAttestation: TableDelegate;
+  public portal: TableDelegate;
+  public discoveryCycle: TableDelegate;
+  public jobSnapshot: TableDelegate;
+  public jobRequirement: TableDelegate;
+  public applicationBlueprint: TableDelegate;
+  public blueprintField: TableDelegate;
+  public blueprintQuestion: TableDelegate;
+  public answerSet: TableDelegate;
+  public generatedAnswer: TableDelegate;
+  public applicationLedger: TableDelegate;
+  public applicationQueueItem: TableDelegate;
+  public portalCredential: TableDelegate;
+  public planDefinition: TableDelegate;
+  public planVersion: TableDelegate;
+  public entitlementGrant: TableDelegate;
+  public paymentCapabilityApproval: TableDelegate;
+  public paymentCustomer: TableDelegate;
+  public paymentRecord: TableDelegate;
+  public refundRecord: TableDelegate;
+  public verificationRefundRequest: TableDelegate;
+  public disputeRecord: TableDelegate;
+  public subscriptionRecord: TableDelegate;
+  public couponDefinition: TableDelegate;
+  public couponReservation: TableDelegate;
+  public couponRedemption: TableDelegate;
+  public webhookReceipt: TableDelegate;
+  public report: TableDelegate;
+  public verifierPayout: TableDelegate;
+  public verifierPayoutLine: TableDelegate;
+  public verifierBalanceAdjustment: TableDelegate;
+  public integrationCredential: TableDelegate;
+  public appSetting: TableDelegate;
+
+  // Outreach models
+  public gmailConnection: TableDelegate;
+  public userPromptContext: TableDelegate;
+  public userPromptContextVersion: TableDelegate;
+  public outreachRun: TableDelegate;
+  public outreachContact: TableDelegate;
+  public outreachDraft: TableDelegate;
+  public sendLedger: TableDelegate;
+  public sendQuota: TableDelegate;
+  public quotaReservation: TableDelegate;
+  public suppression: TableDelegate;
+
+  // Auth models
+  public user: TableDelegate;
+  public session: TableDelegate;
+  public account: TableDelegate;
+  public verification: TableDelegate;
+
+  constructor(pool: pg.Pool, dbInstance?: NodePgDatabase<typeof schema>) {
+    this.pool = pool;
+    this.drizzle = dbInstance ?? drizzle(pool, { schema });
+
+    const createDelegate = (name: string) => {
+      const tbl = TABLE_MAP[name];
+      if (!tbl) throw new Error(`Unknown table: ${name}`);
+      const del = new TableDelegate(name, tbl, this.drizzle, this);
+      this.delegates.set(name, del);
+      return del;
+    };
+
+    this.identity = createDelegate("identity");
+    this.adminRole = createDelegate("adminRole");
+    this.adminMembership = createDelegate("adminMembership");
+    this.auditLog = createDelegate("auditLog");
+    this.profileFieldDefinition = createDelegate("profileFieldDefinition");
+    this.candidateProfile = createDelegate("candidateProfile");
+    this.candidateFieldValue = createDelegate("candidateFieldValue");
+    this.candidateEmployment = createDelegate("candidateEmployment");
+    this.candidateEducation = createDelegate("candidateEducation");
+    this.candidateDocumentLink = createDelegate("candidateDocumentLink");
+    this.candidatePreference = createDelegate("candidatePreference");
+    this.recruiterProfile = createDelegate("recruiterProfile");
+    this.recruiterContact = createDelegate("recruiterContact");
+    this.recruiterCandidateBlacklist = createDelegate("recruiterCandidateBlacklist");
+    this.verifierProfile = createDelegate("verifierProfile");
+    this.verifierOffering = createDelegate("verifierOffering");
+    this.verificationCommissionPolicy = createDelegate("verificationCommissionPolicy");
+    this.verificationTicket = createDelegate("verificationTicket");
+    this.verificationTicketCandidate = createDelegate("verificationTicketCandidate");
+    this.verificationClaim = createDelegate("verificationClaim");
+    this.verificationAttestation = createDelegate("verificationAttestation");
+    this.portal = createDelegate("portal");
+    this.discoveryCycle = createDelegate("discoveryCycle");
+    this.jobSnapshot = createDelegate("jobSnapshot");
+    this.jobRequirement = createDelegate("jobRequirement");
+    this.applicationBlueprint = createDelegate("applicationBlueprint");
+    this.blueprintField = createDelegate("blueprintField");
+    this.blueprintQuestion = createDelegate("blueprintQuestion");
+    this.answerSet = createDelegate("answerSet");
+    this.generatedAnswer = createDelegate("generatedAnswer");
+    this.applicationLedger = createDelegate("applicationLedger");
+    this.applicationQueueItem = createDelegate("applicationQueueItem");
+    this.portalCredential = createDelegate("portalCredential");
+    this.planDefinition = createDelegate("planDefinition");
+    this.planVersion = createDelegate("planVersion");
+    this.entitlementGrant = createDelegate("entitlementGrant");
+    this.paymentCapabilityApproval = createDelegate("paymentCapabilityApproval");
+    this.paymentCustomer = createDelegate("paymentCustomer");
+    this.paymentRecord = createDelegate("paymentRecord");
+    this.refundRecord = createDelegate("refundRecord");
+    this.verificationRefundRequest = createDelegate("verificationRefundRequest");
+    this.disputeRecord = createDelegate("disputeRecord");
+    this.subscriptionRecord = createDelegate("subscriptionRecord");
+    this.couponDefinition = createDelegate("couponDefinition");
+    this.couponReservation = createDelegate("couponReservation");
+    this.couponRedemption = createDelegate("couponRedemption");
+    this.webhookReceipt = createDelegate("webhookReceipt");
+    this.report = createDelegate("report");
+    this.verifierPayout = createDelegate("verifierPayout");
+    this.verifierPayoutLine = createDelegate("verifierPayoutLine");
+    this.verifierBalanceAdjustment = createDelegate("verifierBalanceAdjustment");
+    this.integrationCredential = createDelegate("integrationCredential");
+    this.appSetting = createDelegate("appSetting");
+
+    this.gmailConnection = createDelegate("gmailConnection");
+    this.userPromptContext = createDelegate("userPromptContext");
+    this.userPromptContextVersion = createDelegate("userPromptContextVersion");
+    this.outreachRun = createDelegate("outreachRun");
+    this.outreachContact = createDelegate("outreachContact");
+    this.outreachDraft = createDelegate("outreachDraft");
+    this.sendLedger = createDelegate("sendLedger");
+    this.sendQuota = createDelegate("sendQuota");
+    this.quotaReservation = createDelegate("quotaReservation");
+    this.suppression = createDelegate("suppression");
+
+    this.user = createDelegate("user");
+    this.session = createDelegate("session");
+    this.account = createDelegate("account");
+    this.verification = createDelegate("verification");
   }
 
-  async $transaction<T>(work: (database: AppDatabase) => Promise<T>): Promise<T> {
-    if (this.transaction) return work(this as unknown as AppDatabase);
-    return this.raw
-      .transaction()
-      .execute(async (transaction) => work(new DatabaseClient(transaction, true) as AppDatabase));
+  getTable(name: string): TableDelegate {
+    const existing = this.delegates.get(name);
+    if (existing) return existing;
+    const tbl = TABLE_MAP[name];
+    if (!tbl) throw new Error(`Unknown table: ${name}`);
+    const created = new TableDelegate(name, tbl, this.drizzle, this);
+    this.delegates.set(name, created);
+    return created;
   }
 
-  async $disconnect(): Promise<void> {
-    await this.raw.destroy();
+  async $transaction<T>(callback: (tx: AppDatabase) => Promise<T>): Promise<T> {
+    return this.drizzle.transaction(async (txDb) => {
+      const txDatabase = new AppDatabase(this.pool, txDb as any);
+      return callback(txDatabase);
+    });
+  }
+
+  get raw() {
+    return {
+      query: (text: string, params?: any[]) => this.pool.query(text, params),
+      execute: (query: any) => this.drizzle.execute(query),
+    };
   }
 }
 
-export type AppDatabase = DatabaseClient & Record<keyof typeof TABLES, Delegate>;
-
-let database: AppDatabase | undefined;
+let activePool: pg.Pool | null = null;
+let activeDatabase: AppDatabase | null = null;
 
 export function getDatabase(): AppDatabase {
-  if (database) return database;
-  loadEnv();
-  const rawUrl = process.env.DATABASE_URL;
-  if (!rawUrl) throw new Error("DATABASE_URL is required for the production database adapter");
-  const config = parseDatabaseUrl(rawUrl);
-  const max = positiveIntegerEnv("DATABASE_POOL_MAX", 10);
-  const dialect = new MssqlDialect({
-    tarn: {
-      ...Tarn,
-      options: {
-        min: 0,
-        max,
-        acquireTimeoutMillis: positiveIntegerEnv("DATABASE_POOL_ACQUIRE_TIMEOUT_MS", 30_000),
-        idleTimeoutMillis: positiveIntegerEnv("DATABASE_POOL_IDLE_TIMEOUT_MS", 30_000),
-      },
-    },
-    tedious: { ...Tedious, connectionFactory: () => new Tedious.Connection(config) },
-    validateConnections: true,
+  if (activeDatabase) return activeDatabase;
+
+  const isTestOrDev =
+    process.env.APP_MODE === "test" ||
+    process.env.NODE_ENV === "test" ||
+    process.env.npm_lifecycle_event?.includes("test") ||
+    !process.env.NODE_ENV ||
+    process.env.NODE_ENV === "development";
+
+  const connectionString =
+    process.env.DATABASE_URL ||
+    (isTestOrDev && process.env.APP_MODE !== "production"
+      ? `postgresql://postgres:postgres@127.0.0.1:5432/${process.env.POSTGRES_DB || "app"}`
+      : undefined);
+
+  if (!connectionString) {
+    throw new Error("Missing required environment variable: DATABASE_URL");
+  }
+
+  activePool = new Pool({
+    connectionString,
+    max: 10,
+    idleTimeoutMillis: 30000,
+    connectionTimeoutMillis: 5000,
   });
-  database = new DatabaseClient(new Kysely({ dialect })) as AppDatabase;
-  return database;
+
+  activeDatabase = new AppDatabase(activePool);
+  return activeDatabase;
 }
 
 export async function disconnectDatabase(): Promise<void> {
-  if (!database) return;
-  const current = database;
-  database = undefined;
-  await current.$disconnect();
-}
-
-export function tableNames(): readonly string[] {
-  return Object.values(TABLES);
+  if (activePool) {
+    await activePool.end();
+    activePool = null;
+    activeDatabase = null;
+  }
 }

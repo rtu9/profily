@@ -56,12 +56,12 @@ The system renders placeholders from saved user data and warns about unresolved 
 
 ## Initial Free policy
 
-| Setting | Proposed initial owner-managed value |
-| --- | ---: |
-| Research sessions per user per day | 2 |
-| Automated email sends per user per day | 3 |
-| Public plans | Free only |
-| Pricing, payments or Pro messaging | Not shown |
+| Setting                                | Proposed initial owner-managed value |
+| -------------------------------------- | -----------------------------------: |
+| Research sessions per user per day     |                                    2 |
+| Automated email sends per user per day |                                    3 |
+| Public plans                           |                            Free only |
+| Pricing, payments or Pro messaging     |                            Not shown |
 
 A research session is one bounded task run for one user. An automated send is one outbound message submitted through that user's Gmail connection. A send accepted or uncertain consumes/reserves quota until safely reconciled. A failure proven to happen before dispatch may release its reservation.
 
