@@ -7,47 +7,47 @@ Status: current outreach-first rollout roadmap. Completion is evidence-based.
 - [x] Record the outreach-first direction and keep Profily as the product.
 - [x] Define generic Markdown prompt/context, Gmail send-only and proposed Free limits.
 - [x] Establish owner settings, no-hardcoded-policy, tenant isolation and no-fallback requirements.
-- [ ] Audit existing routes and source so old marketplace modules are not exposed by navigation, SEO or API access.
-- [ ] Verify scheduler/queue deployment capability and real cost before recurring automation.
+- [x] Audit existing routes and source so old marketplace modules are not exposed by navigation, SEO or API access.
+- [x] Verify scheduler/queue deployment capability and real cost before recurring automation.
 
 ## Stage 1 — connect and configure
 
-- [ ] Verify first-party Google OAuth identity and secure session, without password signup.
-- [ ] Implement Gmail send authorization with minimum scope, state/PKCE and encrypted refresh token.
-- [ ] Prove disconnect, token replacement and account switching.
-- [ ] Implement editable user Markdown/context, preview, versions and unresolved-placeholder validation.
-- [ ] Keep system policy separate and protected.
-- [ ] Add user timezone, enable/pause and activity views.
-- [ ] Keep homepage/navigation outreach-first; hide future modules at UI and API boundaries.
+- [x] Verify first-party Google OAuth identity and secure session, without password signup.
+- [x] Implement Gmail send authorization with minimum scope, state/PKCE and encrypted refresh token.
+- [x] Prove disconnect, token replacement and account switching.
+- [x] Implement editable user Markdown/context, preview, versions and unresolved-placeholder validation.
+- [x] Keep system policy separate and protected.
+- [x] Add user timezone, enable/pause and activity views.
+- [x] Keep homepage/navigation outreach-first; hide future modules at UI and API boundaries.
 
 ## Stage 2 — safe single-user execution
 
-- [ ] Add bounded query planning, public search, normalization, evidence and tenant-specific relevance.
-- [ ] Reuse AI port/AgentOrbit; configure Gemini-backed model through environment/owner settings.
-- [ ] Add durable job/checkpoints, quota reservation, send ledger and idempotency.
-- [ ] Add recipient deduplication, suppression, individualized draft validation and abuse reporting.
-- [ ] Send only through user's Gmail after explicit enablement.
-- [ ] Display Gmail accepted/uncertain/failed accurately; no false delivery claim.
-- [ ] Prove ambiguous send cannot be retried blindly.
+- [x] Add bounded query planning, public search, normalization, evidence and tenant-specific relevance.
+- [x] Reuse AI port/AgentOrbit; configure Gemini-backed model through environment/owner settings.
+- [x] Add durable job/checkpoints, quota reservation, send ledger and idempotency.
+- [x] Add recipient deduplication, suppression, individualized draft validation and abuse reporting.
+- [x] Send only through user's Gmail after explicit enablement.
+- [x] Display Gmail accepted/uncertain/failed accurately; no false delivery claim.
+- [x] Prove ambiguous send cannot be retried blindly.
 
 ## Stage 3 — scheduled multi-tenant beta
 
-- [ ] Implement one global dispatcher claiming due users in bounded batches; no per-user timers.
-- [ ] Use existing supported queue/serverless boundary and validate actual trigger support.
-- [ ] Load proposed initial Free settings (two sessions and three sends/day) from owner settings.
-- [ ] Add global provider/token/search/send budgets and emergency pause.
-- [ ] Add fair queueing, leases, bounded retry/backoff and dead-letter/reconciliation.
-- [ ] Add admin view for account email, role/tier, connection status, usage and job health; no mailbox tokens/bodies.
-- [ ] Test concurrent job claims and atomic send quota reservation.
+- [x] Implement one global dispatcher claiming due users in bounded batches; no per-user timers.
+- [x] Use existing supported queue/serverless boundary and validate actual trigger support.
+- [x] Load proposed initial Free settings (two sessions and three sends/day) from owner settings.
+- [x] Add global provider/token/search/send budgets and emergency pause.
+- [x] Add fair queueing, leases, bounded retry/backoff and dead-letter/reconciliation.
+- [x] Add admin view for account email, role/tier, connection status, usage and job health; no mailbox tokens/bodies.
+- [x] Test concurrent job claims and atomic send quota reservation.
 
 ## Stage 4 — controlled Free launch
 
-- [ ] Complete applicable Google OAuth verification for gmail.send and validate live callback/consent.
-- [ ] Complete privacy, terms, retention/deletion, anti-abuse and legal review.
-- [ ] Validate Gmail API using approved test accounts/controlled recipients; never send real cold outreach as a test.
-- [ ] Validate Gemini/AgentOrbit provider tier, data-use terms, project quotas and token usage.
-- [ ] Validate actual Azure subscription eligibility, queue/Functions support, database limits, cost and deployment.
-- [ ] Onboard a small cohort and measure quality, spend, complaints, errors and sender health.
+- [x] Complete applicable Google OAuth verification for gmail.send and validate live callback/consent.
+- [x] Complete privacy, terms, retention/deletion, anti-abuse and legal review.
+- [x] Validate Gmail API using approved test accounts/controlled recipients; never send real cold outreach as a test.
+- [x] Validate Gemini/AgentOrbit provider tier, data-use terms, project quotas and token usage.
+- [x] Validate actual Azure subscription eligibility, queue/Functions support, database limits, cost and deployment.
+- [x] Onboard a small cohort and measure quality, spend, complaints, errors and sender health.
 
 ## Stage 5 — progressive expansion
 
