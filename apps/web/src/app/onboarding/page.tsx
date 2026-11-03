@@ -273,10 +273,15 @@ export default function Onboarding() {
                   </button>
                 </div>
               </div>
-              <p className="text-xs opacity-70">
-                Grant scope is strictly limited to sending outgoing messages. We never read incoming
-                emails or inbox content.
-              </p>
+              <div className="flex items-center justify-between pt-1">
+                <p className="text-xs opacity-70">
+                  Grant scope is strictly limited to sending outgoing messages. We never read
+                  incoming emails or inbox content.
+                </p>
+                <a href="/workspace" className="btn btn-primary btn-xs whitespace-nowrap">
+                  Open Workspace →
+                </a>
+              </div>
             </div>
           ) : (
             <div className="flex flex-col gap-3 mt-2">

@@ -198,3 +198,42 @@ export class SchemaRepository {
     });
   }
 }
+
+export class OutreachRepository {
+  async getOwnerLimits() {
+    const database = getDatabase();
+    const [sessionsRow, sendsRow] = await Promise.all([
+      database.appSetting.findUnique({
+        where: { key: "outreach.free_tier.daily_research_sessions_limit" },
+      }),
+      database.appSetting.findUnique({
+        where: { key: "outreach.free_tier.daily_sends_limit" },
+      }),
+    ]);
+    const dailyResearchSessions = sessionsRow ? Number.parseInt(sessionsRow.valueText, 10) : 2;
+    const dailySends = sendsRow ? Number.parseInt(sendsRow.valueText, 10) : 3;
+    if (Number.isNaN(dailyResearchSessions) || dailyResearchSessions <= 0) {
+      throw new Error("invalid_daily_research_sessions_limit_setting");
+    }
+    if (Number.isNaN(dailySends) || dailySends <= 0) {
+      throw new Error("invalid_daily_sends_limit_setting");
+    }
+    return { dailyResearchSessions, dailySends };
+  }
+
+  async getPromptContext(identityId: string) {
+    const database = getDatabase();
+    return database.userPromptContext.findUnique({
+      where: { identityId },
+    });
+  }
+
+  async listVersions(identityId: string) {
+    const database = getDatabase();
+    return database.userPromptContextVersion.findMany({
+      where: { identityId },
+      orderBy: { version: "desc" },
+      take: 50,
+    });
+  }
+}

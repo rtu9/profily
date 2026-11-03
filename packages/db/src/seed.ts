@@ -51,6 +51,24 @@ async function main(): Promise<void> {
     update: { valueText: "false", valueType: "boolean" },
     create: { key: "verification.settlement.enabled", valueText: "false", valueType: "boolean" },
   });
+  await database.appSetting.upsert({
+    where: { key: "outreach.free_tier.daily_research_sessions_limit" },
+    update: {},
+    create: {
+      key: "outreach.free_tier.daily_research_sessions_limit",
+      valueText: "2",
+      valueType: "number",
+    },
+  });
+  await database.appSetting.upsert({
+    where: { key: "outreach.free_tier.daily_sends_limit" },
+    update: {},
+    create: {
+      key: "outreach.free_tier.daily_sends_limit",
+      valueText: "3",
+      valueType: "number",
+    },
+  });
 }
 
 main().finally(async () => {

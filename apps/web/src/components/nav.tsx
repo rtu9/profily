@@ -5,6 +5,7 @@ import { ThemeSelect } from "./theme-select";
 const links = [
   ["How it works", "/#how-it-works"],
   ["Use cases", "/#use-cases"],
+  ["Workspace", "/workspace"],
   ["Connect Gmail", "/onboarding"],
 ] as const;
 
