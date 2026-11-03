@@ -770,10 +770,20 @@ test.describe("True HTTP Production-backed E2E flows", () => {
       const summary = page.locator("summary");
       await expect(summary).toBeVisible();
       await summary.click();
-      await expect(page.getByRole("link", { name: "Recruiter", exact: true })).toBeVisible();
+      await expect(
+        page.locator("nav").getByRole("link", { name: "Connect Gmail" }).first(),
+      ).toBeVisible();
     } else {
-      await expect(page.getByRole("link", { name: "Recruiter", exact: true })).toBeVisible();
+      await expect(
+        page.locator("nav").getByRole("link", { name: "Connect Gmail" }).first(),
+      ).toBeVisible();
     }
+
+    // Verify deferred hiring/billing modules are hidden from public navigation
+    await expect(page.locator("nav").getByRole("link", { name: "Recruiter" })).toHaveCount(0);
+    await expect(page.locator("nav").getByRole("link", { name: "Candidate" })).toHaveCount(0);
+    await expect(page.locator("nav").getByRole("link", { name: "Verification" })).toHaveCount(0);
+    await expect(page.locator("nav").getByRole("link", { name: "Billing" })).toHaveCount(0);
 
     // Theme switching verified
     const select = page.locator("label[aria-label='Theme'] select").first();

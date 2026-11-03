@@ -98,8 +98,8 @@ export default function Billing() {
         <div>
           <h1 className="text-4xl font-bold">Plans</h1>
           <p className="opacity-70">
-            Prices, periods, trials and entitlements are configured by the platform owner and can
-            change without redeployment.
+            Outreach automation is currently launched as Free only. Pricing and subscription
+            capabilities are owner-managed and remain inactive for the public launch.
           </p>
         </div>
         <fieldset className="join" aria-label="Plan audience">

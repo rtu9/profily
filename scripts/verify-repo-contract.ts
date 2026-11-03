@@ -14,6 +14,7 @@ const ignored = new Set([
   "playwright-report",
   "test-results",
   "floci-data",
+  "artifacts",
   ["DNS", "PRO" + "FILY", "UNTRACKED.md"].join("-"),
 ]);
 const sourceExtensions = new Set([".js", ".mjs", ".cjs"]);

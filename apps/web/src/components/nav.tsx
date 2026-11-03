@@ -3,11 +3,9 @@ import { branding } from "@/lib/branding";
 import { ThemeSelect } from "./theme-select";
 
 const links = [
-  ["Candidate", "/candidate"],
-  ["Recruiter", "/recruiter"],
-  ["Verification", "/verification"],
-  ["Billing", "/billing"],
-  ["Admin", "/admin"],
+  ["How it works", "/#how-it-works"],
+  ["Use cases", "/#use-cases"],
+  ["Connect Gmail", "/onboarding"],
 ] as const;
 
 export function Nav() {

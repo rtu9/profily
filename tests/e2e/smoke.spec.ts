@@ -31,7 +31,7 @@ test.describe("Platform smoke tests", () => {
   test("home exposes primary navigation and footer", async ({ page }) => {
     await page.goto("/");
     await expect(page.locator("h1")).toBeVisible();
-    await expect(page.getByRole("link", { name: /create profile/i })).toBeVisible();
+    await expect(page.getByRole("link", { name: /connect gmail/i }).first()).toBeVisible();
     await expect(page.getByRole("navigation", { name: /primary navigation/i })).toBeVisible();
     await expect(page.locator("footer")).toBeVisible();
   });
