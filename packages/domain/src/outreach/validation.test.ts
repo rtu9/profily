@@ -1,10 +1,6 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import {
-  isDomainMismatch,
-  validateDraftBatch,
-  type WebSource,
-} from "./validation";
+import { isDomainMismatch, validateDraftBatch, type WebSource } from "./validation";
 
 describe("outreach draft and contact evidence validation", () => {
   const dummySources: WebSource[] = [
@@ -18,7 +14,8 @@ describe("outreach draft and contact evidence validation", () => {
       id: "R002",
       title: "Beta Systems Career Portal",
       url: "https://betasystems.org/jobs",
-      content: "Reach out to Sarah Chen, VP of Engineering: sarah.chen@betasystems.org for infrastructure roles.",
+      content:
+        "Reach out to Sarah Chen, VP of Engineering: sarah.chen@betasystems.org for infrastructure roles.",
     },
   ];
 
@@ -51,7 +48,8 @@ describe("outreach draft and contact evidence validation", () => {
           role_source_id: "R001",
           contact_source_id: "R001",
           subject: "Connecting on distributed cloud engineering",
-          body_text: "Hi Alex,\n\nI noticed Acme Cloud's work in distributed infrastructure and wanted to connect.\n\nBest regards,\nSender",
+          body_text:
+            "Hi Alex,\n\nI noticed Acme Cloud's work in distributed infrastructure and wanted to connect.\n\nBest regards,\nSender",
           verbatim_evidence_excerpt: "contact Alex Rivera at alex@acmecloud.com.",
         },
       ],

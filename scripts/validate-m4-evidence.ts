@@ -95,7 +95,8 @@ async function run() {
     await db.userPromptContext.create({
       data: {
         identityId: testUser.id,
-        instructionsMarkdown: "# Engineering Leadership Outreach\n\nHi {{NAME}},\n\nI noticed Acme Cloud's work in distributed systems and wanted to connect.\n\nBest regards,\nOperator",
+        instructionsMarkdown:
+          "# Engineering Leadership Outreach\n\nHi {{NAME}},\n\nI noticed Acme Cloud's work in distributed systems and wanted to connect.\n\nBest regards,\nOperator",
         contextText: "We build high throughput database tooling.",
         timezone: "America/New_York",
         version: 1,
@@ -114,11 +115,15 @@ async function run() {
     console.log("[m4-evidence] Step 1: Unauthenticated visit to /drafts...");
     const unauthContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const unauthPage = await unauthContext.newPage();
-    unauthPage.on("console", (msg) => console.log(`[browser-console] ${msg.type()}: ${msg.text()}`));
+    unauthPage.on("console", (msg) =>
+      console.log(`[browser-console] ${msg.type()}: ${msg.text()}`),
+    );
     unauthPage.on("pageerror", (err) => console.log(`[browser-pageerror] ${err.message}`));
     unauthPage.on("response", (res) => console.log(`[browser-res] ${res.status()} ${res.url()}`));
     await unauthPage.goto(`${BASE_URL}/drafts`);
-    await unauthPage.waitForSelector(".badge:has-text('Authentication Required')", { timeout: 15000 });
+    await unauthPage.waitForSelector(".badge:has-text('Authentication Required')", {
+      timeout: 15000,
+    });
     await saveScreenshot(unauthPage, "01-unauth-drafts-desktop.png");
 
     // Check unauthenticated on mobile
@@ -155,7 +160,9 @@ async function run() {
     await saveScreenshot(page, "02-auth-drafts-empty.png");
 
     // STEP 3: Trigger Research Run -> Demonstrating Provider Error handling (No search API credentials in local env)
-    console.log("[m4-evidence] Step 3: Triggering Research Run (demonstrating visible provider error handling)...");
+    console.log(
+      "[m4-evidence] Step 3: Triggering Research Run (demonstrating visible provider error handling)...",
+    );
     const researchBtn = page.locator("button:has-text('Run Research')");
     await researchBtn.click();
 
@@ -165,7 +172,9 @@ async function run() {
 
     // Verify DB recorded the failed run
     const failedRuns = await outreachRepo.listRuns(testUser.id);
-    console.log(`[m4-evidence] Verified DB run status: ${failedRuns[0]?.status} (stage: ${failedRuns[0]?.stage})`);
+    console.log(
+      `[m4-evidence] Verified DB run status: ${failedRuns[0]?.status} (stage: ${failedRuns[0]?.stage})`,
+    );
 
     // STEP 4: Seed verified, source-backed research drafts into DB (simulating successful research session)
     console.log("[m4-evidence] Step 4: Storing verified source-backed drafts in PostgreSQL...");
@@ -181,8 +190,10 @@ async function run() {
         role_source_id: "R001",
         contact_source_id: "R001",
         subject: "Connecting on cloud infrastructure scaling",
-        body_text: "Hi Alex,\n\nI noticed Acme Cloud's recent work in high throughput distributed systems. Our platform automates personalized one-to-one outreach with verified source attribution.\n\nBest regards,\nOperator",
-        verbatim_evidence_excerpt: "Engineering leadership: Alex Rivera, VP of Engineering. Direct contact: alex@acmecloud.com for partnerships.",
+        body_text:
+          "Hi Alex,\n\nI noticed Acme Cloud's recent work in high throughput distributed systems. Our platform automates personalized one-to-one outreach with verified source attribution.\n\nBest regards,\nOperator",
+        verbatim_evidence_excerpt:
+          "Engineering leadership: Alex Rivera, VP of Engineering. Direct contact: alex@acmecloud.com for partnerships.",
         exact_source_url: "https://acmecloud.com/team",
         source_type: "first_party",
       },
@@ -195,8 +206,10 @@ async function run() {
         role_source_id: "R002",
         contact_source_id: "R002",
         subject: "Database reliability and infrastructure scaling",
-        body_text: "Hi Sarah,\n\nI was following Beta Systems' recent engineering architecture updates and wanted to share how we approach verifiable outreach.\n\nBest regards,\nOperator",
-        verbatim_evidence_excerpt: "Direct infrastructure inquiries to Sarah Chen at sarah@betasystems.org.",
+        body_text:
+          "Hi Sarah,\n\nI was following Beta Systems' recent engineering architecture updates and wanted to share how we approach verifiable outreach.\n\nBest regards,\nOperator",
+        verbatim_evidence_excerpt:
+          "Direct infrastructure inquiries to Sarah Chen at sarah@betasystems.org.",
         exact_source_url: "https://betasystems.org/careers",
         source_type: "first_party",
       },
@@ -209,7 +222,9 @@ async function run() {
     });
 
     // STEP 5: Reload /drafts to inspect sourced results, badges, evidence boxes, and stepper
-    console.log("[m4-evidence] Step 5: Reloading /drafts to inspect sourced results and evidence...");
+    console.log(
+      "[m4-evidence] Step 5: Reloading /drafts to inspect sourced results and evidence...",
+    );
     await page.reload();
     await page.waitForSelector("text=Alex Rivera", { timeout: 10000 });
     await page.waitForSelector("text=Sarah Chen", { timeout: 10000 });
@@ -255,7 +270,9 @@ async function run() {
     });
     await page.reload();
     await page.waitForLoadState("networkidle");
-    const activeTheme = await page.evaluate(() => document.documentElement.getAttribute("data-theme"));
+    const activeTheme = await page.evaluate(() =>
+      document.documentElement.getAttribute("data-theme"),
+    );
     console.log(`[m4-evidence] Active theme after reload: ${activeTheme}`);
 
     // Build Receipt

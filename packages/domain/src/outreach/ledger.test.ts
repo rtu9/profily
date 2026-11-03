@@ -1,6 +1,10 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
-import { isEligibleForDispatch, validatePreDispatch, type PreDispatchValidationInput } from "./ledger";
+import {
+  isEligibleForDispatch,
+  validatePreDispatch,
+  type PreDispatchValidationInput,
+} from "./ledger";
 
 describe("Outreach pre-dispatch and send ledger domain validation", () => {
   const validBaseInput: PreDispatchValidationInput = {
@@ -10,7 +14,8 @@ describe("Outreach pre-dispatch and send ledger domain validation", () => {
     draft: {
       id: "draft_001",
       subject: "Connecting regarding distributed systems",
-      bodyText: "Hi Alex,\n\nI saw your work at Acme Cloud and wanted to connect.\n\nBest,\nOperator",
+      bodyText:
+        "Hi Alex,\n\nI saw your work at Acme Cloud and wanted to connect.\n\nBest,\nOperator",
       status: "drafted",
     },
     contact: {

@@ -283,4 +283,3 @@ export class DeterministicFakeGmailAdapter implements GmailSendPort {
     };
   }
 }
-

@@ -1,11 +1,7 @@
 import assert from "node:assert/strict";
 import { describe, it } from "node:test";
 import type { AiCompletionPort, AiCompletionRequest, AiCompletionResult } from "../ai";
-import {
-  buildDraftPrompt,
-  executeOutreachPipeline,
-  planResearchQueries,
-} from "./pipeline";
+import { buildDraftPrompt, executeOutreachPipeline, planResearchQueries } from "./pipeline";
 import type { WebSource } from "./validation";
 
 class MockAiPort implements AiCompletionPort {
@@ -27,13 +23,18 @@ describe("outreach research pipeline and query planning", () => {
   describe("planResearchQueries", () => {
     it("extracts targeted queries and bounds to maxQueries", () => {
       const queries = planResearchQueries({
-        instructionsMarkdown: "Please reach out to VP of Engineering at cloud infrastructure startups.",
+        instructionsMarkdown:
+          "Please reach out to VP of Engineering at cloud infrastructure startups.",
         contextText: "Targeting distributed systems companies.",
         maxQueries: 2,
       });
 
       assert.ok(queries.length <= 2);
-      assert.ok(queries.some((q) => q.toLowerCase().includes("engineering") || q.toLowerCase().includes("contact")));
+      assert.ok(
+        queries.some(
+          (q) => q.toLowerCase().includes("engineering") || q.toLowerCase().includes("contact"),
+        ),
+      );
     });
 
     it("falls back to generic contact query if empty input", () => {
@@ -53,7 +54,8 @@ describe("outreach research pipeline and query planning", () => {
         id: "R001",
         title: "Acme Cloud Careers and Leadership",
         url: "https://acmecloud.com/team",
-        content: "Engineering team leadership: Alex Rivera, VP of Engineering. Direct contact: alex@acmecloud.com for partnerships.",
+        content:
+          "Engineering team leadership: Alex Rivera, VP of Engineering. Direct contact: alex@acmecloud.com for partnerships.",
       },
     ];
 
@@ -69,7 +71,8 @@ describe("outreach research pipeline and query planning", () => {
             role_source_id: "R001",
             contact_source_id: "R001",
             subject: "Connecting on cloud infrastructure",
-            body_text: "Hi Alex,\n\nI noticed your leadership in distributed cloud systems at Acme Cloud and wanted to connect.\n\nBest regards,\nSender",
+            body_text:
+              "Hi Alex,\n\nI noticed your leadership in distributed cloud systems at Acme Cloud and wanted to connect.\n\nBest regards,\nSender",
             verbatim_evidence_excerpt: "Direct contact: alex@acmecloud.com for partnerships.",
           },
         ],
@@ -149,7 +152,9 @@ describe("outreach research pipeline and query planning", () => {
       assert.equal(result.stage, "completed");
       assert.equal(result.validation.accepted.length, 0);
       assert.equal(result.validation.rejected.length, 1);
-      assert.ok(result.validation.rejected[0]!.reason.includes("not literally present in contact source"));
+      assert.ok(
+        result.validation.rejected[0]!.reason.includes("not literally present in contact source"),
+      );
     });
   });
 });

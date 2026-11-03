@@ -204,7 +204,8 @@ export default function DraftsPage() {
             <div className="badge badge-warning badge-outline">Authentication Required</div>
             <h1 className="text-2xl font-bold text-base-content">Outreach Drafts & Research</h1>
             <p className="text-sm opacity-75 max-w-sm">
-              Please sign in with your Google account to access your outreach drafts and research workspace.
+              Please sign in with your Google account to access your outreach drafts and research
+              workspace.
             </p>
             <Link href="/onboarding" className="btn btn-primary btn-sm md:btn-md mt-2">
               Sign in on Onboarding
@@ -358,7 +359,8 @@ export default function DraftsPage() {
         {drafts.length === 0 ? (
           <div className="card bg-base-100 border border-base-300 p-8 text-center">
             <p className="text-base-content/70">
-              No outreach drafts generated yet. Configure your instructions in Workspace and launch a research run.
+              No outreach drafts generated yet. Configure your instructions in Workspace and launch
+              a research run.
             </p>
             <div className="mt-4">
               <Link href="/workspace" className="btn btn-primary btn-sm">
@@ -528,7 +530,9 @@ export default function DraftsPage() {
                           />
                         </svg>
                         <div className="flex-1">
-                          <span className="font-semibold">Dispatch timeout / uncertain:</span> Network timed out awaiting Gmail confirmation. Send quota is reserved to prevent duplicate delivery. Check your Gmail Sent folder before retrying.
+                          <span className="font-semibold">Dispatch timeout / uncertain:</span>{" "}
+                          Network timed out awaiting Gmail confirmation. Send quota is reserved to
+                          prevent duplicate delivery. Check your Gmail Sent folder before retrying.
                         </div>
                       </div>
                     )}
@@ -616,7 +620,8 @@ export default function DraftsPage() {
 
           {ledger.length === 0 ? (
             <div className="text-xs text-base-content/60 italic py-3 text-center border border-dashed border-base-300 rounded">
-              No sends dispatched yet. When you send drafts through Gmail, each attempt is recorded here durably.
+              No sends dispatched yet. When you send drafts through Gmail, each attempt is recorded
+              here durably.
             </div>
           ) : (
             <div className="overflow-x-auto">
@@ -678,7 +683,8 @@ export default function DraftsPage() {
         <div className="card-body p-5 md:p-6">
           <h2 className="text-lg font-bold mb-1">Suppression & Opt-Out List</h2>
           <p className="text-xs text-base-content/70 mb-4">
-            Emails or domains listed here are strictly excluded from research, contact validation, and automated draft generation.
+            Emails or domains listed here are strictly excluded from research, contact validation,
+            and automated draft generation.
           </p>
 
           <form onSubmit={handleAddSuppression} className="flex flex-col sm:flex-row gap-2 mb-4">
@@ -703,9 +709,7 @@ export default function DraftsPage() {
             </button>
           </form>
 
-          {suppressStatus && (
-            <div className="text-xs mb-2 text-primary">{suppressStatus}</div>
-          )}
+          {suppressStatus && <div className="text-xs mb-2 text-primary">{suppressStatus}</div>}
 
           {suppressions.length > 0 && (
             <div className="overflow-x-auto">

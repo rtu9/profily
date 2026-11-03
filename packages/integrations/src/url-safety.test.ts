@@ -80,7 +80,10 @@ describe("url-safety and SSRF protection", () => {
     });
 
     it("rejects localhost and restricted hostnames", async () => {
-      await assert.rejects(() => assertSafeHttpsUrl("https://localhost"), /Host "localhost" is restricted/);
+      await assert.rejects(
+        () => assertSafeHttpsUrl("https://localhost"),
+        /Host "localhost" is restricted/,
+      );
       await assert.rejects(
         () => assertSafeHttpsUrl("https://cluster.local"),
         /Host "cluster.local" is restricted/,
@@ -125,7 +128,10 @@ describe("url-safety and SSRF protection", () => {
     });
 
     it("identifies and parses ATS portals", () => {
-      assert.equal(parseAtsCompanySlug(new URL("https://boards.greenhouse.io/acmeco/jobs/123")), "acmeco");
+      assert.equal(
+        parseAtsCompanySlug(new URL("https://boards.greenhouse.io/acmeco/jobs/123")),
+        "acmeco",
+      );
       assert.equal(parseAtsCompanySlug(new URL("https://jobs.lever.co/stripe")), "stripe");
       assert.equal(parseAtsCompanySlug(new URL("https://jobs.ashbyhq.com/linear")), "linear");
       assert.equal(parseAtsCompanySlug(new URL("https://acmeco.com/careers")), null);
@@ -136,10 +142,7 @@ describe("url-safety and SSRF protection", () => {
         classifySourceType("https://boards.greenhouse.io/acmecloud/jobs/1", "Acme Cloud"),
         "ats_portal",
       );
-      assert.equal(
-        classifySourceType("https://acmecloud.com/team", "Acme Cloud"),
-        "first_party",
-      );
+      assert.equal(classifySourceType("https://acmecloud.com/team", "Acme Cloud"), "first_party");
       assert.equal(
         classifySourceType("https://techcrunch.com/2026/01/01/acme-cloud", "Acme Cloud"),
         "third_party",

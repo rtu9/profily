@@ -118,7 +118,8 @@ async function run() {
     await db.userPromptContext.create({
       data: {
         identityId: testUser.id,
-        instructionsMarkdown: "# Executive Outreach\n\nHi {{NAME}},\n\nReaching out.\n\nBest regards,\nOperator",
+        instructionsMarkdown:
+          "# Executive Outreach\n\nHi {{NAME}},\n\nReaching out.\n\nBest regards,\nOperator",
         contextText: "We build high throughput database tooling.",
         timezone: "America/New_York",
         version: 1,
@@ -138,8 +139,10 @@ async function run() {
         role_source_id: "R001",
         contact_source_id: "R001",
         subject: "Connecting on cloud infrastructure scaling",
-        body_text: "Hi Alex,\n\nI was impressed by Acme Cloud's distributed systems.\n\nBest regards,\nOperator",
-        verbatim_evidence_excerpt: "Engineering leadership: Alex Rivera, VP Engineering. Contact: alex@acmecloud.com",
+        body_text:
+          "Hi Alex,\n\nI was impressed by Acme Cloud's distributed systems.\n\nBest regards,\nOperator",
+        verbatim_evidence_excerpt:
+          "Engineering leadership: Alex Rivera, VP Engineering. Contact: alex@acmecloud.com",
         exact_source_url: "https://acmecloud.com/team",
         source_type: "first_party",
       },
@@ -152,7 +155,8 @@ async function run() {
         role_source_id: "R002",
         contact_source_id: "R002",
         subject: "Database reliability and infrastructure scaling",
-        body_text: "Hi Sarah,\n\nWanted to connect regarding database reliability.\n\nBest regards,\nOperator",
+        body_text:
+          "Hi Sarah,\n\nWanted to connect regarding database reliability.\n\nBest regards,\nOperator",
         verbatim_evidence_excerpt: "Direct inquiries to Sarah Chen at sarah@betasystems.org.",
         exact_source_url: "https://betasystems.org/team",
         source_type: "first_party",
@@ -170,11 +174,15 @@ async function run() {
     console.log("[m5-evidence] Step 1: Unauthenticated visit to /drafts...");
     const unauthContext = await browser.newContext({ viewport: { width: 1280, height: 800 } });
     const unauthPage = await unauthContext.newPage();
-    unauthPage.on("console", (msg) => console.log(`[browser-console] ${msg.type()}: ${msg.text()}`));
+    unauthPage.on("console", (msg) =>
+      console.log(`[browser-console] ${msg.type()}: ${msg.text()}`),
+    );
     unauthPage.on("pageerror", (err) => console.log(`[browser-pageerror] ${err.message}`));
     unauthPage.on("response", (res) => console.log(`[browser-res] ${res.status()} ${res.url()}`));
     await unauthPage.goto(`${BASE_URL}/drafts`);
-    await unauthPage.waitForSelector(".badge:has-text('Authentication Required')", { timeout: 30000 });
+    await unauthPage.waitForSelector(".badge:has-text('Authentication Required')", {
+      timeout: 30000,
+    });
     await saveScreenshot(unauthPage, "01-unauth-drafts-desktop.png");
 
     await unauthPage.setViewportSize({ width: 390, height: 844 });
@@ -213,10 +221,13 @@ async function run() {
     await saveScreenshot(page, "02-auth-drafts-ready.png");
 
     // STEP 3: Dispatch Draft 1 -> Accepted by Gmail
-    console.log("[m5-evidence] Step 3: Recording accepted dispatch for Draft 1 in durable ledger...");
+    console.log(
+      "[m5-evidence] Step 3: Recording accepted dispatch for Draft 1 in durable ledger...",
+    );
     const drafts = await outreachRepo.listDrafts(testUser.id);
     const draft1 = drafts.find((d: any) => d.contact?.email === "alex@acmecloud.com") ?? drafts[0];
-    const draft2 = drafts.find((d: any) => d.contact?.email === "sarah@betasystems.org") ?? drafts[1];
+    const draft2 =
+      drafts.find((d: any) => d.contact?.email === "sarah@betasystems.org") ?? drafts[1];
     const contentHash1 = computeContentHash(draft1.subject, draft1.bodyText);
     const entry1 = await outreachRepo.recordSendAttempt(testUser.id, {
       draftId: draft1.id,
@@ -238,7 +249,9 @@ async function run() {
     await saveScreenshot(page, "03-draft-dispatched-accepted.png");
 
     // STEP 4: Network timeout / uncertain state on Draft 2
-    console.log("[m5-evidence] Step 4: Recording ambiguous / uncertain dispatch state for Draft 2...");
+    console.log(
+      "[m5-evidence] Step 4: Recording ambiguous / uncertain dispatch state for Draft 2...",
+    );
     const contentHash2 = computeContentHash(draft2.subject, draft2.bodyText);
     const entry2 = await outreachRepo.recordSendAttempt(testUser.id, {
       draftId: draft2.id,

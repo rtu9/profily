@@ -2,6 +2,27 @@ import { createHash } from "node:crypto";
 import { normalizeEmail, normalizePhone } from "@app/domain";
 import { getDatabase } from "./connection";
 
+function mapRunRow(row: any): any {
+  if (!row) return null;
+  return {
+    ...row,
+    id: row.id,
+    identityId: row.identity_id ?? row.identityId,
+    status: row.status,
+    stage: row.stage,
+    attemptCount: row.attempt_count ?? row.attemptCount,
+    leaseToken: row.lease_token ?? row.leaseToken,
+    leaseExpiresAt: row.lease_expires_at ?? row.leaseExpiresAt,
+    checkpointData: row.checkpoint_data ?? row.checkpointData,
+    deadLetteredAt: row.dead_lettered_at ?? row.deadLetteredAt,
+    errorMessage: row.error_message ?? row.errorMessage,
+    startedAt: row.started_at ?? row.startedAt,
+    completedAt: row.completed_at ?? row.completedAt,
+    createdAt: row.created_at ?? row.createdAt,
+    updatedAt: row.updated_at ?? row.updatedAt,
+  };
+}
+
 export class IdentityRepository {
   async findByGoogleSubject(googleSubject: string) {
     return getDatabase().identity.findUnique({ where: { googleSubject } });
@@ -237,16 +258,22 @@ export class OutreachRepository {
     });
   }
 
-  async createRun(identityId: string, initialStage = "planning") {
+  async createRun(identityId: string, initialStageOrStatus = "init", explicitStatus?: string) {
     const database = getDatabase();
     const id = crypto.randomUUID();
+    const isCompleted = initialStageOrStatus === "completed";
+    const isQueued = initialStageOrStatus === "queued";
+    const status = explicitStatus ?? (isCompleted ? "completed" : isQueued ? "queued" : "running");
+    const stage = isCompleted ? "completed" : isQueued ? "init" : initialStageOrStatus;
+
     return database.outreachRun.create({
       data: {
         id,
         identityId,
-        status: "running",
-        stage: initialStage,
-        startedAt: new Date(),
+        status,
+        stage,
+        startedAt: status === "running" ? new Date() : isCompleted ? new Date() : null,
+        completedAt: isCompleted ? new Date() : null,
         errorMessage: null,
       },
     });
@@ -372,11 +399,12 @@ export class OutreachRepository {
     });
 
     const contactIds = Array.from(new Set(drafts.map((d: any) => d.contactId).filter(Boolean)));
-    const contacts = contactIds.length > 0
-      ? await database.outreachContact.findMany({
-          where: { identityId },
-        })
-      : [];
+    const contacts =
+      contactIds.length > 0
+        ? await database.outreachContact.findMany({
+            where: { identityId },
+          })
+        : [];
     const contactMap = new Map(contacts.map((c: any) => [c.id, c]));
 
     return drafts.map((d: any) => ({
@@ -616,5 +644,315 @@ export class OutreachRepository {
     const activeStates = new Set(["accepted_by_gmail", "uncertain", "sending"]);
     return entries.some((e: any) => activeStates.has(e.status));
   }
-}
 
+  async getEmergencyStop(): Promise<boolean> {
+    const database = getDatabase();
+    const row = await database.appSetting.findUnique({
+      where: { key: "outreach.emergency_stop" },
+    });
+    return row?.valueText === "true";
+  }
+
+  async setEmergencyStop(enabled: boolean): Promise<void> {
+    const database = getDatabase();
+    const existing = await database.appSetting.findUnique({
+      where: { key: "outreach.emergency_stop" },
+    });
+    if (existing) {
+      await database.appSetting.update({
+        where: { id: existing.id },
+        data: { valueText: enabled ? "true" : "false", updatedAt: new Date() },
+      });
+    } else {
+      await database.appSetting.create({
+        data: {
+          id: crypto.randomUUID(),
+          key: "outreach.emergency_stop",
+          valueText: enabled ? "true" : "false",
+          valueType: "boolean",
+          isSecret: false,
+        },
+      });
+    }
+  }
+
+  async getDispatcherSettings() {
+    const database = getDatabase();
+    const [stopRow, batchRow, intervalRow, leaseRow, attemptsRow] = await Promise.all([
+      database.appSetting.findUnique({ where: { key: "outreach.emergency_stop" } }),
+      database.appSetting.findUnique({ where: { key: "outreach.dispatcher.batch_size" } }),
+      database.appSetting.findUnique({ where: { key: "outreach.dispatcher.interval_seconds" } }),
+      database.appSetting.findUnique({ where: { key: "outreach.worker.lease_seconds" } }),
+      database.appSetting.findUnique({ where: { key: "outreach.worker.max_attempts" } }),
+    ]);
+
+    const emergencyStop =
+      stopRow?.valueText === "true" || process.env.OUTREACH_EMERGENCY_STOP === "true";
+    const batchSize = batchRow ? Number.parseInt(batchRow.valueText, 10) : 10;
+    const intervalSeconds = intervalRow ? Number.parseInt(intervalRow.valueText, 10) : 60;
+    const leaseSeconds = leaseRow ? Number.parseInt(leaseRow.valueText, 10) : 300;
+    const maxAttempts = attemptsRow ? Number.parseInt(attemptsRow.valueText, 10) : 3;
+
+    return {
+      emergencyStop,
+      batchSize: Number.isNaN(batchSize) || batchSize <= 0 ? 10 : batchSize,
+      intervalSeconds: Number.isNaN(intervalSeconds) || intervalSeconds <= 0 ? 60 : intervalSeconds,
+      leaseSeconds: Number.isNaN(leaseSeconds) || leaseSeconds <= 0 ? 300 : leaseSeconds,
+      maxAttempts: Number.isNaN(maxAttempts) || maxAttempts <= 0 ? 3 : maxAttempts,
+    };
+  }
+
+  async findDueTenants(limit = 10, now = new Date()) {
+    const database = getDatabase();
+    const query = `
+      SELECT 
+        upc.identity_id AS "identityId",
+        upc.timezone,
+        upc.next_eligible_run_at AS "nextEligibleRunAt",
+        upc.last_run_at AS "lastRunAt",
+        gc.status AS "gmailStatus"
+      FROM user_prompt_contexts upc
+      INNER JOIN gmail_connections gc ON gc.identity_id = upc.identity_id AND gc.status = 'connected'
+      WHERE upc.automation_enabled = true
+        AND (upc.next_eligible_run_at IS NULL OR upc.next_eligible_run_at <= $1)
+        AND NOT EXISTS (
+          SELECT 1 FROM outreach_runs r
+          WHERE r.identity_id = upc.identity_id
+            AND r.status IN ('queued', 'claimed', 'running')
+            AND (r.lease_expires_at IS NULL OR r.lease_expires_at > $1)
+        )
+      ORDER BY COALESCE(upc.next_eligible_run_at, upc.created_at) ASC
+      LIMIT $2;
+    `;
+    const res = await database.raw.query(query, [now, limit]);
+    return res.rows as Array<{
+      identityId: string;
+      timezone: string;
+      nextEligibleRunAt: Date | null;
+      lastRunAt: Date | null;
+      gmailStatus: string;
+    }>;
+  }
+
+  async claimRunLease(
+    runId: string,
+    leaseToken: string,
+    leaseSecondsOrDate: number | Date,
+    _now?: Date,
+  ) {
+    const database = getDatabase();
+    const seconds =
+      typeof leaseSecondsOrDate === "number"
+        ? leaseSecondsOrDate
+        : Math.max(1, Math.round((leaseSecondsOrDate.getTime() - Date.now()) / 1000));
+
+    const query = `
+      UPDATE outreach_runs
+      SET status = 'claimed',
+          lease_token = $1,
+          lease_expires_at = CURRENT_TIMESTAMP + ($2 || ' seconds')::interval,
+          attempt_count = attempt_count + 1,
+          started_at = COALESCE(started_at, CURRENT_TIMESTAMP),
+          updated_at = CURRENT_TIMESTAMP
+      WHERE id = $3
+        AND (lease_expires_at IS NULL OR lease_expires_at < CURRENT_TIMESTAMP)
+        AND status NOT IN ('completed', 'failed', 'dead_letter')
+      RETURNING *;
+    `;
+    const res = await database.raw.query(query, [leaseToken, seconds, runId]);
+    return mapRunRow(res.rows[0]);
+  }
+
+  async checkpointRun(
+    runId: string,
+    leaseToken: string,
+    stage: string,
+    checkpointData?: Record<string, unknown>,
+    now = new Date(),
+  ) {
+    const database = getDatabase();
+    const serialized = checkpointData ? JSON.stringify(checkpointData) : null;
+    const query = `
+      UPDATE outreach_runs
+      SET stage = $1,
+          checkpoint_data = $2,
+          updated_at = $3
+      WHERE id = $4 AND lease_token = $5
+      RETURNING *;
+    `;
+    const res = await database.raw.query(query, [stage, serialized, now, runId, leaseToken]);
+    return mapRunRow(res.rows[0]);
+  }
+
+  async extendRunLease(
+    runId: string,
+    leaseToken: string,
+    newLeaseExpiresAt: Date,
+    now = new Date(),
+  ) {
+    const database = getDatabase();
+    const query = `
+      UPDATE outreach_runs
+      SET lease_expires_at = $1,
+          updated_at = $2
+      WHERE id = $3 AND lease_token = $4
+      RETURNING *;
+    `;
+    const res = await database.raw.query(query, [newLeaseExpiresAt, now, runId, leaseToken]);
+    return mapRunRow(res.rows[0]);
+  }
+
+  async completeRun(runId: string, leaseToken: string, now = new Date()) {
+    const database = getDatabase();
+    const query = `
+      UPDATE outreach_runs
+      SET status = 'completed',
+          stage = 'completed',
+          completed_at = $1,
+          lease_token = NULL,
+          lease_expires_at = NULL,
+          updated_at = $1
+      WHERE id = $2 AND lease_token = $3
+      RETURNING *;
+    `;
+    const res = await database.raw.query(query, [now, runId, leaseToken]);
+    return mapRunRow(res.rows[0]);
+  }
+
+  async failRun(
+    runId: string,
+    leaseToken: string,
+    errorMessage: string,
+    maxAttempts = 3,
+    now = new Date(),
+  ) {
+    const database = getDatabase();
+    const existing = await database.outreachRun.findUnique({ where: { id: runId } });
+    const attemptCount = existing?.attemptCount ?? 1;
+    const isTerminal = attemptCount >= maxAttempts;
+
+    const query = isTerminal
+      ? `
+        UPDATE outreach_runs
+        SET status = 'dead_letter',
+            stage = 'dead_letter',
+            dead_lettered_at = $1,
+            error_message = $2,
+            lease_token = NULL,
+            lease_expires_at = NULL,
+            updated_at = $1
+        WHERE id = $3 AND lease_token = $4
+        RETURNING *;
+      `
+      : `
+        UPDATE outreach_runs
+        SET status = 'queued',
+            error_message = $2,
+            lease_token = NULL,
+            lease_expires_at = NULL,
+            updated_at = $1
+        WHERE id = $3 AND lease_token = $4
+        RETURNING *;
+      `;
+    const res = await database.raw.query(query, [now, errorMessage, runId, leaseToken]);
+    return mapRunRow(res.rows[0]);
+  }
+
+  async updateTenantSchedule(identityId: string, nextEligibleRunAt: Date, lastRunAt = new Date()) {
+    const database = getDatabase();
+    return database.userPromptContext.update({
+      where: { identityId },
+      data: {
+        nextEligibleRunAt,
+        lastRunAt,
+        updatedAt: new Date(),
+      },
+    });
+  }
+
+  async toggleTenantAutomation(identityId: string, enabled: boolean) {
+    const database = getDatabase();
+    return database.userPromptContext.update({
+      where: { identityId },
+      data: {
+        automationEnabled: enabled,
+        updatedAt: new Date(),
+      },
+    });
+  }
+
+  async listOperationsTenants() {
+    const database = getDatabase();
+    const query = `
+      SELECT 
+        i.id AS "identityId",
+        i.display_email AS "email",
+        i.display_name AS "displayName",
+        COALESCE(upc.automation_enabled, false) AS "automationEnabled",
+        upc.timezone,
+        upc.next_eligible_run_at AS "nextEligibleRunAt",
+        upc.last_run_at AS "lastRunAt",
+        COALESCE(upc.consecutive_failures, 0) AS "consecutiveFailures",
+        gc.status AS "gmailStatus",
+        gc.last_connected_at AS "gmailConnectedAt"
+      FROM identities i
+      LEFT JOIN user_prompt_contexts upc ON upc.identity_id = i.id
+      LEFT JOIN gmail_connections gc ON gc.identity_id = i.id
+      WHERE upc.id IS NOT NULL OR gc.id IS NOT NULL
+      ORDER BY i.created_at DESC;
+    `;
+    const res = await database.raw.query(query, []);
+    return res.rows as Array<{
+      identityId: string;
+      email: string;
+      displayName: string | null;
+      automationEnabled: boolean;
+      timezone: string | null;
+      nextEligibleRunAt: Date | null;
+      lastRunAt: Date | null;
+      consecutiveFailures: number;
+      gmailStatus: string | null;
+      gmailConnectedAt: Date | null;
+    }>;
+  }
+
+  async listRecentRuns(limit = 50) {
+    const database = getDatabase();
+    const query = `
+      SELECT 
+        r.id,
+        r.identity_id AS "identityId",
+        i.display_email AS "tenantEmail",
+        r.status,
+        r.stage,
+        r.attempt_count AS "attemptCount",
+        r.lease_expires_at AS "leaseExpiresAt",
+        r.error_message AS "errorMessage",
+        r.checkpoint_data AS "checkpointData",
+        r.dead_lettered_at AS "deadLetteredAt",
+        r.started_at AS "startedAt",
+        r.completed_at AS "completedAt",
+        r.created_at AS "createdAt"
+      FROM outreach_runs r
+      LEFT JOIN identities i ON i.id = r.identity_id
+      ORDER BY r.created_at DESC
+      LIMIT $1;
+    `;
+    const res = await database.raw.query(query, [limit]);
+    return res.rows as Array<{
+      id: string;
+      identityId: string;
+      tenantEmail: string | null;
+      status: string;
+      stage: string;
+      attemptCount: number;
+      leaseExpiresAt: Date | null;
+      errorMessage: string | null;
+      checkpointData: string | null;
+      deadLetteredAt: Date | null;
+      startedAt: Date | null;
+      completedAt: Date | null;
+      createdAt: Date;
+    }>;
+  }
+}

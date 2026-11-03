@@ -51,9 +51,7 @@ export function computeContentHash(subject: string, bodyText: string): string {
 }
 
 export function computeSubjectHash(subject: string): string {
-  return createHash("sha256")
-    .update(subject.trim().toLowerCase(), "utf8")
-    .digest("hex");
+  return createHash("sha256").update(subject.trim().toLowerCase(), "utf8").digest("hex");
 }
 
 export function generateSendIdempotencyKey(
@@ -63,4 +61,3 @@ export function generateSendIdempotencyKey(
 ): string {
   return `send:${identityId}:${draftId}:${contentHash.slice(0, 16)}`;
 }
-

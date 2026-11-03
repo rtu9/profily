@@ -39,7 +39,10 @@ export async function outreachRunsHandler(request: HttpRequest) {
       ) {
         return json(
           400,
-          fail("missing_prompt_context", "Outreach instructions must be configured before running research"),
+          fail(
+            "missing_prompt_context",
+            "Outreach instructions must be configured before running research",
+          ),
         );
       }
 

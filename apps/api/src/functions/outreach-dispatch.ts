@@ -105,14 +105,26 @@ export async function sendDraftHandler(request: HttpRequest) {
           errorMessage: validation.rejectionReason,
         });
       }
-      return json(400, fail(validation.rejectionCode || "pre_dispatch_failed", validation.rejectionReason || "Pre-dispatch check failed"));
+      return json(
+        400,
+        fail(
+          validation.rejectionCode || "pre_dispatch_failed",
+          validation.rejectionReason || "Pre-dispatch check failed",
+        ),
+      );
     }
 
     // 6. Enforce daily send quota
     const sendLimit = await getOwnerSendLimit(database);
     const todaySends = await outreachRepo.getTodaySendsCount(session.identityId, timezone);
     if (todaySends >= sendLimit) {
-      return json(429, fail("daily_send_quota_exceeded", `Daily limit of ${sendLimit} sends reached for Free tier.`));
+      return json(
+        429,
+        fail(
+          "daily_send_quota_exceeded",
+          `Daily limit of ${sendLimit} sends reached for Free tier.`,
+        ),
+      );
     }
 
     // 7. Stable idempotency key & initial "sending" ledger record
@@ -152,9 +164,14 @@ export async function sendDraftHandler(request: HttpRequest) {
       const { messageId } = await gmailSender().send({ accessToken, rawMessage });
 
       // Accepted by Gmail! Update ledger & draft status
-      await outreachRepo.updateSendLedgerStatus(ledgerEntry.id, session.identityId, "accepted_by_gmail", {
-        gmailMessageId: messageId,
-      });
+      await outreachRepo.updateSendLedgerStatus(
+        ledgerEntry.id,
+        session.identityId,
+        "accepted_by_gmail",
+        {
+          gmailMessageId: messageId,
+        },
+      );
 
       return success({
         ledgerId: ledgerEntry.id,
@@ -190,7 +207,10 @@ export async function sendDraftHandler(request: HttpRequest) {
         await outreachRepo.updateSendLedgerStatus(ledgerEntry.id, session.identityId, "rejected", {
           errorMessage: sendErr.message || "Gmail API rejected message dispatch",
         });
-        return json(502, fail("dispatch_rejected", sendErr.message || "Gmail API rejected dispatch"));
+        return json(
+          502,
+          fail("dispatch_rejected", sendErr.message || "Gmail API rejected dispatch"),
+        );
       }
     }
   } catch (err) {

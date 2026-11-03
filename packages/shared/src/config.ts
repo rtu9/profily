@@ -55,14 +55,30 @@ export function cookieName(kind: "session"): string {
   return `${appCookiePrefix()}_${kind}`;
 }
 
-export function queueName(kind: "applications" | "discovery" | "application_dead_letter"): string {
+export function queueName(
+  kind:
+    | "applications"
+    | "discovery"
+    | "application_dead_letter"
+    | "outreach"
+    | "outreach_dead_letter",
+): string {
   const explicit =
     kind === "applications"
       ? optionalEnv("APPLICATION_QUEUE_NAME")
       : kind === "discovery"
         ? optionalEnv("DISCOVERY_QUEUE_NAME")
-        : optionalEnv("APPLICATION_DEAD_LETTER_QUEUE_NAME");
-  const suffix = kind === "application_dead_letter" ? "application-dead" : kind;
+        : kind === "application_dead_letter"
+          ? optionalEnv("APPLICATION_DEAD_LETTER_QUEUE_NAME")
+          : kind === "outreach"
+            ? optionalEnv("OUTREACH_QUEUE_NAME")
+            : optionalEnv("OUTREACH_DEAD_LETTER_QUEUE_NAME");
+  const suffix =
+    kind === "application_dead_letter"
+      ? "application-dead"
+      : kind === "outreach_dead_letter"
+        ? "outreach-dead"
+        : kind;
   const candidate = explicit || `${resourcePrefix()}-${suffix}`;
   return candidate
     .toLowerCase()

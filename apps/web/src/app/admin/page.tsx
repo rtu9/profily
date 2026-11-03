@@ -9,6 +9,12 @@ type Module = {
 
 const modules: Module[] = [
   {
+    title: "Outreach automation operations",
+    description:
+      "Global dispatch controls, emergency pause, tenant queue health, and multi-tenant lease monitoring.",
+    href: "/admin/operations",
+  },
+  {
     title: "Profile schema",
     description:
       "Create profile fields and control field state, visibility, recruiter filtering and matching.",

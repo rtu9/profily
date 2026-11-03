@@ -1,8 +1,4 @@
-import {
-  classifySourceType,
-  getRegistrableDomain,
-  isTypoDomain,
-} from "./domain-utils";
+import { classifySourceType, getRegistrableDomain, isTypoDomain } from "./domain-utils";
 import { z } from "zod";
 import { detectUnresolvedPlaceholders } from "../outreach";
 
@@ -236,15 +232,24 @@ export function validateDraftBatch(input: {
 
     // Length checks
     if (company.length > 160) {
-      rejected.push({ candidate: item as Partial<RawCandidateDraft>, reason: `${prefix} company name exceeds 160 characters` });
+      rejected.push({
+        candidate: item as Partial<RawCandidateDraft>,
+        reason: `${prefix} company name exceeds 160 characters`,
+      });
       continue;
     }
     if (subject.length < 3 || subject.length > 140) {
-      rejected.push({ candidate: item as Partial<RawCandidateDraft>, reason: `${prefix} subject length outside allowed range (3-140 chars)` });
+      rejected.push({
+        candidate: item as Partial<RawCandidateDraft>,
+        reason: `${prefix} subject length outside allowed range (3-140 chars)`,
+      });
       continue;
     }
     if (bodyText.length < 40 || bodyText.length > 3500) {
-      rejected.push({ candidate: item as Partial<RawCandidateDraft>, reason: `${prefix} body length outside allowed range (40-3500 chars)` });
+      rejected.push({
+        candidate: item as Partial<RawCandidateDraft>,
+        reason: `${prefix} body length outside allowed range (40-3500 chars)`,
+      });
       continue;
     }
 

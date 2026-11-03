@@ -92,4 +92,3 @@ export function gmailSender(): GmailSendPort {
   }
   return new ProductionGmailSendAdapter();
 }
-

@@ -256,4 +256,3 @@ export {
   MULTI_PART_TLDS,
   parseAtsCompanySlug,
 } from "@app/domain";
-

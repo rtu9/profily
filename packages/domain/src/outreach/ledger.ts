@@ -55,7 +55,9 @@ export interface PreDispatchValidationResult {
  * 6. Neither recipient email nor domain is on tenant suppression list
  * 7. Draft is not already accepted, in-flight, or in uncertain timeout state
  */
-export function validatePreDispatch(input: PreDispatchValidationInput): PreDispatchValidationResult {
+export function validatePreDispatch(
+  input: PreDispatchValidationInput,
+): PreDispatchValidationResult {
   // 1. Gmail connection check
   if (!input.gmailConnected) {
     return {
@@ -103,7 +105,9 @@ export function validatePreDispatch(input: PreDispatchValidationInput): PreDispa
   }
 
   // 6. Unresolved placeholders check
-  const placeholders = detectUnresolvedPlaceholders(`${input.draft.subject}\n${input.draft.bodyText}`);
+  const placeholders = detectUnresolvedPlaceholders(
+    `${input.draft.subject}\n${input.draft.bodyText}`,
+  );
   if (placeholders.length > 0) {
     return {
       valid: false,
@@ -113,7 +117,8 @@ export function validatePreDispatch(input: PreDispatchValidationInput): PreDispa
   }
 
   // 7. Suppression list check
-  const recipientDomain = input.contact.domain?.toLowerCase().trim() || normalizedEmail.split("@")[1];
+  const recipientDomain =
+    input.contact.domain?.toLowerCase().trim() || normalizedEmail.split("@")[1];
   for (const s of input.suppressions) {
     if (s.email && s.email.toLowerCase().trim() === normalizedEmail) {
       return {

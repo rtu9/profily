@@ -17,7 +17,12 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
 import { IdentityRepository, getDatabase } from "@app/db";
-import type { AiCompletionPort, AiCompletionRequest, AiCompletionResult, WebSource } from "@app/domain";
+import type {
+  AiCompletionPort,
+  AiCompletionRequest,
+  AiCompletionResult,
+  WebSource,
+} from "@app/domain";
 import { DeterministicFixtureSearchAdapter } from "@app/integrations";
 import { cookieName } from "@app/shared";
 import azFuncPkg, { type HttpRequest as AzHttpRequest } from "@azure/functions";
@@ -107,7 +112,8 @@ describe("Outreach bounded research, recipient evidence & draft generation contr
       id: "R001",
       title: "Acme Cloud Leadership",
       url: "https://acmecloud.com/team",
-      content: "Acme Cloud engineering: Alex Rivera is VP of Engineering. Reach out at alex@acmecloud.com for partnerships.",
+      content:
+        "Acme Cloud engineering: Alex Rivera is VP of Engineering. Reach out at alex@acmecloud.com for partnerships.",
       snippet: "Reach out at alex@acmecloud.com",
     },
     {
@@ -121,11 +127,31 @@ describe("Outreach bounded research, recipient evidence & draft generation contr
 
   it("rejects unauthenticated requests to research endpoints with 401", async () => {
     const endpoints = [
-      { method: "POST", url: "http://127.0.0.1:3000/api/me/outreach/runs", handler: outreachRunsHandler },
-      { method: "GET", url: "http://127.0.0.1:3000/api/me/outreach/runs", handler: outreachRunsHandler },
-      { method: "GET", url: "http://127.0.0.1:3000/api/me/outreach/drafts", handler: outreachDraftsHandler },
-      { method: "GET", url: "http://127.0.0.1:3000/api/me/outreach/suppressions", handler: outreachSuppressionsHandler },
-      { method: "POST", url: "http://127.0.0.1:3000/api/me/outreach/suppressions", handler: outreachSuppressionsHandler },
+      {
+        method: "POST",
+        url: "http://127.0.0.1:3000/api/me/outreach/runs",
+        handler: outreachRunsHandler,
+      },
+      {
+        method: "GET",
+        url: "http://127.0.0.1:3000/api/me/outreach/runs",
+        handler: outreachRunsHandler,
+      },
+      {
+        method: "GET",
+        url: "http://127.0.0.1:3000/api/me/outreach/drafts",
+        handler: outreachDraftsHandler,
+      },
+      {
+        method: "GET",
+        url: "http://127.0.0.1:3000/api/me/outreach/suppressions",
+        handler: outreachSuppressionsHandler,
+      },
+      {
+        method: "POST",
+        url: "http://127.0.0.1:3000/api/me/outreach/suppressions",
+        handler: outreachSuppressionsHandler,
+      },
     ];
 
     for (const ep of endpoints) {
@@ -180,7 +206,8 @@ describe("Outreach bounded research, recipient evidence & draft generation contr
     await db.userPromptContext.create({
       data: {
         identityId: user.identityId,
-        instructionsMarkdown: "Reach out to engineering leaders at distributed cloud infrastructure companies.",
+        instructionsMarkdown:
+          "Reach out to engineering leaders at distributed cloud infrastructure companies.",
         contextText: "We offer scaling developer tooling.",
         timezone: "UTC",
         version: 1,
@@ -200,13 +227,16 @@ describe("Outreach bounded research, recipient evidence & draft generation contr
           role_source_id: "R001",
           contact_source_id: "R001",
           subject: "Connecting on cloud infrastructure scaling",
-          body_text: "Hi Alex,\n\nI noticed Acme Cloud's leadership in distributed systems and wanted to connect.\n\nBest regards,\nSender",
+          body_text:
+            "Hi Alex,\n\nI noticed Acme Cloud's leadership in distributed systems and wanted to connect.\n\nBest regards,\nSender",
           verbatim_evidence_excerpt: "Reach out at alex@acmecloud.com for partnerships.",
         },
       ],
     });
 
-    (globalThis as any).__TEST_SEARCH_PORT__ = new DeterministicFixtureSearchAdapter(fixtureSources);
+    (globalThis as any).__TEST_SEARCH_PORT__ = new DeterministicFixtureSearchAdapter(
+      fixtureSources,
+    );
     (globalThis as any).__TEST_AI_PORT__ = new TestMockAiPort(validBatchJson);
 
     const runReq = makeRequest({
@@ -290,7 +320,9 @@ describe("Outreach bounded research, recipient evidence & draft generation contr
       ],
     });
 
-    (globalThis as any).__TEST_SEARCH_PORT__ = new DeterministicFixtureSearchAdapter(fixtureSources);
+    (globalThis as any).__TEST_SEARCH_PORT__ = new DeterministicFixtureSearchAdapter(
+      fixtureSources,
+    );
     (globalThis as any).__TEST_AI_PORT__ = new TestMockAiPort(hallucinatedBatch);
 
     const runReq = makeRequest({
@@ -425,13 +457,16 @@ describe("Outreach bounded research, recipient evidence & draft generation contr
           role_source_id: "R002",
           contact_source_id: "R002",
           subject: "Connecting on infrastructure systems",
-          body_text: "Hi Sarah,\n\nI noticed Beta Systems' work in infrastructure and wanted to connect.\n\nBest regards,\nSender",
+          body_text:
+            "Hi Sarah,\n\nI noticed Beta Systems' work in infrastructure and wanted to connect.\n\nBest regards,\nSender",
           verbatim_evidence_excerpt: "inquiries to Sarah Chen at sarah@betasystems.org.",
         },
       ],
     });
 
-    (globalThis as any).__TEST_SEARCH_PORT__ = new DeterministicFixtureSearchAdapter(fixtureSources);
+    (globalThis as any).__TEST_SEARCH_PORT__ = new DeterministicFixtureSearchAdapter(
+      fixtureSources,
+    );
     (globalThis as any).__TEST_AI_PORT__ = new TestMockAiPort(betaBatch);
 
     const runReq = makeRequest({
@@ -535,7 +570,9 @@ describe("Outreach bounded research, recipient evidence & draft generation contr
 
     // Verify retry endpoint
     // Fix search provider
-    (globalThis as any).__TEST_SEARCH_PORT__ = new DeterministicFixtureSearchAdapter(fixtureSources);
+    (globalThis as any).__TEST_SEARCH_PORT__ = new DeterministicFixtureSearchAdapter(
+      fixtureSources,
+    );
     const validBatchJson = JSON.stringify({
       emails: [
         {
@@ -547,7 +584,8 @@ describe("Outreach bounded research, recipient evidence & draft generation contr
           role_source_id: "R001",
           contact_source_id: "R001",
           subject: "Retry discussion on cloud scaling",
-          body_text: "Hi Alex,\n\nI wanted to reconnect regarding distributed infrastructure scaling.",
+          body_text:
+            "Hi Alex,\n\nI wanted to reconnect regarding distributed infrastructure scaling.",
           verbatim_evidence_excerpt: "Reach out at alex@acmecloud.com for partnerships.",
         },
       ],

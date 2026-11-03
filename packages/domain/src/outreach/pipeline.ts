@@ -22,11 +22,16 @@ export function planResearchQueries(input: ResearchPlanInput): string[] {
   const maxQueries = Math.min(Math.max(input.maxQueries ?? 2, 1), 3);
   const combined = `${input.instructionsMarkdown}\n${input.contextText}`.trim();
 
-  const lines = combined.split("\n").map((l) => l.trim()).filter(Boolean);
+  const lines = combined
+    .split("\n")
+    .map((l) => l.trim())
+    .filter(Boolean);
   const queries: string[] = [];
 
   // Look for target role / company / domain mentions
-  const roleMatch = combined.match(/(?:reach out to|contact|find|seeking|looking for)\s+([^.,;\n]{3,60})/i);
+  const roleMatch = combined.match(
+    /(?:reach out to|contact|find|seeking|looking for)\s+([^.,;\n]{3,60})/i,
+  );
   const companyMatch = combined.match(/(?:at|company|org|companies)\s+([^.,;\n]{3,50})/i);
 
   if (roleMatch?.[1]) {
@@ -160,7 +165,11 @@ export async function executeOutreachPipeline(
     return {
       queries,
       sources: [],
-      validation: { accepted: [], rejected: [], errors: ["No web sources found for planned queries"] },
+      validation: {
+        accepted: [],
+        rejected: [],
+        errors: ["No web sources found for planned queries"],
+      },
       stage: "completed",
     };
   }
