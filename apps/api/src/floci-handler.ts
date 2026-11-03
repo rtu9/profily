@@ -102,9 +102,18 @@ export async function handler(
   const rawParamRoute = request.params?.route;
   const flociRoute = decodeFlociRoute(rawFlociRoute ?? rawParamRoute);
   const path = requestPath(request);
-  const matchRoute = routes.find((candidate) => {
-    return candidate.methods.includes(method) && candidate.regex.test(path);
-  });
+  const matchRoute = routes
+    .slice()
+    .sort((a, b) => {
+      const aWild = a.route.includes("{*");
+      const bWild = b.route.includes("{*");
+      if (aWild && !bWild) return 1;
+      if (!aWild && bWild) return -1;
+      return b.route.length - a.route.length;
+    })
+    .find((candidate) => {
+      return candidate.methods.includes(method) && candidate.regex.test(path);
+    });
   if (!matchRoute) {
     context.res = responseForFunctionsHost({
       status: 404,

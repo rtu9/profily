@@ -37,6 +37,10 @@ env:
   FLOCI_FUNCTION_STORAGE_CONNECTION_STRING: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;QueueEndpoint=http://floci-az:4577/devstoreaccount1-queue;"
   DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/app
   FLOCI_FUNCTION_DATABASE_URL: postgresql://postgres:postgres@postgres:5432/app
+  GOOGLE_CLIENT_ID: "ci-dummy-client-id.apps.googleusercontent.com"
+  GOOGLE_CLIENT_SECRET: "ci-dummy-client-secret"
+  GOOGLE_REDIRECT_URI: "http://127.0.0.1:3000/api/auth/callback/google"
+  GOOGLE_GMAIL_SCOPE: "https://www.googleapis.com/auth/gmail.send"
 
 jobs:
   ci-gate:

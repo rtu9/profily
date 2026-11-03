@@ -1,0 +1,144 @@
+import assert from "node:assert/strict";
+import { describe, it } from "node:test";
+import {
+  buildGmailAuthorizeUrl,
+  exchangeGmailCode,
+  formatRfc2822Message,
+  GMAIL_SEND_SCOPE,
+  refreshGmailAccessToken,
+  validateGmailScopes,
+} from "./gmail.js";
+
+describe("Gmail OAuth authorization and send integration contracts", () => {
+  const dummyClientId = "test-client-id.apps.googleusercontent.com";
+  const dummySecret = "test-client-secret-123";
+  const dummyRedirectUri = "http://localhost:3000/api/auth/gmail/callback";
+  const dummyState = "test-signed-oauth-state-token";
+
+  it("builds least-privilege Gmail authorization URL with gmail.send only", () => {
+    const urlString = buildGmailAuthorizeUrl({
+      clientId: dummyClientId,
+      redirectUri: dummyRedirectUri,
+      state: dummyState,
+    });
+
+    const parsed = new URL(urlString);
+    assert.equal(parsed.hostname, "accounts.google.com");
+    assert.equal(parsed.pathname, "/o/oauth2/v2/auth");
+    assert.equal(parsed.searchParams.get("client_id"), dummyClientId);
+    assert.equal(parsed.searchParams.get("redirect_uri"), dummyRedirectUri);
+    assert.equal(parsed.searchParams.get("access_type"), "offline");
+    assert.equal(parsed.searchParams.get("prompt"), "consent");
+    assert.equal(parsed.searchParams.get("state"), dummyState);
+
+    const scopes = parsed.searchParams.get("scope")?.split(" ") ?? [];
+    assert.ok(scopes.includes(GMAIL_SEND_SCOPE), "Must contain gmail.send scope");
+    assert.ok(
+      !scopes.includes("https://www.googleapis.com/auth/gmail.readonly"),
+      "Must not request readonly",
+    );
+    assert.ok(!scopes.includes("https://mail.google.com/"), "Must not request mail.google.com");
+  });
+
+  it("validates granted scopes and strictly rejects forbidden mailbox reading scopes", () => {
+    const valid = `${GMAIL_SEND_SCOPE} openid email profile`;
+    const scopes = validateGmailScopes(valid);
+    assert.ok(scopes.includes(GMAIL_SEND_SCOPE));
+
+    // Reject gmail.readonly
+    assert.throws(
+      () =>
+        validateGmailScopes(`${GMAIL_SEND_SCOPE} https://www.googleapis.com/auth/gmail.readonly`),
+      (err: Error) => err.message.includes("forbidden_mailbox_scope_rejected"),
+    );
+
+    // Reject mail.google.com
+    assert.throws(
+      () => validateGmailScopes(`${GMAIL_SEND_SCOPE} https://mail.google.com/`),
+      (err: Error) => err.message.includes("forbidden_mailbox_scope_rejected"),
+    );
+
+    // Reject missing gmail.send
+    assert.throws(
+      () => validateGmailScopes("openid email profile"),
+      (err: Error) => err.message.includes("missing_required_gmail_send_scope"),
+    );
+  });
+
+  it("exchanges code, retrieves stable googleSubject, and validates response", async () => {
+    const mockFetch: typeof fetch = async (input, init) => {
+      const url = String(input);
+      if (url.includes("oauth2.googleapis.com/token")) {
+        return new Response(
+          JSON.stringify({
+            access_token: "mock-access-token",
+            refresh_token: "mock-refresh-token-xyz",
+            scope: `${GMAIL_SEND_SCOPE} openid email profile`,
+            expires_in: 3600,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      if (url.includes("googleapis.com/oauth2/v3/userinfo")) {
+        return new Response(
+          JSON.stringify({
+            sub: "google-stable-subject-12345",
+            email: "operator@example.com",
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response("Not found", { status: 404 });
+    };
+
+    const result = await exchangeGmailCode({
+      code: "valid-auth-code",
+      clientId: dummyClientId,
+      clientSecret: dummySecret,
+      redirectUri: dummyRedirectUri,
+      fetchImpl: mockFetch,
+    });
+
+    assert.equal(result.refreshToken, "mock-refresh-token-xyz");
+    assert.equal(result.googleSubject, "google-stable-subject-12345");
+    assert.equal(result.email, "operator@example.com");
+    assert.ok(result.scopes.includes(GMAIL_SEND_SCOPE));
+  });
+
+  it("refreshes access token with Google OAuth endpoint", async () => {
+    const mockFetch: typeof fetch = async () => {
+      return new Response(
+        JSON.stringify({
+          access_token: "refreshed-access-token-abc",
+          expires_in: 3600,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
+      );
+    };
+
+    const result = await refreshGmailAccessToken({
+      clientId: dummyClientId,
+      clientSecret: dummySecret,
+      refreshToken: "mock-refresh-token",
+      fetchImpl: mockFetch,
+    });
+
+    assert.equal(result.accessToken, "refreshed-access-token-abc");
+    assert.equal(result.expiresIn, 3600);
+  });
+
+  it("formats standard RFC 2822 plain text email message", () => {
+    const rfcMessage = formatRfc2822Message({
+      from: "alice@example.com",
+      to: "bob@target.com",
+      subject: "Quick question on partnership",
+      textBody: "Hi Bob,\n\nI saw your recent work and wanted to connect.\n\nBest,\nAlice",
+    });
+
+    assert.ok(rfcMessage.includes("From: alice@example.com"));
+    assert.ok(rfcMessage.includes("To: bob@target.com"));
+    assert.ok(rfcMessage.includes("Subject: Quick question on partnership"));
+    assert.ok(rfcMessage.includes('Content-Type: text/plain; charset="UTF-8"'));
+    assert.ok(rfcMessage.includes("Hi Bob,"));
+  });
+});

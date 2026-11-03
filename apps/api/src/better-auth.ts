@@ -13,8 +13,7 @@ function configuredGoogleProvider() {
   const clientId = getEnv("GOOGLE_CLIENT_ID", false);
   const clientSecret = getEnv("GOOGLE_CLIENT_SECRET", false);
   if (!clientId || !clientSecret) {
-    if (runtimeMode() === "production") throw new Error("google_sso_credentials_required");
-    return undefined;
+    throw new Error("google_sso_credentials_required");
   }
 
   return {
