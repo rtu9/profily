@@ -6,6 +6,7 @@ const links = [
   ["How it works", "/#how-it-works"],
   ["Use cases", "/#use-cases"],
   ["Workspace", "/workspace"],
+  ["Drafts", "/drafts"],
   ["Connect Gmail", "/onboarding"],
 ] as const;
 

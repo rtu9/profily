@@ -296,6 +296,10 @@ export default function WorkspacePage() {
           <div className="badge badge-outline text-xs">
             Free: {limits.dailyResearchSessions} sessions • {limits.dailySends} sends/day
           </div>
+
+          <Link href="/drafts" className="btn btn-outline btn-xs gap-1">
+            View Drafts →
+          </Link>
         </div>
       </div>
 
