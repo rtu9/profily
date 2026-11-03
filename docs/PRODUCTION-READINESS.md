@@ -1,181 +1,76 @@
-# Production Readiness Scorecard & Handoff Report
+# Production readiness and payment handoff
 
-> Historical receipt. This report describes the former direct Node server, Prisma, and Dodo topology. Current evidence belongs in LOCAL-PRODUCTION-HANDOFF.md and the dated CI receipt maintained after the final release commit.
+**Snapshot date:** 2026-11-04  
+**Status:** Not ready for Dodo payment acceptance. This document supersedes the outdated operator instructions and readiness claims that previously appeared here.
 
-## Classification: PRODUCTION READY EXCEPT MANUAL DODO LIVE PAYMENT VERIFICATION
+Do not interpret this report as certification of the deployed application. Repository inspection establishes the source/configuration state below; it does not prove that a current remote deployment is live or healthy.
 
-The repository has undergone comprehensive production-hardening, security verification, clean CI pipeline validation, static analysis, multi-stage production container builds, live database migrations on SQL Server, true HTTP end-to-end testing across all personas, automated Floci-AZ local cloud integration testing, and clean-room validation from the final extracted archive.
+## 1. API runtime and port configuration
 
-The application is classified as:
-**`PRODUCTION READY EXCEPT MANUAL DODO LIVE PAYMENT VERIFICATION`**
+The current API source registers Azure Functions HTTP handlers:
 
-As required, final live Dodo payment verification is not simulated or faked. It remains reserved for manual operator verification using a real ₹0.01 transaction at deployment time.
+- `apps/api/src/index.ts` imports the function modules.
+- `apps/api/src/functions/health.ts` registers the anonymous `GET health` handler.
+- `apps/api/src/floci-app.ts` uses `@azure/functions` and retains the route registration used by the local Floci test harness.
+- `apps/api/package.json` deliberately makes `npm start` fail with the message that Functions are deployed through the managed Functions runtime.
 
----
+The current Terraform in `infra/terraform/main.tf` creates an Azure Static Web App and, when explicitly enabled, a Container Apps environment and an event-triggered worker **job**. It does not define an API Container App, API ingress, API `target_port`, or API health probe. There is no current `apps/api/Dockerfile`.
 
-## Production API Runtime Architecture
+**Conclusion:** the previously stated API port mismatch (7071 versus 8080) is not a mismatch in the current tracked deployment model. Those port/container instructions are stale and must not be used to configure an API container. The API health endpoint should be checked through the deployed Static Web Apps/managed Functions HTTP route (normally `/api/health`), not through a guessed container port. A live HTTP 200 still requires a fresh deployment smoke test; source registration alone is not live evidence.
 
-### Model A: Custom Containerized Node HTTP API Adapter (Verified & Certified)
+## 2. Current payment implementation
 
-Production intentionally runs:
+The current `main` source does not implement Dodo Payments:
 
-```text
-Browser -> Web (Node/Next.js Static) -> Custom Node HTTP API Server -> Azure Functions v4 Handlers -> SQL Server / Azure Storage
-```
+- `apps/api/src/runtime.ts` constructs `RazorpayPaymentProvider` and `RazorpayXPayoutProvider`; it does not construct a Dodo SDK client.
+- `apps/api/src/functions/billing.ts` creates Razorpay checkout and registers `POST billing/razorpay/webhook`, verifying Razorpay webhook headers including `x-razorpay-event-id`.
+- `apps/web/src/app/verification/page.tsx` renders **Pay with Razorpay** and calls the verification checkout route.
+- `docs/PAYMENTS.md` documents Razorpay collection and RazorpayX disbursement.
 
-- **Runtime Component**: `apps/api/src/server.ts` provides a native Node.js HTTP server embedding Azure Functions v4 handler dispatch (`HttpRequest` / `HttpResponseInit`), full route parameter/query parsing, body parsing, and request lifecycle management.
-- **Why Model A**: Local Node 24 is incompatible with Azure Functions Core Tools host language worker (`azure-functions-core-tools` 4.3.0 pins Node <= 20/22). Model A is completely self-contained, runs cleanly in the production Docker container (`apps/api/Dockerfile`) on Node 22, and eliminates reliance on the local host CLI while faithfully executing the exact same handler functions.
-- **Runtime Validation**: Validated under real network traffic with health checks, shutdown handlers, exact CORS allowlist enforcement, generic 500 error sanitization, route parameter decoding, query parameter handling, and session cookies.
+Therefore the former steps that said to click **Pay with Dodo**, use `DODO_PAYMENTS_*` environment variables, and check a Dodo payment record do not correspond to the current source. Do not use those steps and do not configure Dodo credentials in an attempt to make the current Razorpay route behave as Dodo.
 
----
+Dodo's intended integration and acceptance requirements remain tracked in [issue #22](https://github.com/imxade/profily/issues/22). That issue is a target specification, not evidence that the integration is implemented.
 
-## Production-Readiness Scorecard
+## 3. Dodo's documented minimum for India
 
-| Category                             |      Status       | Details                                                                                                                                                                                                                                   |
-| :----------------------------------- | :---------------: | :---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| **Clean-Room Archive Certification** |     **PASS**      | Validated strictly from the freshly extracted final ZIP archive without local transient artifacts.                                                                                                                                        |
-| **Configurable Production CORS**     |     **PASS**      | Configurable via `CORS_ALLOWED_ORIGINS`; exact origin matching; `Vary: Origin` emitted; credentials permitted only for allowed origins; preflight OPTIONS returns 403 for unauthorized origins; localhost fallback preserved in dev/test. |
-| **Internal Error Sanitization**      |     **PASS**      | Uncaught exceptions, database connection strings, filesystem paths, and stack traces sanitized to generic `Internal server error` (500) and `Bad gateway` (502) in production; server-side logging retained.                              |
-| **Production HTTP API Boundary**     |     **PASS**      | True network HTTP boundary tests verify health endpoint, CORS allowed/disallowed origins, preflight OPTIONS, 404 route handling, and 401 unauthenticated boundaries.                                                                      |
-| **Repository Contracts**             |     **PASS**      | `npm run contract` passes; source-host neutrality verified; immutable CSS contract preserved.                                                                                                                                             |
-| **Code Formatting & Linting**        |     **PASS**      | `npm run lint` (`biome check .`) passes across all files with 0 errors and 0 warnings.                                                                                                                                                    |
-| **TypeScript Typecheck**             |     **PASS**      | `npm run typecheck` passes across all packages (`@app/api`, `@app/web`, `@app/worker`, `@app/db`, `@app/domain`, `@app/integrations`, `@app/shared`, and `scripts`).                                                                      |
-| **Unit & Contract Tests**            |     **PASS**      | `npm test` passes (11 domain tests + 7 contract tests including production security HTTP test) with 100% success.                                                                                                                         |
-| **Production Build**                 |     **PASS**      | `npm run build` compiles API, Worker, and builds Next.js optimized static export with Turbopack (16/16 routes).                                                                                                                           |
-| **Production In-Process E2E**        |     **PASS**      | `npm run test:e2e` passes (22/22 tests passing across desktop and mobile viewports).                                                                                                                                                      |
-| **True HTTP Production E2E**         |     **PASS**      | `npm run test:e2e:production` passes (6/6 flows: candidate, recruiter, verifier, admin, responsive/theme, and HTTP API boundary) exercising real HTTP without browser mocks.                                                              |
-| **Floci-AZ Integration E2E**         |     **PASS**      | `npm run test:e2e:floci` passes (queue create, send, receive, delete + full true HTTP suite with Floci-AZ storage).                                                                                                                       |
-| **Production Dockerfiles**           |     **PASS**      | `apps/web/Dockerfile`, `apps/api/Dockerfile`, `apps/worker/Dockerfile` build cleanly and run with non-root users (`node`/`pwuser`).                                                                                                       |
-| **Database Migrations**              |     **PASS**      | `npx prisma migrate deploy` verified on clean Microsoft SQL Server database.                                                                                                                                                              |
-| **IaC / Terraform Validation**       |     **PASS**      | `terraform fmt -check` and `terraform validate` pass with 0 errors.                                                                                                                                                                       |
-| **Offline Azure Validation**         |     **PASS**      | Azure CLI (`az --version`) 2.89.1 verified.                                                                                                                                                                                               |
-| **Security & RBAC Enforcement**      |     **PASS**      | Role boundaries verified; unapproved recruiters restricted; candidate blocked from admin; session cookies hardened (`HttpOnly`, `SameSite=Lax`, `Secure` in production).                                                                  |
-| **Source-Host Neutrality**           |     **PASS**      | Zero provider-specific variables (`GITHUB_*`, `GITLAB_*`, `BITBUCKET_*`); deployment inputs are generic (`WEB_IMAGE`, `API_IMAGE`, `WORKER_IMAGE`).                                                                                       |
-| **Final Live Dodo Verification**     | **OPERATOR GATE** | Reserved for operator verification using a real ₹0.01 transaction.                                                                                                                                                                        |
+Dodo's current [India Payment Methods documentation](https://docs.dodopayments.com/features/payment-methods/india) lists these minimum transaction amounts:
 
----
+| India payment method | Published minimum |
+|---|---:|
+| UPI Collect | ₹1.00 |
+| RuPay Credit | ₹1.00 |
+| RuPay Debit | ₹1.00 |
 
-## Validation Commands Executed & Results
+**Use ₹1.00 (100 paise), not ₹0.01 (1 paise), as the starting amount for a one-time INR TEST product.** The table explicitly gives ₹1 for UPI Collect and RuPay credit/debit. Dodo's page describes broader Indian-issued card support, but the minimum table names RuPay for its card rows; the final supported card method and minimum should still be confirmed in the actual merchant's TEST checkout.
 
-1. **Repository Contract Verification**:
+For UPI, Dodo says checkout must use billing country `IN` and currency `INR`. If the merchant is non-Indian, Adaptive Currency must also be enabled for UPI to appear. Dodo's documented UPI test identifiers are `success@upi` and `failure@upi`.
 
-   ```bash
-   npm run contract
-   ```
+Do not confuse this one-time payment minimum with the separate Indian recurring-card e-mandate authorization floor (default ₹15,000). That floor controls the authorization ceiling for certain recurring card mandates; it is not the minimum amount for a one-time purchase. Likewise, Dodo's $0.50 minimum is for stablecoin checkout, which its documentation says excludes India; it is not the INR UPI/card minimum.
 
-   _Result_: **PASSED** (`Repository contracts passed.`)
+Sources:
+- [Dodo India Payment Methods](https://docs.dodopayments.com/features/payment-methods/india) — minimums, UPI requirements, and TEST identifiers.
+- [Dodo Checkout Features](https://docs.dodopayments.com/features/checkout) — Checkout Sessions API and hosted checkout flow.
+- [Dodo Stablecoins](https://docs.dodopayments.com/features/payment-methods/stablecoins) — $0.50 stablecoin-only minimum and India exclusion.
 
-2. **Linting & Code Formatting**:
+The ₹1.00 figure is the documented starting point, not yet a verified Profily checkout. Before any LIVE charge, create a ₹1.00 INR product in Dodo TEST mode, create a hosted Checkout Session for that product, and confirm the relevant UPI/card methods appear and accept the amount for this merchant account. Record the API/dashboard result. If Dodo's product validator or actual checkout rejects it, stop and obtain the applicable merchant/method minimum from Dodo; do not guess a higher amount.
 
-   ```bash
-   npm run lint
-   ```
+## 4. Blocking work before a manual payment test
 
-   _Result_: **PASSED** (124 files checked with Biome, 0 errors, 0 warnings)
+1. **Complete the database decision in [issue #23](https://github.com/imxade/profily/issues/23).** That issue selects PostgreSQL + Supabase + Drizzle for Profily. However, the currently inspected `infra/terraform/main.tf` still declares `azurerm_mssql_server`, an Azure SQL database, and a SQL Server connection string. Resolve and validate this mismatch, inventory any existing authoritative data, and preserve it until an Owner-approved migration/cutover.
+2. **Implement Dodo in the actual API/UI path.** Use the current Dodo Checkout Sessions integration, a server-owned product/price mapping, TEST/LIVE isolation, raw-body signature verification, `webhook-id` idempotency, and durable PostgreSQL records as required by issue #22. The documented environment names in that issue are `DODO_PAYMENTS_API_KEY`, `DODO_PAYMENTS_WEBHOOK_KEY`, and `DODO_PAYMENTS_ENVIRONMENT`, with exact values `test_mode` and `live_mode`; they are not current application settings.
+3. **Pass real Dodo TEST acceptance.** Start with a one-time INR TEST product priced at ₹1.00 (100 paise), verify the UPI/card method availability for the actual merchant account, exercise success/failure/cancellation, and prove signed webhooks, replay/idempotency, amount/currency/order/user binding, and database reconciliation. Use Dodo's documented TEST payment methods, not a fake provider in the deployed test environment.
+4. **Clear merchant eligibility and compliance.** Dodo identifies marketing/outreach tools as a category that often requires review. Obtain written approval for Profily's actual disclosed product and complete the required account verification/KYC before enabling LIVE collection.
+5. **Only then prepare the Owner-run LIVE check.** The future manual runbook must be written from the merged Dodo implementation: exact UI entry point, route, configured product, expected webhook, and exact PostgreSQL records. The Owner alone initiates any real-money payment. For a one-time INR checkout, ₹1.00 is the documented provider starting minimum; the Owner must approve the product and final live amount.
 
-3. **Strict TypeScript Compilation**:
+## 5. Do not use the former operator instructions
 
-   ```bash
-   npm run typecheck
-   ```
+The earlier `₹0.01` guide, Dodo environment snippet with `DODO_PAYMENTS_ENVIRONMENT="live"`, Dodo UI directions, and SQL Server audit query have been removed because they were inconsistent with the current source and/or the accepted Dodo issue specification. No manual Dodo charge is currently possible through the inspected application source.
 
-   _Result_: **PASSED** (0 errors across all workspaces)
+## Evidence inspected
 
-4. **Unit & Domain Tests**:
+- `apps/api/src/index.ts`, `apps/api/src/floci-app.ts`, `apps/api/src/functions/health.ts`, and `apps/api/package.json`
+- `apps/api/src/runtime.ts`, `apps/api/src/functions/billing.ts`, and `apps/web/src/app/verification/page.tsx`
+- `docs/PAYMENTS.md`, `infra/terraform/main.tf`, `docker-compose.yml`
+- Profily [issue #22](https://github.com/imxade/profily/issues/22) and [issue #23](https://github.com/imxade/profily/issues/23)
 
-   ```bash
-   npm test
-   ```
-
-   _Result_: **PASSED** (18/18 tests passing: 11 domain tests + 7 contract tests)
-
-5. **Production Build**:
-
-   ```bash
-   npm run build
-   ```
-
-   _Result_: **PASSED** (API compiled, Worker compiled, Next.js static export completed for 16/16 routes)
-
-6. **Playwright Standard E2E Suite**:
-
-   ```bash
-   npm run test:e2e
-   ```
-
-   _Result_: **PASSED** (22/22 tests passing)
-
-7. **True HTTP Production E2E Suite**:
-
-   ```bash
-   npm run test:e2e:production
-   ```
-
-   _Result_: **PASSED** (6/6 test flows passing over real HTTP: Candidate, Recruiter, Verifier, Admin, Responsive/Theme, and Production HTTP Boundary)
-
-8. **Floci-AZ Integration E2E Suite**:
-
-   ```bash
-   npm run test:e2e:floci
-   ```
-
-   _Result_: **PASSED** (Queue lifecycle verified against Floci-AZ on port 4577 + 6/6 HTTP E2E tests passing)
-
-9. **Unified CI Pipeline**:
-
-   ```bash
-   npm run ci
-   ```
-
-   _Result_: **PASSED** (`verify` + `build` + `test:e2e` all green)
-
-10. **Terraform Format & Validation**:
-
-    ```bash
-    docker run --rm -v $(pwd)/infra/terraform:/workspace -w /workspace hashicorp/terraform:latest fmt -check
-    docker run --rm -v $(pwd)/infra/terraform:/workspace -w /workspace hashicorp/terraform:latest validate
-    ```
-
-    _Result_: **PASSED** (`Success! The configuration is valid.`)
-
-11. **Production Docker Images**:
-    - `apps/web/Dockerfile`: Multi-stage build, `npm ci`, non-root user `node`, runs `node dist/server.js` on port 3000.
-    - `apps/api/Dockerfile`: Multi-stage build, `npm ci`, non-root user `node`, runs `npm run start -w @app/api` on port 7071.
-    - `apps/worker/Dockerfile`: Multi-stage build, `npm ci`, non-root user `pwuser`, runs `npm run start -w @app/worker`.
-      _Result_: **PASSED** (Images build cleanly and execute intended production binaries)
-
----
-
-## Operator Guide: Final ₹0.01 Live Dodo Payment Verification
-
-To complete external payment certification, the operator should perform this single manual step:
-
-1. **Configure Live Dodo Credentials in Production Environment**:
-
-   ```bash
-   DODO_PAYMENTS_API_KEY="live_..."
-   DODO_PAYMENTS_WEBHOOK_KEY="whsec_..."
-   DODO_PAYMENTS_ENVIRONMENT="live"
-   ```
-
-2. **Log in as Recruiter and Initiate Test Ticket**:
-   - Navigate to `/recruiter` and find any verified/test candidate.
-   - Click **Request verification** to open `/verification?candidate=<id>`.
-   - Select a live verification offering configured for ₹0.01 (or minimum test charge 1 INR).
-   - Click **Submit verification request**.
-
-3. **Complete ₹0.01 Checkout**:
-   - On the verification page under **Requests you created**, click **Pay with Dodo**.
-   - You will be redirected to the secure Dodo Payments hosted checkout page.
-   - Complete the live transaction using a real payment card or UPI for ₹0.01.
-
-4. **Verify Live Webhook & Status Update**:
-   - Return to `/verification` and confirm payment status transitions to `paid`.
-   - Verify candidate receives ticket under **Your verification requests** and can record **Consent**.
-   - Inspect database audit logs:
-     ```sql
-     SELECT TOP 10 * FROM AuditLog WHERE action LIKE "billing.%" OR action LIKE "verification.%" ORDER BY createdAt DESC;
-     ```
-   - Verify transaction record in `BillingTransaction` or `VerificationTicket`.
-
-Once the operator confirms receipt of the real ₹0.01 transaction, the deployment is fully certified.
+This was a repository/documentation inspection. No Dodo credentials, merchant dashboard, deployed endpoint, or LIVE payment were accessed. No application tests or live deployment smoke tests were run as part of this documentation correction.
