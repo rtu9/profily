@@ -141,4 +141,23 @@ describe("Gmail OAuth authorization and send integration contracts", () => {
     assert.ok(rfcMessage.includes('Content-Type: text/plain; charset="UTF-8"'));
     assert.ok(rfcMessage.includes("Hi Bob,"));
   });
+
+  it("exercises DeterministicFakeGmailAdapter outcomes", async () => {
+    const { DeterministicFakeGmailAdapter } = await import("./gmail.js");
+    const adapter = new DeterministicFakeGmailAdapter({ type: "success", messageId: "msg_123" });
+    const res = await adapter.send({ accessToken: "tok", rawMessage: "raw" });
+    assert.equal(res.messageId, "msg_123");
+
+    adapter.setOutcome({ type: "reject", error: "Recipient mailbox full" });
+    await assert.rejects(
+      async () => adapter.send({ accessToken: "tok", rawMessage: "raw" }),
+      /Recipient mailbox full/,
+    );
+
+    adapter.setOutcome({ type: "timeout_uncertain" });
+    await assert.rejects(
+      async () => adapter.send({ accessToken: "tok", rawMessage: "raw" }),
+      (err: any) => err.isTimeout === true && err.message.includes("Gateway Timeout"),
+    );
+  });
 });

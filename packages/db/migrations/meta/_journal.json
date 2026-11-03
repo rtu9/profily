@@ -29,6 +29,13 @@
       "when": 1793704540180,
       "tag": "0003_tranquil_mercury",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1793717057952,
+      "tag": "0004_pretty_lizard",
+      "breakpoints": true
     }
   ]
 }

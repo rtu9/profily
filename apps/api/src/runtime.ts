@@ -3,7 +3,9 @@ import type { AiCompletionPort } from "@app/domain";
 import {
   AgentOrbitClient,
   decryptSecret,
+  type GmailSendPort,
   NoSearchProviderConfiguredError,
+  ProductionGmailSendAdapter,
   RazorpayPaymentProvider,
   RazorpayXPayoutProvider,
   TavilySearchClient,
@@ -82,5 +84,12 @@ export function searchProvider(): WebSearchPort {
   throw new NoSearchProviderConfiguredError(
     "No search provider credentials configured in environment",
   );
+}
+
+export function gmailSender(): GmailSendPort {
+  if (process.env.APP_MODE === "test" && (globalThis as any).__TEST_GMAIL_SEND_PORT__) {
+    return (globalThis as any).__TEST_GMAIL_SEND_PORT__;
+  }
+  return new ProductionGmailSendAdapter();
 }
 

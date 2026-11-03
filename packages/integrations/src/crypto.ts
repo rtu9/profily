@@ -43,3 +43,24 @@ export function decryptSecret(value: string, secret: string, associatedData?: st
     throw new Error("invalid_encrypted_secret");
   }
 }
+
+export function computeContentHash(subject: string, bodyText: string): string {
+  return createHash("sha256")
+    .update(`${subject.trim().toLowerCase()}\n${bodyText.trim()}`, "utf8")
+    .digest("hex");
+}
+
+export function computeSubjectHash(subject: string): string {
+  return createHash("sha256")
+    .update(subject.trim().toLowerCase(), "utf8")
+    .digest("hex");
+}
+
+export function generateSendIdempotencyKey(
+  identityId: string,
+  draftId: string,
+  contentHash: string,
+): string {
+  return `send:${identityId}:${draftId}:${contentHash.slice(0, 16)}`;
+}
+

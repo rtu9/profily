@@ -453,4 +453,168 @@ export class OutreachRepository {
     }
     return count;
   }
+
+  async getDraft(identityId: string, draftId: string): Promise<any> {
+    const database = getDatabase();
+    const draft: any = await database.outreachDraft.findFirst({
+      where: { id: draftId, identityId },
+    });
+    if (!draft) return null;
+    let contact: any = null;
+    if (draft.contactId) {
+      contact = await database.outreachContact.findFirst({
+        where: { id: draft.contactId, identityId },
+      });
+    }
+    return {
+      ...draft,
+      contact,
+    };
+  }
+
+  async getTodaySendsCount(identityId: string, timezone: string): Promise<number> {
+    const database = getDatabase();
+    const now = new Date();
+    const formatter = new Intl.DateTimeFormat("en-US", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    const parts = formatter.formatToParts(now);
+    const year = parts.find((p) => p.type === "year")?.value;
+    const month = parts.find((p) => p.type === "month")?.value;
+    const day = parts.find((p) => p.type === "day")?.value;
+    const dateStr = `${year}-${month}-${day}`;
+
+    const ledgerEntries = await database.sendLedger.findMany({
+      where: { identityId },
+    });
+
+    const activeStates = new Set(["accepted_by_gmail", "uncertain", "sending"]);
+    let count = 0;
+    for (const e of ledgerEntries) {
+      if (!activeStates.has(e.status)) continue;
+      const ts = e.lastAttemptAt || e.createdAt;
+      if (!ts) continue;
+      const rParts = formatter.formatToParts(new Date(ts));
+      const rYear = rParts.find((p) => p.type === "year")?.value;
+      const rMonth = rParts.find((p) => p.type === "month")?.value;
+      const rDay = rParts.find((p) => p.type === "day")?.value;
+      if (`${rYear}-${rMonth}-${rDay}` === dateStr) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  async recordSendAttempt(
+    identityId: string,
+    params: {
+      draftId: string;
+      recipientEmail: string;
+      subject: string;
+      contentHash?: string | null;
+      idempotencyKey: string;
+    },
+  ) {
+    const database = getDatabase();
+    const existing = await database.sendLedger.findFirst({
+      where: { idempotencyKey: params.idempotencyKey, identityId },
+    });
+    if (existing) {
+      return database.sendLedger.update({
+        where: { id: existing.id },
+        data: {
+          status: "sending",
+          attemptCount: (existing.attemptCount || 0) + 1,
+          lastAttemptAt: new Date(),
+          updatedAt: new Date(),
+        },
+      });
+    }
+    const id = crypto.randomUUID();
+    const subjectHash = createHash("sha256")
+      .update(params.subject.trim().toLowerCase())
+      .digest("hex");
+    return database.sendLedger.create({
+      data: {
+        id,
+        identityId,
+        draftId: params.draftId,
+        recipientEmail: params.recipientEmail.toLowerCase().trim(),
+        subjectHash,
+        contentHash: params.contentHash ?? null,
+        status: "sending",
+        idempotencyKey: params.idempotencyKey,
+        attemptCount: 1,
+        lastAttemptAt: new Date(),
+        createdAt: new Date(),
+        updatedAt: new Date(),
+      },
+    });
+  }
+
+  async updateSendLedgerStatus(
+    id: string,
+    identityId: string,
+    status: string,
+    details?: { gmailMessageId?: string | undefined; errorMessage?: string | undefined },
+  ) {
+    const database = getDatabase();
+    const updated = await database.sendLedger.update({
+      where: { id },
+      data: {
+        status,
+        ...(details?.gmailMessageId ? { gmailMessageId: details.gmailMessageId } : {}),
+        ...(details?.errorMessage !== undefined ? { errorMessage: details.errorMessage } : {}),
+        updatedAt: new Date(),
+      },
+    });
+
+    if (updated?.draftId) {
+      if (status === "accepted_by_gmail") {
+        await database.outreachDraft.update({
+          where: { id: updated.draftId },
+          data: { status: "sent", updatedAt: new Date() },
+        });
+      } else if (status === "rejected") {
+        await database.outreachDraft.update({
+          where: { id: updated.draftId },
+          data: { status: "failed", updatedAt: new Date() },
+        });
+      }
+    }
+    return updated;
+  }
+
+  async listSendLedger(identityId: string, limit = 50) {
+    const database = getDatabase();
+    return database.sendLedger.findMany({
+      where: { identityId },
+      orderBy: { createdAt: "desc" },
+      take: limit,
+    });
+  }
+
+  async getSendLedgerForDraft(identityId: string, draftId: string) {
+    const database = getDatabase();
+    return database.sendLedger.findMany({
+      where: { identityId, draftId },
+      orderBy: { createdAt: "desc" },
+    });
+  }
+
+  async hasPriorSend(identityId: string, recipientEmail: string): Promise<boolean> {
+    const database = getDatabase();
+    const entries = await database.sendLedger.findMany({
+      where: {
+        identityId,
+        recipientEmail: recipientEmail.toLowerCase().trim(),
+      },
+    });
+    const activeStates = new Set(["accepted_by_gmail", "uncertain", "sending"]);
+    return entries.some((e: any) => activeStates.has(e.status));
+  }
 }
+

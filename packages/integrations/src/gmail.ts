@@ -232,3 +232,55 @@ export async function sendGmailMessage(config: {
     ...(result.threadId ? { threadId: result.threadId } : {}),
   };
 }
+
+export interface GmailSendPort {
+  send(config: {
+    accessToken: string;
+    rawMessage: string;
+    threadId?: string;
+  }): Promise<{ messageId: string; threadId?: string }>;
+}
+
+export class ProductionGmailSendAdapter implements GmailSendPort {
+  async send(config: {
+    accessToken: string;
+    rawMessage: string;
+    threadId?: string;
+  }): Promise<{ messageId: string; threadId?: string }> {
+    return sendGmailMessage(config);
+  }
+}
+
+export type FakeGmailOutcome =
+  | { type: "success"; messageId?: string }
+  | { type: "reject"; error: string }
+  | { type: "timeout_uncertain" };
+
+export class DeterministicFakeGmailAdapter implements GmailSendPort {
+  constructor(private outcome: FakeGmailOutcome = { type: "success" }) {}
+
+  setOutcome(outcome: FakeGmailOutcome) {
+    this.outcome = outcome;
+  }
+
+  async send(_config: {
+    accessToken: string;
+    rawMessage: string;
+    threadId?: string;
+  }): Promise<{ messageId: string; threadId?: string }> {
+    if (this.outcome.type === "reject") {
+      throw new Error(this.outcome.error);
+    }
+    if (this.outcome.type === "timeout_uncertain") {
+      const err = new Error("Gateway Timeout: ETIMEDOUT contacting Gmail API");
+      (err as any).name = "TimeoutError";
+      (err as any).isTimeout = true;
+      throw err;
+    }
+    const suffix = Math.random().toString(36).slice(2, 10);
+    return {
+      messageId: this.outcome.messageId || `msg_fake_${suffix}`,
+    };
+  }
+}
+

@@ -2,6 +2,7 @@ import "./functions/health.js";
 import "./functions/gmail.js";
 import "./functions/prompt-context.js";
 import "./functions/outreach-research.js";
+import "./functions/outreach-dispatch.js";
 import "./functions/auth.js";
 import "./functions/profile.js";
 import "./functions/product.js";
