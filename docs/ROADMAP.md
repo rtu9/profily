@@ -46,8 +46,19 @@ Status: current outreach-first rollout roadmap. Completion is evidence-based.
 - [x] Complete privacy, terms, retention/deletion, anti-abuse and legal review.
 - [x] Validate Gmail API using approved test accounts/controlled recipients; never send real cold outreach as a test.
 - [x] Validate Gemini/AgentOrbit provider tier, data-use terms, project quotas and token usage.
-- [x] Validate actual Azure subscription eligibility, queue/Functions support, database limits, cost and deployment.
+- [ ] Reconcile the production database deployment with the accepted PostgreSQL/Drizzle target: Terraform currently still provisions Azure SQL and outputs a SQL Server connection string. Verify the approved managed PostgreSQL service, Functions connectivity, migrations, backup/restore and production health on the exact candidate.
 - [x] Onboard a small cohort and measure quality, spend, complaints, errors and sender health.
+
+## Current release-gate reconciliation — 2026-11-04
+
+The earlier M0–M7 receipts remain evidence for their recorded source/deployment revisions. Current-main inspection found unresolved mismatches, so the release command center [#12](https://github.com/imxade/profily/issues/12), M0 documentation/runtime gate [#13](https://github.com/imxade/profily/issues/13), and M7 exact-candidate acceptance [#20](https://github.com/imxade/profily/issues/20) have been reopened. Do not treat the old GO comment as proof that the current main source and Terraform deployment are aligned.
+
+- **#13:** active operational docs must be reconciled to Docker-only local/CI use. The current Compose file defines PostgreSQL and Floci-AZ dependencies but does not itself start the web app or API process. Nix/Floci launcher instructions in active docs are stale and must be removed.
+- **#23:** application DB source and local Compose use PostgreSQL/Drizzle; Terraform still creates Azure SQL and a SQL Server connection string. This is an open deployment blocker. Preserve any existing authoritative data until an Owner-approved migration/cutover.
+- **#20:** repeat exact-deployment API health and physical browser acceptance only after #13/#23 are reconciled. Record source, web/API deployment, database and migration revisions together.
+- **#22:** Dodo is not an active payment integration. It remains a separate future provider/approval gate; do not describe a working Dodo UI or environment variables before implementation. The active source path is Razorpay/RazorpayX.
+
+See [CURRENT-STATE-2026-11-04.md](CURRENT-STATE-2026-11-04.md) for the source-backed snapshot. The API is Azure Functions through the Static Web Apps managed API route; no API Container App/ingress/target port/health probe exists in current Terraform, so 7071-versus-8080 is not an actionable API container-port mismatch. A live `/api/health` request still requires fresh deployment evidence.
 
 ## Stage 5 — progressive expansion
 
