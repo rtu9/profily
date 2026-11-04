@@ -33,7 +33,7 @@ Do not create a timer per user or a single function that iterates every register
 
 Store next_run_at and timezone with user settings. A single global dispatcher claims due users transactionally and creates queue messages with job/tenant IDs. Workers use leases, idempotency keys, bounded retries/backoff and explicit uncertain states.
 
-Reuse Azure SQL/Kysely and existing queue boundaries where they fit. The current Static Web Apps managed HTTP API is not itself a timer trigger. Before recurring automation is enabled, validate a supported single scheduled dispatcher and bounded queue-driven worker under the actual hosting/cost profile. Do not add an always-on worker, second database, Redis or microservice fleet without measured need.
+Use the accepted PostgreSQL/Drizzle target and existing queue boundaries. The current Terraform deployment still provisions Azure SQL and is incompatible with the application driver; resolve this under #23 before production readiness. Do not add a second database or silently use SQL Server as a fallback. The current Static Web Apps managed HTTP API is not itself a timer trigger. Before recurring automation is enabled, validate a supported single scheduled dispatcher and bounded queue-driven worker under the actual hosting/cost profile. Do not add an always-on worker, second database, Redis or microservice fleet without measured need.
 
 ## Gemini and model usage
 
@@ -61,3 +61,8 @@ Model workload explicitly:
 Also model queue throughput, SQL transactions/connections, search-provider limits, Gmail API usage, worker duration, peak concurrency and cost. A global admission/budget controller must pause or defer work before spend or provider ceilings are exceeded.
 
 Before scaling, load-test the actual SQL/queue boundary, verify provider capacity and observe cost/quality with a small cohort. Do not prematurely shard, add Redis or split services.
+
+
+## Current database deployment gate
+
+The application database package and local Compose currently target PostgreSQL through Drizzle. Terraform still provisions Azure SQL and emits a SQL Server connection string. This is an unresolved deployment mismatch, not a scalability decision. Keep managed PostgreSQL service capacity, pooler mode, connection ceilings, backups, restore testing and costs explicit in #23. Do not claim Azure SQL free-tier limits describe the selected Supabase PostgreSQL target.
