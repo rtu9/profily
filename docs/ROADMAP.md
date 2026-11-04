@@ -42,6 +42,8 @@ Status: current outreach-first rollout roadmap. Completion is evidence-based.
 
 ## Stage 4 — controlled Free launch
 
+**Historical status note:** the checked items below record prior evidence for the earlier release candidate. They are not a current GO decision. Current-main reconciliation reopened #12, #13 and #20; the PostgreSQL/Terraform mismatch in #23 must be resolved and the exact deployed candidate revalidated before the Free launch is treated as currently accepted.
+
 - [x] Complete applicable Google OAuth verification for gmail.send and validate live callback/consent.
 - [x] Complete privacy, terms, retention/deletion, anti-abuse and legal review.
 - [x] Validate Gmail API using approved test accounts/controlled recipients; never send real cold outreach as a test.
@@ -56,7 +58,7 @@ The earlier M0–M7 receipts remain evidence for their recorded source/deploymen
 - **#13:** Docker-only parity is not complete. Compose defines PostgreSQL and Floci-AZ dependencies only; CI still installs Node/npm and Playwright on the hosted runner; `flake.nix`, `flake.lock`, `scripts/verify-nix-parity.ts`, and Nix-dependent Terraform/Floci helper scripts remain tracked. Remove Nix and host-tool dependencies, then prove one Docker-based local/CI app runner with the same services, versions, commands and health checks.
 - **#23:** application DB source and local Compose use PostgreSQL/Drizzle; Terraform still creates Azure SQL and a SQL Server connection string. This is an open deployment blocker. Preserve any existing authoritative data until an Owner-approved migration/cutover.
 - **#20:** repeat exact-deployment API health and physical browser acceptance only after #13/#23 are reconciled. Record source, web/API deployment, database and migration revisions together.
-- **#22:** Dodo is not an active payment integration. It remains a separate future provider/approval gate; do not describe a working Dodo UI or environment variables before implementation. The active source path is Razorpay/RazorpayX.
+- **#22:** Dodo is not an active payment integration. It remains a separate future provider/approval gate; do not describe a working Dodo UI or environment variables before implementation. The active source path is Razorpay/RazorpayX. Dodo's official India docs list ₹1.00 minimum for UPI Collect and RuPay credit/debit; the future manual India test should start at ₹1.00 via UPI Collect only if available in the approved merchant's TEST checkout. The general card $0.50 floor is not a verified INR minimum for every card scheme. Never use ₹0.01. See #22 and `docs/PRODUCTION-READINESS.md`.
 
 See [CURRENT-STATE-2026-11-04.md](CURRENT-STATE-2026-11-04.md) for the source-backed snapshot. The API is Azure Functions through the Static Web Apps managed API route; no API Container App/ingress/target port/health probe exists in current Terraform, so 7071-versus-8080 is not an actionable API container-port mismatch. A live `/api/health` request still requires fresh deployment evidence.
 
