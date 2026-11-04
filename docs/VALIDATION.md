@@ -2,7 +2,7 @@
 
 This document records the exact validation commands and results executed against the repository.
 
-> Historical receipt: the sections below describe an earlier server-based validation topology and are superseded by the current Kysely + static export + Floci Functions gate. Do not use their Docker, Prisma, direct-server, or live-provider statements as current evidence.
+> Historical receipt: the sections below describe an earlier standalone Node HTTP server, Docker API image and SQL Server validation topology. They are superseded by current source and [CURRENT-STATE-2026-11-04.md](CURRENT-STATE-2026-11-04.md), which records Azure Functions managed API hosting and PostgreSQL/Drizzle application code plus the still-unresolved Azure SQL Terraform mismatch. Do not use these old port, Docker image, SQL Server, Biome, or provider claims as current evidence.
 
 ## Environment Specifications
 
