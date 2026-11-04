@@ -41,7 +41,7 @@ Dodo's current [India Payment Methods documentation](https://docs.dodopayments.c
 | RuPay Credit | ₹1.00 |
 | RuPay Debit | ₹1.00 |
 
-**Use ₹1.00 (100 paise), not ₹0.01 (1 paise), as the starting amount for a one-time INR TEST product.** The table explicitly gives ₹1 for UPI Collect and RuPay credit/debit. Dodo's page describes broader Indian-issued card support, but the minimum table names RuPay for its card rows; the final supported card method and minimum should still be confirmed in the actual merchant's TEST checkout.
+**Use ₹1.00 (100 paise), not ₹0.01 (1 paise), as the starting amount for a one-time INR TEST product.** The table explicitly gives ₹1 for UPI Collect and RuPay credit/debit. Dodo's overall Payment Methods table separately lists general credit/debit cards at $0.50. Its documentation does not directly translate that general card floor into an exact INR minimum for every Visa/Mastercard route, so do not assume ₹1 is proven for all Indian-issued card brands. Confirm the selected method and minimum in the actual merchant's TEST checkout.
 
 For UPI, Dodo says checkout must use billing country `IN` and currency `INR`. If the merchant is non-Indian, Adaptive Currency must also be enabled for UPI to appear. Dodo's documented UPI test identifiers are `success@upi` and `failure@upi`.
 
@@ -50,7 +50,7 @@ Do not confuse this one-time payment minimum with the separate Indian recurring-
 Sources:
 - [Dodo India Payment Methods](https://docs.dodopayments.com/features/payment-methods/india) — minimums, UPI requirements, and TEST identifiers.
 - [Dodo Checkout Features](https://docs.dodopayments.com/features/checkout) — Checkout Sessions API and hosted checkout flow.
-- [Dodo Stablecoins](https://docs.dodopayments.com/features/payment-methods/stablecoins) — $0.50 stablecoin-only minimum and India exclusion.
+- [Dodo Stablecoins](https://docs.dodopayments.com/features/payment-methods/crypto) — $0.50 stablecoin-only minimum and India exclusion.
 
 The ₹1.00 figure is the documented starting point, not yet a verified Profily checkout. Before any LIVE charge, create a ₹1.00 INR product in Dodo TEST mode, create a hosted Checkout Session for that product, and confirm the relevant UPI/card methods appear and accept the amount for this merchant account. Record the API/dashboard result. If Dodo's product validator or actual checkout rejects it, stop and obtain the applicable merchant/method minimum from Dodo; do not guess a higher amount.
 
