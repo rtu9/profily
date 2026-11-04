@@ -1,4 +1,4 @@
-> HISTORICAL: this checklist records the former hiring-platform release candidate. It is not the active rollout checklist. Use docs/ROADMAP.md and docs/ADR-2026-11-03-OUTREACH-FIRST-LAUNCH.md. Old checkboxes are not evidence for the new Gmail/outreach requirements.
+> HISTORICAL: this checklist records the former hiring-platform/Azure SQL/Kysely release candidate. It is not the active rollout checklist and its checkboxes are not current evidence. Use docs/ROADMAP.md, docs/ADR-2026-11-03-OUTREACH-FIRST-LAUNCH.md and docs/CURRENT-STATE-2026-11-04.md. PostgreSQL/Drizzle is now the selected database target under #23; current Terraform still provisions Azure SQL and is a release blocker.
 
 ---
 
