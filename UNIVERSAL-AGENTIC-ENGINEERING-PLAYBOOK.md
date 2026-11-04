@@ -87,15 +87,39 @@ Build only what is required for current scope, correctness, security and explici
 
 Future compatibility means clean boundaries and durable contracts, not implementing every future feature now.
 
-## 12. Dummy-data isolation and physical browser acceptance
+## 12. CI-only synthetic data and real-account physical browser validation
 
-All automated integration/E2E work uses disposable dummy data, dedicated test identities and a dedicated non-production database. Never use production databases, real customer records, production refresh tokens or real recipient lists in tests. Prefer Floci for Azure-SQL-shaped integration; use a separately provisioned disposable non-production Azure SQL database only when a cloud-specific behavior cannot be established locally. Record database identity and migration version without credentials.
+**Synthetic/dummy data, dummy accounts, seeded records, disposable dummy databases and fake provider adapters are permitted only inside automated CI.** This rule is stricter than ordinary project testing conventions and overrides any generic examples in this playbook.
 
-For every issue that changes a user journey, run the production-built app in a real Chrome/Chromium browser and execute the real route/form/session/API/persistence path. A physical/visible browser pass and human inspection are required; headless Playwright, component tests, mocked DOM, direct handler invocation and emulators are supplemental only. Capture source SHA, build/deployment identity, dummy DB, test-account class, browser/version, exact steps/URLs, network/status/console evidence, screenshots or trace, persisted dummy-row assertions and failures/limitations.
+### Automated CI
 
-Provider fakes are test-only adapters and must be structurally impossible to enable in production. Real Google OAuth uses dedicated test users. Never send real cold outreach in validation. Gmail API sends, when absolutely necessary, require explicit human approval, a dedicated test sender and a fixed allowlisted owned recipient mailbox; default automated send remains disabled. Provider acceptance does not mean delivery.
+- CI uses isolated synthetic fixtures, dummy identities/accounts, disposable PostgreSQL databases and explicit fake provider adapters.
+- CI must be technically isolated from production databases, credentials, OAuth clients, Gmail accounts, payment credentials, queues/storage and customer data.
+- Test fixtures use non-routable domains such as `.test` or `.invalid`.
+- Fake providers must be test-only and structurally impossible to select in deployable builds/configuration.
+- CI evidence proves only the code and emulated service boundaries actually exercised. It is never production/provider acceptance evidence.
 
-An issue closes only after its own automated checks, dummy-database integration, real-browser E2E and evidence receipt pass. Source inspection, green unit tests, successful build or spinner disappearance alone never establishes end-to-end completion.
+### Local/manual validation
+
+- Local/manual validation must use real integrations and real accounts/data explicitly owned or authorized by the operator. Do not seed dummy users/profiles/records, use demo accounts, use fake provider success, or add local auth bypasses.
+- A local PostgreSQL database may start empty in Docker. Create the operator/QA identity through the real Better Auth Google sign-in/onboarding flow; do not seed a sample user.
+- Use the Google account already authenticated in the operator's Chrome browser for authorized Google Cloud Console and provider-console setup. Create credentials using official provider consoles and store them only in approved secret stores/ignored local secret files. Never export cookies/session storage or expose credential values.
+- Floci-AZ is used only for Azure Functions/Storage/Queue behavior it actually supports. It does not emulate PostgreSQL/Supabase or prove live Azure networking.
+- A real Gmail send check requires explicit human authorization, a dedicated operator-owned/authorized sender, and a fixed allowlisted recipient mailbox controlled by the operator. Never send cold outreach to prospects or real external contacts as a test.
+- If a real credential/service/account is unavailable, report the blocker. Do not replace it with fixtures, mocks or a silent fallback.
+
+### Production validation
+
+- Production acceptance uses the actual production deployment, real provider integrations, real authorized accounts and real persisted production data.
+- A visible Chrome/Chromium browser pass must exercise the actual deployed UI, authentication/session, HTTP API, provider and persisted state for the changed journey. Any production mutation requires explicit Owner approval, a narrow controlled QA target, preflight and cleanup/reconciliation evidence. Otherwise keep production checks read-only.
+- Production smoke tests may not insert synthetic users, dummy records, seed data or fake provider outcomes. Never send a live cold outreach email during QA.
+- Do not equate CI, Floci, local browser validation, a build, or a screenshot with production acceptance.
+
+### Evidence and closure
+
+For every changed journey, capture source/deployment SHA, environment classification (CI/local-manual/production), database/migration identity, real account authorization class without credentials, browser/version, URL and steps, HTTP/network/console results, screenshots/trace, persisted-state assertions, approved mutations/cleanup and remaining blockers. Include synthetic account/database IDs only in CI receipts.
+
+An issue closes only when its own automated CI checks and the appropriate real integration/browser acceptance pass with evidence. If an external approval, provider action or real-money transaction remains, complete the safe work and leave that external gate explicitly open. Never simulate or claim success.
 
 ## Profily mandatory project-specific invariants
 
