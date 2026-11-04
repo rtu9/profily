@@ -1,7 +1,7 @@
-# ADR — Kysely for Azure SQL database access
+# HISTORICAL ADR — Kysely for Azure SQL database access
 
-Date: 2026-10-03
-Status: accepted; supersedes the Prisma-only database-access constraint in `PRODUCTION-COMPLETION-PLAN-2026-09-29.md`
+Date: 2026-10-03  
+Status: **SUPERSEDED.** Do not use as the current database decision. Profily's current accepted target is PostgreSQL + Supabase + Drizzle in [issue #23](https://github.com/imxade/profily/issues/23). The source now uses Drizzle/PostgreSQL; Terraform still provisions Azure SQL and must be reconciled before production acceptance. See [CURRENT-STATE-2026-11-04.md](CURRENT-STATE-2026-11-04.md).
 
 ## Decision
 
