@@ -1,8 +1,6 @@
 # Astra continuation prompt
 
-> Historical prompt. Its provider and database instructions are superseded by the current completion plan, Kysely ADR, and Razorpay/RazorpayX boundary.
-
-> **Current handoff note (14 September 2026):** this older deep-dive prompt remains useful for domain detail, but `../AGENT_PROMPT_INIT.md` and `../AGENT_PROMPT.md` are the authoritative release-candidate continuation prompts. A lockfile and initial SQL Server migration now exist, and CI/deploy already use `npm ci`.
+> **HISTORICAL / SUPERSEDED — do not execute this prompt as current instructions.** It contains old Dodo-only and Azure SQL/Kysely decisions that conflict with current source and accepted decisions. Use `../AGENTS.md`, `START-HERE.md`, [CURRENT-STATE-2026-11-04.md](CURRENT-STATE-2026-11-04.md), [ROADMAP.md](ROADMAP.md), and current issue #12 instead. Current source uses Razorpay/RazorpayX and PostgreSQL/Drizzle; Dodo is not implemented; Terraform still has an Azure SQL mismatch tracked by #23.
 
 Continue this repository end to end. Treat the Markdown documents in `docs/` as the product, architecture, security, financial and deployment contract; where older notes conflict with newer handoff/payment/security decisions, prefer the newer explicit contract and update the conflicting document rather than silently implementing two behaviors.
 
