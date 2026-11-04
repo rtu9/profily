@@ -1,6 +1,7 @@
 # Current engineering state — 2026-11-04
 
-**Inspected source:** `main` at `c76a36608165d42f7c0d4301cc6207e785a3e109`  
+**Application/source baseline inspected:** `c76a36608165d42f7c0d4301cc6207e785a3e109` (2026-11-03; the app/runtime files discussed below were inspected at this source revision).  
+**Documentation/issue reconciliation head:** `ab68023e5980c448096d60b9e9425c4adc7d34ed` (2026-11-04; docs-only changes, no application code changes).  
 **Purpose:** Reconcile the accepted outreach-first product direction with the actual source, Docker configuration, Terraform and active provider integrations. This is a repository inspection, not a production certification.
 
 ## Product and release scope
