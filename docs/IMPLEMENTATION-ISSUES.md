@@ -1,10 +1,10 @@
 # Ordered Profily implementation issues
 
-The execution authority is [issue #12](https://github.com/imxade/profily/issues/12). Complete the milestone issues in numeric/dependency order. Each issue is a standalone milestone-sized delivery with its own scope, prerequisites, automated acceptance, dummy DB/account requirements, physical browser journey, evidence receipt and closure gate.
+The execution authority is [issue #12](https://github.com/imxade/profily/issues/12). Complete the milestone issues in numeric/dependency order. Each issue is a standalone milestone-sized delivery with its own scope, prerequisites, automated acceptance, CI-only synthetic-data requirements, real-account physical browser journey, evidence receipt and closure gate.
 
 | Order | Milestone | Issue                                                                                        | Outcome                                                                                                                   |
 | ----: | --------- | -------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------- |
-|     0 | M0/8      | [#13 — validation foundation](https://github.com/imxade/profily/issues/13)                   | Disposable dummy DB/accounts, test-only provider adapters and visible physical browser evidence harness                   |
+|     0 | M0/8      | [#13 — validation foundation](https://github.com/imxade/profily/issues/13)                   | CI-only synthetic fixtures/fake providers, Docker/Floci parity and real-account browser evidence harness                  |
 |     1 | M1/8      | [#14 — outreach-first public surface](https://github.com/imxade/profily/issues/14)           | Homepage/navigation alignment and server-side protection of deferred product modules                                      |
 |     2 | M2/8      | [#15 — Google identity and Gmail authorization](https://github.com/imxade/profily/issues/15) | Google subject identity, secure sessions, per-user encrypted send-only Gmail connection                                   |
 |     3 | M3/8      | [#16 — prompt/context and controls](https://github.com/imxade/profily/issues/16)             | Generic Markdown editor, safe preview, versions, timezone, explicit automation controls                                   |
@@ -29,10 +29,10 @@ See [CURRENT-STATE-2026-11-04.md](CURRENT-STATE-2026-11-04.md) for the evidence 
 ## Execution rules
 
 - A later milestone does not start while its predecessor has unresolved blocking acceptance items.
-- Synthetic accounts, dummy databases and fake providers are CI-only. Local/manual and deployed validation use real authorized accounts and integrations; production acceptance is against the actual production deployment. Floci/CI is not live Azure or provider proof.
+- Synthetic accounts, seeded/dummy records, disposable dummy databases and fake providers are CI-only. Local/manual physical validation uses real operator-owned/authorized accounts and actual provider integrations; production acceptance uses the actual production deployment and real persisted data. Floci/CI is not live Azure or provider proof.
 - Every affected UI journey receives a physical/visible Chrome or Chromium pass against a production-built artifact. Headless tests are supplemental.
 - Fake search/AI/Gmail adapters are test-only and impossible to enable in production. Never send cold outreach during tests.
-- Attach source/build/deployment SHA, dummy DB/migration version, synthetic test-account identifiers, browser/version, exact steps, HTTP/network/console results, screenshots/trace and persisted-state assertions.
+- Attach source/build/deployment SHA, environment class, database/migration identity, account class/authorization basis, browser/version, exact steps, HTTP/network/console results, screenshots/trace and persisted-state assertions. Include synthetic account/database identifiers only in CI evidence; local/manual and production receipts must identify real authorized accounts without exposing credentials.
 - Close an issue only after its own acceptance checklist and evidence receipt pass. Do not bulk-close all milestones based on a later umbrella smoke test.
 
 ## Reference implementation
