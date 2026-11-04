@@ -1,20 +1,25 @@
 # Architecture
 
-Status: current architecture plus outreach-first target additions
+Status: current application architecture; deployment database mismatch is an open release blocker (see CURRENT-STATE-2026-11-04.md and issue #23).
 
 ## Current deployment boundary
 
-Preserve the existing monorepo/deployment shape:
+The inspected source/deployment boundary is:
 
-- apps/web is the Next.js App Router UI built as a static export for Azure Static Web Apps.
-- apps/api is the Node.js Azure Functions HTTP API.
-- Azure SQL is the relational system of record and packages/db uses Kysely with checked-in SQL migrations.
+- `apps/web` is the Next.js App Router UI built as a static export for Azure Static Web Apps.
+- `apps/api` registers Azure Functions HTTP handlers. The health route is `health`, exposed through the Static Web Apps managed API path (normally `/api/health`).
+- `packages/db` uses PostgreSQL through Drizzle ORM/Drizzle Kit; local `docker-compose.yml` defines PostgreSQL.
 - Azure Queue carries bounded work identifiers where enabled.
-- packages/domain exposes the application AI completion port; packages/integrations currently implements AgentOrbit through the Vercel AI SDK.
-- apps/worker is an optional bounded capability, not an always-on runtime.
-- infra/terraform is the infrastructure source.
+- `packages/domain` exposes application ports; `packages/integrations` currently implements AgentOrbit and provider adapters.
+- `apps/worker` is a bounded capability, not an always-on runtime.
+- `infra/terraform` is the infrastructure source, but it still provisions Azure SQL and emits a SQL Server-style connection string. This conflicts with the PostgreSQL application driver and is not a valid production database pairing. Resolve through [issue #23](https://github.com/imxade/profily/issues/23) before release.
+- Terraform does not declare an API Container App, API ingress, API `target_port` or API health probe. Do not infer an API container port from stale 7071/8080 instructions.
 
 Next.js remains the only web framework. The static export does not provide Next.js server runtime/route handlers in production. Keep the Functions API boundary explicit. A hosting/runtime migration requires an ADR and proof; do not assume static hosting runs server-only Next.js code.
+
+## API hosting and local ports
+
+The API is deployed through the Azure Functions managed boundary behind Static Web Apps. The current code intentionally has no standalone API start command and no API Container App port in Terraform. The public health path is normally `/api/health`; only a real deployed request can establish health. Floci's container/service ports are emulator ports, not production API ingress settings.
 
 ## Outreach-first journey
 
@@ -50,7 +55,7 @@ Gmail success means accepted by Gmail, not delivered. A timeout after dispatch i
 
 ## Durable data
 
-Azure SQL/Kysely remains authoritative for identity/roles, owner-managed plans/settings, encrypted Gmail connection metadata, user prompt/context, schedules, jobs/checkpoints/results, permissible public source cache, suppression/deduplication, daily usage/quota reservations, send ledger and audit events.
+PostgreSQL/Drizzle is the accepted system-of-record target for identity/roles, owner-managed plans/settings, encrypted Gmail connection metadata, user prompt/context, schedules, jobs/checkpoints/results, permissible public source cache, suppression/deduplication, daily usage/quota reservations, send ledger and audit events. The current Terraform Azure SQL deployment definition remains inconsistent until #23 is completed.
 
 Reuse existing identity, plan, settings, integration credential and audit primitives. Keep migrations minimal; do not create a generic workflow engine or data lake.
 
@@ -77,13 +82,13 @@ Reusable patterns to study:
 - [SSRF-safe URL fetching](https://github.com/imxade/mailer/blob/000a53b208fe58c1b520b6f47784def68941a2e9/src/urlSafety.ts) — HTTPS, DNS/IP validation, redirects, timeout and response-size controls.
 - [Configuration](https://github.com/imxade/mailer/blob/000a53b208fe58c1b520b6f47784def68941a2e9/src/config.ts) and [offline tests](https://github.com/imxade/mailer/tree/000a53b208fe58c1b520b6f47784def68941a2e9/tests).
 
-Adapt these patterns to Profily's existing TypeScript/Node, Azure Functions, Azure SQL/Kysely, queue, AI-port and tenant boundaries. The Mailer repo is a reference implementation, not a second Profily runtime, dependency to vendor wholesale, or replacement source of truth.
+Adapt these patterns to Profily's existing TypeScript/Node, Azure Functions, PostgreSQL/Drizzle, queue, AI-port and tenant boundaries. The Mailer repo is a reference implementation, not a second Profily runtime, dependency to vendor wholesale, or replacement source of truth.
 
 Do not copy Mailer's current product/security/operational choices where they conflict with Profily:
 
 - Mailer's Gmail client requests both gmail.readonly and gmail.send, reads Sent metadata and message bodies, and performs Sent reconciliation. Profily v1 is send-only (gmail.send); never add mailbox-reading scopes or body reads to imitate Mailer.
 - Mailer's single configured refresh token is not a multi-tenant connection model. Profily tokens must be per-user, encrypted and identity/connection-bound.
-- Mailer's local JSON ledger/lock and ephemeral /tmp paths are not durable multi-instance storage. Profily uses Azure SQL transactions/leases and existing queue boundaries.
+- Mailer's local JSON ledger/lock and ephemeral /tmp paths are not durable multi-instance storage. Profily uses PostgreSQL transactions/leases and existing queue boundaries.
 - Mailer's fixed timer, 50-per-run / 400-per-day settings, hiring-oriented research, resume-specific content and hard-coded contact/suppression data are not Profily policy. Profily limits and schedules come from validated environment/Owner settings; the user task stays generic.
 - Do not transplant Mailer's timer/hosting shape or add another scheduler, database, server or gateway. Preserve the accepted Profily ADR.
 
