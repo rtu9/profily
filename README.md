@@ -19,12 +19,12 @@ The repository already contains a broader structured-hiring product. Candidate, 
 - apps/web — Next.js App Router UI built as a static export for Azure Static Web Apps.
 - apps/api — Node.js Azure Functions HTTP API.
 - packages/domain — domain logic and application ports.
-- packages/db — Kysely database access and checked-in SQL migrations for Azure SQL.
+- packages/db — PostgreSQL data access through Drizzle ORM/Drizzle Kit and checked-in PostgreSQL migrations.
 - packages/integrations — provider adapters, including the current AgentOrbit AI adapter and Azure Queue integration.
 - apps/worker — bounded worker capability; no always-on process is implied.
 - infra/terraform — reviewed infrastructure declarations.
 
-Keep Next.js as the only web framework and preserve the existing serverless API boundary. Do not add another frontend, permanent Node API server, second database or microservice fleet without an accepted ADR and cost/hosting proof. The current static export does not gain Next.js server-runtime features automatically.
+Keep Next.js as the only web framework and preserve the Azure Functions managed API boundary. The current API is not a standalone Node server or API Container App; use the Static Web Apps managed route (normally /api/health), not guessed 7071/8080 API container ports. **Deployment blocker:** the application and Docker Compose now use PostgreSQL/Drizzle, but Terraform still provisions Azure SQL and emits a SQL Server URL. Resolve this under issue #23 before claiming the current source is a production-deployable candidate. The static export does not gain Next.js server-runtime features automatically.
 
 ## Start here
 
@@ -38,7 +38,7 @@ The former broad hiring-platform PRD and production completion checklist are ret
 
 ## Local validation
 
-Use Node.js 22 and the committed lockfile. Relevant checks include npm ci, npm run contract, npm run lint, npm run typecheck, npm test and npm run build. Run Floci/Azure-shaped E2E checks only when their disposable dependencies are provisioned. A unit test or emulator does not prove live Google OAuth, Gmail sending, Gemini/AgentOrbit quotas, Azure subscription eligibility or delivery.
+Use Docker/Compose for local runtime dependencies. The current Compose file starts PostgreSQL and Floci-AZ; it does not itself start the web app or Functions app. Do not treat Compose dependency startup alone as a complete local application stack. The M0 issue #13 has been reopened to finish and prove one Docker-only local/CI app runner with matching service topology and commands. Do not use Nix or host-native service installs. A unit test or emulator does not prove live Google OAuth, Gmail sending, AgentOrbit quotas, Azure subscription eligibility, a managed PostgreSQL connection or email delivery.
 
 Never commit OAuth tokens, provider secrets, .env files, database exports, Terraform state, browser profiles, private prompts or generated production data.
 
@@ -57,7 +57,7 @@ Reusable patterns to study:
 - [SSRF-safe URL fetching](https://github.com/imxade/mailer/blob/000a53b208fe58c1b520b6f47784def68941a2e9/src/urlSafety.ts) — HTTPS, DNS/IP validation, redirects, timeout and response-size controls.
 - [Configuration](https://github.com/imxade/mailer/blob/000a53b208fe58c1b520b6f47784def68941a2e9/src/config.ts) and [offline tests](https://github.com/imxade/mailer/tree/000a53b208fe58c1b520b6f47784def68941a2e9/tests).
 
-Adapt these patterns to Profily's existing TypeScript/Node, Azure Functions, Azure SQL/Kysely, queue, AI-port and tenant boundaries. The Mailer repo is a reference implementation, not a second Profily runtime, dependency to vendor wholesale, or replacement source of truth.
+Adapt these patterns to Profily's existing TypeScript/Node, Azure Functions, PostgreSQL/Drizzle, queue, AI-port and tenant boundaries. The Mailer repo is a reference implementation, not a second Profily runtime, dependency to vendor wholesale, or replacement source of truth.
 
 Do not copy Mailer's current product/security/operational choices where they conflict with Profily:
 
@@ -90,3 +90,8 @@ Better Auth owns Google sign-in and application sessions. Use the Google account
 There are no runtime, auth, storage, provider, model, configuration, UI or deployment fallbacks. Synthetic data, dummy accounts/databases and fake provider adapters are CI-only. Local/manual and production validation use real authorized accounts and real integrations; production validation exercises the actual production deployment with explicit approval for any mutation.
 
 Vite+ is the standard unified JS/TS toolchain replacing Biome and other tools it demonstrably covers. Use `vp check`/ `vp lint`/ `vp fmt`; retain framework- and cloud-specific commands such as Next.js build and Azure deployment commands.
+
+
+## Current engineering state
+
+See [docs/CURRENT-STATE-2026-11-04.md](docs/CURRENT-STATE-2026-11-04.md) for the inspected source revision, the API/port clarification, PostgreSQL-versus-Terraform mismatch, active Razorpay versus unimplemented Dodo boundary, and reopened release gates. Treat that snapshot and current source as authoritative over superseded handoffs.
