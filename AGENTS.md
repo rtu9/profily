@@ -33,7 +33,7 @@ Preserve the current monorepo and application boundaries unless an accepted ADR 
 
 - apps/web is Next.js App Router and currently produces a static export.
 - apps/api is the Node.js Azure Functions HTTP boundary.
-- Azure SQL is the current system of record; Kysely and checked-in SQL migrations are the current database path.
+- PostgreSQL is the accepted system-of-record target; application data access and checked-in migrations use Drizzle ORM/Drizzle Kit. Current Terraform still provisions Azure SQL and emits a SQL Server connection string, which is an open blocker under issue #23. Do not pair that SQL Server URL with the PostgreSQL driver or claim production DB deployment is ready.
 - Azure Queue and apps/worker are bounded optional capabilities, not permission to create always-on services.
 - The existing application AI port and AgentOrbit adapter are reused. Do not spread provider SDK calls through domain code.
 - Existing Razorpay/RazorpayX modules and financial history remain safe, but payment/payout experiences are not part of the initial Free outreach launch.
@@ -113,13 +113,13 @@ Reusable patterns to study:
 - [SSRF-safe URL fetching](https://github.com/imxade/mailer/blob/000a53b208fe58c1b520b6f47784def68941a2e9/src/urlSafety.ts) — HTTPS, DNS/IP validation, redirects, timeout and response-size controls.
 - [Configuration](https://github.com/imxade/mailer/blob/000a53b208fe58c1b520b6f47784def68941a2e9/src/config.ts) and [offline tests](https://github.com/imxade/mailer/tree/000a53b208fe58c1b520b6f47784def68941a2e9/tests).
 
-Adapt these patterns to Profily's existing TypeScript/Node, Azure Functions, Azure SQL/Kysely, queue, AI-port and tenant boundaries. The Mailer repo is a reference implementation, not a second Profily runtime, dependency to vendor wholesale, or replacement source of truth.
+Adapt these patterns to Profily's existing TypeScript/Node, Azure Functions, PostgreSQL/Drizzle, queue, AI-port and tenant boundaries. The Mailer repo is a reference implementation, not a second Profily runtime, dependency to vendor wholesale, or replacement source of truth.
 
 Do not copy Mailer's current product/security/operational choices where they conflict with Profily:
 
 - Mailer's Gmail client requests both gmail.readonly and gmail.send, reads Sent metadata and message bodies, and performs Sent reconciliation. Profily v1 is send-only (gmail.send); never add mailbox-reading scopes or body reads to imitate Mailer.
 - Mailer's single configured refresh token is not a multi-tenant connection model. Profily tokens must be per-user, encrypted and identity/connection-bound.
-- Mailer's local JSON ledger/lock and ephemeral /tmp paths are not durable multi-instance storage. Profily uses Azure SQL transactions/leases and existing queue boundaries.
+- Mailer's local JSON ledger/lock and ephemeral /tmp paths are not durable multi-instance storage. Profily targets PostgreSQL transactions/leases and existing queue boundaries.
 - Mailer's fixed timer, 50-per-run / 400-per-day settings, hiring-oriented research, resume-specific content and hard-coded contact/suppression data are not Profily policy. Profily limits and schedules come from validated environment/Owner settings; the user task stays generic.
 - Do not transplant Mailer's timer/hosting shape or add another scheduler, database, server or gateway. Preserve the accepted Profily ADR.
 
@@ -163,3 +163,12 @@ Synthetic fixtures, dummy accounts, dummy databases and fake provider adapters a
 ## Toolchain standard: Vite+
 
 Use [Vite+](https://viteplus.dev/) as the unified JavaScript/TypeScript toolchain where it replaces existing tools. Standardize formatting/lint/type checks on `vp fmt`, `vp lint` and `vp check` (Oxfmt/Oxlint and configured type checking), replacing Biome. Use Vite+'s integrated Vitest and `vp run` task orchestration where the repo's test/task migration is complete and proven. Keep Next.js-specific `next dev`/`next build`, Azure Functions/Terraform/deployment commands and any runner not yet migrated; Vite+ is a toolchain, not a replacement for the Next.js framework or Azure runtime. Do not keep Biome in parallel after the Vite+ migration is validated. Pin and verify the Vite+ toolchain in CI before removing the old checks.
+
+
+## Current repository blockers and tooling constraints
+
+- Read [docs/CURRENT-STATE-2026-11-04.md](docs/CURRENT-STATE-2026-11-04.md) before making infrastructure, database, CI, runtime or payment changes. The application uses PostgreSQL/Drizzle, but Terraform is still SQL Server/Azure SQL; issue #23 owns the reconciliation and data-preservation plan.
+- Docker is the only supported local dependency/runtime toolchain. Do not use or reintroduce Nix/Flake. The current repository still contains `flake.nix`, `scripts/verify-nix-parity.ts`, and Nix-dependent Terraform/Floci scripts; CI also performs Node/npm/Playwright setup on the hosted runner. These are outstanding M0 work, not an accepted alternate path. See issue #13.
+- The current Compose file starts PostgreSQL and Floci-AZ dependency containers, not the web/API applications. Do not claim it is a complete app startup until the Docker-only runner and local/CI parity are implemented and validated.
+- The current API runs through Azure Functions behind Static Web Apps. Terraform does not define an API Container App or API target port. Do not invent an API container/health-probe port from stale 7071/8080 notes; validate the real managed route (normally `/api/health`) on the deployed host.
+- Current payment source is Razorpay/RazorpayX. Dodo remains unimplemented and separately tracked by #22. Never publish Dodo routes, environment-variable names or LIVE instructions as working application behavior before the integration exists. Dodo's documented India minimum for UPI Collect/RuPay is ₹1.00; do not use ₹0.01.
