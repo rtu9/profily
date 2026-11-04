@@ -1,3 +1,5 @@
+> **SUPERSEDED HISTORICAL OPERATING PROFILE — not the current database decision.** Profily's accepted target is PostgreSQL + Supabase + Drizzle under issue #23. Terraform still provisions Azure SQL and emits a SQL Server connection string; that is a deployment mismatch to resolve, not approval to keep Azure SQL as the production target. See [CURRENT-STATE-2026-11-04.md](CURRENT-STATE-2026-11-04.md). The material below is retained only as historical context for the former Azure SQL free-offer design.
+
 # Azure SQL free-offer operating envelope
 
 This document is the production constraint for the application's database footprint. It is intentionally conservative: the production profile must remain within the Azure SQL Database free offer and must not silently fall through to paid compute.
