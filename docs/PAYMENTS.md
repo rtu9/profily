@@ -87,3 +87,16 @@ constants.
 - Timeout or ambiguous financial outcomes enter an operator-review state and are not automatically
   retried unless the provider lookup/idempotency contract makes that retry safe.
 - Historical provider attribution and financial records are immutable evidence.
+
+
+## Dodo is not an active provider
+
+The current source/payment UI implements Razorpay collection and RazorpayX verifier disbursement. Dodo is not currently instantiated by the API, has no active checkout route/webhook/configuration, and must not be treated as an alternate or fallback provider. Its proposed integration and approval/TEST/LIVE acceptance are tracked separately in [issue #22](https://github.com/imxade/profily/issues/22). Dodo must not be configured to make the existing Razorpay route work.
+
+### Dodo India minimums for the future integration
+
+Dodo's official documentation currently lists UPI Collect at ₹1.00, RuPay Credit at ₹1.00 and RuPay Debit at ₹1.00. Its general credit/debit card table separately lists a $0.50 minimum; the docs do not directly translate that into one INR minimum for every Indian-issued Visa/Mastercard method. For the future manual India test, prefer UPI Collect at ₹1.00 where available in the approved merchant's checkout; confirm the exact method/minimum in Dodo TEST mode first. UPI requires billing country `IN` and currency `INR`; non-Indian merchants must also enable Adaptive Currency. The documented TEST identifiers are `success@upi` and `failure@upi`.
+
+Never use ₹0.01. Do not initiate a LIVE transaction until Dodo approves Profily's disclosed marketing/outreach use case, the implementation and TEST-mode webhook/database flow pass, and the Owner approves the exact live product and amount. Only the Owner may initiate the real-money test.
+
+References: [Dodo India Payment Methods](https://docs.dodopayments.com/features/payment-methods/india), [Dodo Payment Methods](https://docs.dodopayments.com/features/payment-methods).
