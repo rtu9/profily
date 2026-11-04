@@ -1,6 +1,6 @@
 # Azure SQL free production profile
 
-> Historical profile retained for audit context. Current database access is Kysely and current deterministic validation uses Floci-managed SQL; see AZURE-SQL-FREE-OFFER.md and the accepted Kysely ADR.
+> **SUPERSEDED HISTORICAL PROFILE — do not use for current Profily deployment.** The current application DB target is PostgreSQL + Supabase + Drizzle under issue #23. Terraform still provisions Azure SQL, which is a tracked mismatch and must be reconciled; the old free-offer operating assumptions below are not the accepted target. See CURRENT-STATE-2026-11-04.md.
 
 This document defines the database operating envelope for the application's **free-forever production profile**. It is an architecture constraint, not a recommendation to silently fall through to paid capacity.
 
