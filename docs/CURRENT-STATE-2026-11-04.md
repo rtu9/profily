@@ -20,6 +20,8 @@ Therefore the older reported API port mismatch (7071 versus 8080) is not a real 
 
 Docker Compose currently defines PostgreSQL and Floci-AZ infrastructure services. It does not itself define the web app or API service. Do not describe `docker compose up` as starting the entire application until a supported app/runtime runner is actually included and validated.
 
+The accepted Docker-only development/CI requirement is also not fully implemented in current main. The tracked `.github/workflows/ci.yml` still installs Node.js on `ubuntu-latest`, runs `npm ci` on the hosted runner, and installs Playwright Chromium with `npx` on that runner; Compose supplies only the Postgres/Floci dependencies. In addition, `flake.nix`, `flake.lock`, `scripts/verify-nix-parity.ts`, and Nix-dependent helper paths remain tracked. `scripts/terraform.ts` requires a host Terraform executable and emits a Nix-shell-specific error; `scripts/provision-floci-terraform.ts` invokes `nix run .#floci-az-managed`; `docs/CI.md` previously documented Nix as the source of truth and is now corrected to describe these gaps. These are active M0 blockers under #13. Do not report Nix removal or full Docker local/CI parity as complete until the tracked files/scripts and host-tool dependencies are actually removed/replaced and a single Docker-based local/CI app runner is proven.
+
 ## Database decision versus deployed infrastructure
 
 The accepted Profily target is PostgreSQL + Supabase + Drizzle, tracked in [#23](https://github.com/imxade/profily/issues/23). Current application/local code reflects that decision:
@@ -67,7 +69,7 @@ No amount in this section authorizes or initiates a charge. Dodo merchant eligib
 
 ## Current issue map and required next actions
 
-1. **#13 — M0 validation/documentation:** reconcile active docs and operator commands with Docker-only local/CI execution; distinguish dependency containers from application startup; remove Nix instructions from active docs.
+1. **#13 — M0 validation/tooling:** remove tracked Nix files and Nix-dependent scripts; move Node/npm, Terraform, Playwright and required runtimes into pinned Docker containers/maintained container actions; make local and CI use the same Compose service graph and one application/test entry point. Current CI still uses host-installed Node/npm/Playwright, and Compose does not start web/API.
 2. **#23 — PostgreSQL/Drizzle deployment:** align Terraform, secret/config shape, migrations, managed Postgres connectivity and operational docs. Preserve existing data through an Owner-approved migration plan.
 3. **#20 — M7 release acceptance:** after #13/#23 reconciliation, re-baseline the exact source SHA and deployed web/API/database revisions, run the deployed health check and physical browser journey, and record a new Owner GO/NO-GO.
 4. **#12 — release command center:** remains open until the reopened gates above are revalidated and a current-candidate decision is recorded.
