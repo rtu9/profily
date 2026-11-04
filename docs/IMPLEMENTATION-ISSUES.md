@@ -13,6 +13,19 @@ The execution authority is [issue #12](https://github.com/imxade/profily/issues/
 |     6 | M6/8      | [#19 — scheduled multi-tenant automation](https://github.com/imxade/profily/issues/19)       | One global dispatcher, bounded queue workers, leases, fairness and Admin/Owner operations                                 |
 |     7 | M7/8      | [#20 — public beta release gate](https://github.com/imxade/profily/issues/20)                | Exact production provenance, real integration/browser acceptance, external provider/legal/Azure checks and human GO/NO-GO |
 
+## Current cross-cutting open gates (2026-11-04)
+
+The previous issue closures/receipts remain historical evidence for their recorded revisions. Current-main reconciliation reopened these issues:
+
+- [#12 — release command center](https://github.com/imxade/profily/issues/12): open until reopened gates and a current release decision are reconciled.
+- [#13 — M0 Docker/Floci validation foundation](https://github.com/imxade/profily/issues/13): open because active documentation still contains Nix/old SQL Server guidance and the current Compose file only starts infrastructure dependencies, not the application itself.
+- [#20 — M7 exact-candidate release acceptance](https://github.com/imxade/profily/issues/20): open until current source, infrastructure, database and deployed production candidate are aligned and revalidated.
+- [#23 — PostgreSQL/Supabase/Drizzle](https://github.com/imxade/profily/issues/23): open. The app and local Compose use PostgreSQL/Drizzle, while Terraform still provisions Azure SQL and emits SQL Server connection settings.
+- [#22 — Dodo integration](https://github.com/imxade/profily/issues/22): open and separate. Dodo is not in current runtime; current source uses Razorpay/RazorpayX. Dodo TEST/LIVE requirements are future work and do not count as current app functionality.
+- [#24 — adaptive profile gap collection](https://github.com/imxade/profily/issues/24): deferred product capability, outside the outreach-first release gate.
+
+See [CURRENT-STATE-2026-11-04.md](CURRENT-STATE-2026-11-04.md) for the evidence snapshot, Dodo India minimums, API route/port clarification and the exact database mismatch. Do not close #20 or #12 from a build/CI-only pass; re-run the actual deployed acceptance after the blockers are resolved.
+
 ## Execution rules
 
 - A later milestone does not start while its predecessor has unresolved blocking acceptance items.
