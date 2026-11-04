@@ -1,6 +1,6 @@
 # Phase 2 data-hardening audit — 2026-09-30
 
-> Historical audit snapshot. The accepted Kysely ADR and current completion plan supersede its Prisma implementation inventory.
+> Historical audit snapshot. It predates the PostgreSQL/Drizzle application database decision in #23 and is not a current implementation inventory. Retain only as historical context; use CURRENT-STATE-2026-11-04.md and current source.
 
 This audit records the next deterministic production-hardening work after the validated CI/CD and Azure SQL operating-envelope increments. It is an implementation inventory, not a claim of live Azure or payment-provider validation.
 
