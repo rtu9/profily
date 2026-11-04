@@ -17,13 +17,13 @@ Validate with Zod at boundaries. Reject invalid/missing required settings. Do no
 
 ## Existing deployment environment
 
-The tracked .env.example is the source of variable names supported by current code. It currently covers app identity/branding, APP_MODE, origins/CORS, Better Auth and Google identity OAuth, secrets/encryption, DATABASE_URL, Azure Storage/Floci endpoints, queues, AgentOrbit gateway settings, worker controls, Azure deployment inputs and optional public contact/theme values.
+The tracked .env.example is a template, not proof every value is consumed by current code. The application database package currently reads a PostgreSQL DSN through Drizzle/pg. However, infra/terraform still emits a SQL Server DATABASE_URL and SQL Server admin settings; those values are incompatible with the current application driver and must not be used as the app DATABASE_URL. Reconcile this under #23 before a production deployment. The template also contains historical Azure SQL inputs that remain until the IaC migration is complete.
 
 Inspect actual readers before changing variables. Do not claim a planned variable is implemented merely because it is documented. Keep .env.example synchronized only with variables current code actually consumes. Public NEXT_PUBLIC variables must never contain secrets.
 
 ## Deployment and secret settings
 
-Current environment examples include APP_NAME, APP_TAGLINE, APP_SLUG, RESOURCE_PREFIX, APP_COOKIE_PREFIX, APP_ORIGIN, BETTER_AUTH_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI, BETTER_AUTH_SECRET, OWNER_GOOGLE_EMAIL, DATA_ENCRYPTION_KEY, DATABASE_URL, AZURE_STORAGE_CONNECTION_STRING, queue/function endpoints, AGENTORBIT_BASE_URL, AGENTORBIT_API_KEY, AGENTORBIT_MODEL and Azure resource inputs.
+Current environment examples include APP_NAME, APP_TAGLINE, APP_SLUG, RESOURCE_PREFIX, APP_COOKIE_PREFIX, APP_ORIGIN, BETTER_AUTH_URL, GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET, GOOGLE_REDIRECT_URI, BETTER_AUTH_SECRET, OWNER_GOOGLE_EMAIL, DATA_ENCRYPTION_KEY, PostgreSQL DATABASE_URL, AZURE_STORAGE_CONNECTION_STRING, queue/Functions endpoints, AGENTORBIT_BASE_URL, AGENTORBIT_API_KEY, AGENTORBIT_MODEL and Azure resource inputs. Dodo variables are not read by the current source; do not create or configure DODO_PAYMENTS_* values until the provider integration in #22 is implemented with one validated schema.
 
 Gmail refresh tokens and third-party integration credentials are user/provider data, not global env values. Store them encrypted in the database/owner integration store. Normal reads expose masked status only.
 
@@ -81,3 +81,8 @@ Missing or invalid required credentials are fatal to the dependent capability. N
 ## CI-only synthetic configuration
 
 Only automated CI may receive dummy accounts, dummy databases, synthetic fixtures or fake provider adapters. Production builds/configuration must reject test adapter selection. Local/manual and production environments require real configured services and authorized accounts; never seed demo data or silently substitute an emulator.
+
+
+## Database/runtime reconciliation
+
+`packages/db` currently uses Drizzle's PostgreSQL driver. `docker-compose.yml` provides PostgreSQL for local integration. Terraform still creates Azure SQL and emits a SQL Server connection string. Do not mix those configurations. The #23 closure gate must align Terraform, managed PostgreSQL, runtime and migration URLs, pooler behavior, backups and deployed connectivity. See [CURRENT-STATE-2026-11-04.md](CURRENT-STATE-2026-11-04.md).
