@@ -45,7 +45,7 @@ For docs-only work, validate references and report that application tests were n
 ## Implementation reference and validation authority
 
 - [AgentOrbit Mailer reference](OUTREACH-AUTOMATION.md#implementation-reference-agentorbit-mailer) — concrete source patterns plus explicit incompatibilities to avoid.
-- [Validation strategy](VALIDATION-STRATEGY.md) — mandatory dummy DB/accounts and physical browser evidence.
+- [Validation strategy](VALIDATION-STRATEGY.md) — synthetic/dummy data and fake providers are CI-only; local/manual physical browser validation uses real authorized accounts and integrations; production acceptance uses the actual deployment.
 - [Ordered implementation issues](IMPLEMENTATION-ISSUES.md) — milestone-by-milestone issue sequence and closure evidence.
 
 ## UI design authority
