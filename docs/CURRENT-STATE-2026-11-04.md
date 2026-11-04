@@ -1,12 +1,24 @@
 # Current engineering state — 2026-11-04
 
 **Application/source baseline inspected:** `c76a36608165d42f7c0d4301cc6207e785a3e109` (2026-11-03; the app/runtime files discussed below were inspected at this source revision).  
-**Documentation/issue reconciliation head:** `ab68023e5980c448096d60b9e9425c4adc7d34ed` (2026-11-04; docs-only changes, no application code changes).  
+**Earlier documentation/issue reconciliation commit:** `2a3aec24d0c0eff4c5a4e25653b55ceffceb2ff0` (2026-11-04; docs-only, no application code changes). Follow-up documentation-only commits further clarified the validation split and README/roadmap; inspect current `main` for the latest documentation revision.  
 **Purpose:** Reconcile the accepted outreach-first product direction with the actual source, Docker configuration, Terraform and active provider integrations. This is a repository inspection, not a production certification.
 
 ## Product and release scope
 
 Profily's initial public product remains generic, personalized, Gmail-connected outreach. The first public experience is connect Google, authorize Gmail send access, configure reusable Markdown context, preview, explicitly enable automation and inspect activity. Broader candidate, recruiter, verification and job-application modules remain preserved for staged future rollout. No public paid plan/pricing is part of the initial free outreach release.
+
+### Validation environment rule
+
+The Owner clarified that synthetic/dummy users, seeded records, disposable dummy databases and fake provider adapters are permitted **only in automated CI**.
+
+- Local/manual physical browser validation uses the real Google account already authorized in Chrome, real Better Auth Google sign-in, the actual Gmail account and `gmail.send` grant, and real authorized provider credentials. Do not seed a dummy profile, use a demo account, or silently switch to fake providers outside CI.
+- Local PostgreSQL may start empty in Docker. Create the operator/QA identity through the real signup/onboarding flow; use real authorized data rather than fixtures.
+- Any real Gmail send check requires explicit human approval and must go only to a mailbox controlled by the operator for QA. Never send to cold contacts/prospects during validation.
+- Production acceptance uses the actual deployment and real persisted production data/integrations. Mutations require explicit Owner approval, narrow scope and a cleanup/reconciliation plan.
+- CI alone uses synthetic fixtures, dummy accounts/databases and fake adapters. CI evidence is never promoted as local-manual or production evidence.
+
+See [docs/VALIDATION-STRATEGY.md](VALIDATION-STRATEGY.md) and [#12](https://github.com/imxade/profily/issues/12). No fallback or demo-success path is allowed in any environment.
 
 The earlier M0–M7 receipts remain historical evidence for the revisions and deployment they recorded. The release command center [#12](https://github.com/imxade/profily/issues/12), M0 documentation/runtime gate [#13](https://github.com/imxade/profily/issues/13) and M7 exact-candidate release gate [#20](https://github.com/imxade/profily/issues/20) were reopened on 2026-11-04 after current-main reconciliation found unresolved source/documentation/deployment inconsistencies. This does not erase completed milestone work; it requires a new current-head acceptance pass.
 
