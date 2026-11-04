@@ -1,32 +1,59 @@
 # Deployment and operations
 
-## Production target
+**Current-state reference:** [CURRENT-STATE-2026-11-04.md](CURRENT-STATE-2026-11-04.md). This document records the inspected runtime boundary and the outstanding deployment mismatch; it is not a production certification.
 
-The free-only target is Azure Static Web Apps Free for `apps/web/out`, Floci-hosted Azure Functions for deterministic integration validation, and Azure SQL's eligible free offer for the system of record. Storage/queues are created from Terraform only when the optional browser worker is enabled. Browser automation remains a bounded replaceable worker capability; the free-only profile must not add an idle paid service merely to claim it is deployed. `AUTO_APPLY_SUPPORT_ENABLED=false` is the honest default and creates no worker, Storage Account, or queue resources.
+## Application runtime and API boundary
 
-The deployed API boundary is the managed Functions application. Do not run `next dev`, a custom Node API server, or a direct source-level API bridge as production evidence. CI builds the API, packages `apps/api/dist/src`, deploys a wildcard HTTP Function through Floci, and exercises the built static export through `scripts/serve-swa-static.ts`.
+- `apps/web` is a Next.js static export deployed to Azure Static Web Apps.
+- `apps/api` registers Azure Functions HTTP handlers. The health handler is registered at the Functions route `health`, exposed through the Static Web Apps API path (normally `/api/health`).
+- `apps/api/package.json` intentionally rejects a standalone `npm start`; this is not a direct Node HTTP server.
+- Current Terraform does not define an API Container App, API ingress, API `target_port` or API health probe. It optionally defines an event-triggered Container Apps worker **job**.
+- Consequently, the previously circulated API container port values 7071 and 8080 do not describe a current production API container. Do not add a port override or health probe based on those stale instructions. Verify the deployed route through the actual public Static Web Apps hostname and record the HTTP result.
 
-The generated package can also be projected into the Azure Static Web Apps managed-Functions layout: set the tool-only `FUNCTION_PACKAGE_OUTPUT_DIR` to an ignored temporary directory while running `npm run deploy:floci-functions`, then pass that directory as the SWA CLI `--api-location`. The output contains `host.json` and an `http/` function directory for SWA discovery, while retaining the same built wildcard handler and dependencies used by Floci. It contains no secrets or Terraform state.
+Static Web Apps hosting does not automatically provide arbitrary Next.js server runtime or a general scheduler. Keep server-only work in the Functions/worker boundaries actually deployed and validated.
 
-## Local Floci validation
+## Database deployment blocker
 
-Set the required identity, Floci endpoint, storage, Better Auth secret, and SQL values in an untracked `.env`. Enter the Nix development shell and start Floci AZ through the pinned `floci-az-managed` launcher with Functions enabled and the managed SQL data plane. Then run migrations, build the workspaces/static export, package Functions, and run the Floci E2E command. The command must stop when Floci, SQL, or required environment values are unavailable; do not substitute a standalone MSSQL container or a mock Functions host.
+The application database target is PostgreSQL + Drizzle, as selected in [#23](https://github.com/imxade/profily/issues/23):
 
-```sh
-npm ci
-npm run db:migrate
-npm run build
-npm run test:e2e:floci
-```
+- `packages/db/src/database.ts` uses `drizzle-orm/node-postgres` and `pg`.
+- `packages/db/drizzle.config.ts` sets the PostgreSQL dialect.
+- Local `docker-compose.yml` defines PostgreSQL.
 
-The CI workflow is the canonical reproducible recipe because the pinned Nix launcher creates the Floci runtime network, provisions Floci-managed SQL through Terraform, applies checked-in Kysely migrations, and records one-day evidence artifacts.
+However, `infra/terraform/main.tf` still provisions Azure SQL (`azurerm_mssql_server` and a Microsoft.Sql database), and Terraform outputs a SQL Server-style `DATABASE_URL`. This is not compatible with the current PostgreSQL driver and is a release blocker. The accepted managed target is Supabase PostgreSQL; do not point the PostgreSQL application at a SQL Server connection string.
+
+Before deploying a new release candidate:
+
+1. Inventory whether the existing SQL Server target contains authoritative data. Preserve it until an Owner-approved migration/cutover plan exists.
+2. Align Terraform, deployment environment variables, secrets, runtime connection pooling and Drizzle migrations with the approved managed PostgreSQL service.
+3. Verify the actual Azure Functions-to-PostgreSQL network connection, migrations, transaction behavior and backup/restore path against a non-production managed database.
+4. Record the exact API deployment revision and database/migration identity. A local PostgreSQL or Floci pass does not prove a real Supabase connection.
+
+Track implementation and acceptance in [#23](https://github.com/imxade/profily/issues/23). Until the IaC/runtime mismatch is closed, do not call the current-main deployment production-ready.
+
+## Docker and Floci-AZ local/CI boundary
+
+Docker Compose currently defines the PostgreSQL and Floci-AZ dependency services. It does **not** define the Next.js web app or Azure Functions application process. Do not describe `docker compose up` alone as starting the complete application.
+
+- Use Docker/Compose for local infrastructure dependencies. Do not use Nix, `flake.nix`, `nix develop`, or the old `floci-az-managed` Nix launcher.
+- Floci-AZ is an emulator boundary for the Azure Functions/Storage behavior it actually supports. It is not live Azure, a hosted Supabase instance, or proof of cloud networking.
+- CI and local validation must converge on the same pinned container versions, service topology, health checks and commands. The currently reopened [#13](https://github.com/imxade/profily/issues/13) owns completion of the Docker-only application/test runner and documentation contract.
+- Do not introduce a host-installed service or silently replace unavailable Floci behavior with a fake success path.
+
+Only document executable Docker commands after verifying them against the current scripts and Compose files. Application build commands, browser execution and local integration tests must use the supported Docker-based entry point once #13's outstanding parity work is complete.
 
 ## Azure release flow
 
-Review the Terraform plan for free-only resource types and SKUs, confirm the subscription/tenant, configure secrets through Azure/GitHub/provider secret stores, apply migrations to the real SQL target, deploy the static artifact and Functions package, and validate health/readiness from the public hostname. Never write credentials or Terraform state to the repository.
+Use reviewed IaC and an authenticated operator session. Confirm the intended subscription/tenant before applying changes. Do not commit secrets, Terraform state or generated secret-bearing deployment output.
 
-The custom hostname is a Terraform input named `AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN`. Production deployment requires it, creates the `azurerm_static_web_app_custom_domain` binding with DNS-TXT validation, and leaves the validation token for the operator. Use the Azure CLI/browser to retrieve Azure's current DNS/TLS validation values, and save the exact operator instructions in a separate untracked Markdown file. Do not invent DNS records or mark the custom-domain gate complete without the real Azure response.
+The current Terraform includes a Static Web App custom-domain input `AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN`. The DNS TXT validation token must be taken from the actual Azure response; never invent DNS records or mark the domain ready from configuration alone.
+
+After the PostgreSQL infrastructure mismatch is resolved, deploy the static artifact and managed Functions package, apply reviewed Drizzle migrations using the migration connection, and validate `/api/health`, authenticated application journeys and persisted state on the exact deployment revision.
 
 ## External prerequisites
 
-Google consent/approval, Razorpay/RazorpayX account capabilities, AgentOrbit credentials, Azure subscription quota/free-offer eligibility, and DNS ownership are external gates. Documentation and Floci tests do not prove those account-level conditions.
+Google OAuth consent/approval, Gmail authorization and controlled-recipient test sends, AgentOrbit credentials/quotas, Azure subscription eligibility, managed PostgreSQL service limits/networking/backups, DNS ownership and any future payment-provider approvals remain distinct external gates. Docs and Floci tests do not prove account-level or live-provider conditions.
+
+## Current payment boundary
+
+The current source implements Razorpay collection and RazorpayX verifier payouts. Dodo is not implemented in the current API/UI runtime. See [PAYMENTS.md](PAYMENTS.md) and [#22](https://github.com/imxade/profily/issues/22) before acting on any Dodo assumptions. Dodo's future India manual test must not use ₹0.01; the documented UPI Collect and RuPay minimum is ₹1.00, subject to confirmation in the approved merchant's TEST checkout.
