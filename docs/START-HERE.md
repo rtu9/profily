@@ -9,11 +9,12 @@ This is the current documentation authority map for Profily.
 3. ADR-2026-11-03-OUTREACH-FIRST-LAUNCH.md — accepted product direction.
 4. PRODUCT-STRATEGY.md — public positioning, UX, tiers and rollout scope.
 5. OUTREACH-AUTOMATION.md — Gmail, prompt, research, quotas, send ledger and anti-abuse.
-6. ARCHITECTURE.md — current deployment boundary and target execution.
-7. CONFIGURATION.md — environment/owner-setting authority.
-8. SECURITY-PRIVACY.md and NO-FALLBACKS.md — trust, privacy and truthful failure behavior.
-9. COST-AND-SCALE.md — provider cost, scheduling and capacity assumptions.
-10. ROADMAP.md — staged implementation checklist.
+6. CURRENT-STATE-2026-11-04.md — source-backed snapshot of current runtime, deployment mismatches and open release gates.
+7. ARCHITECTURE.md — intended application boundary and actual implementation notes.
+8. CONFIGURATION.md — environment/owner-setting authority.
+9. SECURITY-PRIVACY.md and NO-FALLBACKS.md — trust, privacy and truthful failure behavior.
+10. COST-AND-SCALE.md — provider cost, scheduling and capacity assumptions.
+11. ROADMAP.md — staged implementation checklist.
 
 Latest explicit user instructions win. Accepted ADRs define decisions. Source and executed evidence determine what is implemented.
 
@@ -25,7 +26,11 @@ Proposed Free defaults: two research sessions and three automated sends per user
 
 ## Architecture
 
-Current application: Next.js static export + Node.js Azure Functions HTTP API + Azure SQL/Kysely + existing queue/integration packages + AI port/AgentOrbit adapter. Preserve this boundary unless a new ADR proves a supported and beneficial change. Static Web Apps managed HTTP APIs must not be assumed to provide timer triggers or arbitrary Next.js server runtime.
+Current source: Next.js static export + Azure Functions HTTP handlers + PostgreSQL/Drizzle data access + existing queue/integration packages + AI port/AgentOrbit adapter. Current local Compose also defines PostgreSQL and Floci-AZ. **Deployment mismatch:** Terraform still provisions Azure SQL and returns a SQL Server connection string; this does not match the PostgreSQL application driver. Track resolution in [#23](https://github.com/imxade/profily/issues/23) before claiming a deployable production candidate. The API is hosted through the Static Web Apps managed Functions route; Terraform does not define a separate API Container App or API target port. Do not follow old 7071/8080 container instructions. Static Web Apps managed HTTP APIs must not be assumed to provide timer triggers or arbitrary Next.js server runtime.
+
+## Current release blockers
+
+The release command center [#12](https://github.com/imxade/profily/issues/12), M0 [#13](https://github.com/imxade/profily/issues/13), and M7 [#20](https://github.com/imxade/profily/issues/20) are open again for current-main reconciliation. Preserve prior receipts as historical evidence for their recorded revisions. Dodo remains unimplemented and tracked separately in [#22](https://github.com/imxade/profily/issues/22); current payment code is Razorpay/RazorpayX. See the current-state snapshot for exact details.
 
 ## Historical records
 
