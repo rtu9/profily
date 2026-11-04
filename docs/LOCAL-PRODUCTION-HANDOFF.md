@@ -1,3 +1,7 @@
+> **SUPERSEDED — do not use as an active handoff.** This file records the 2026-10-07 Azure SQL/Kysely/Nix state. The active architecture and release blockers have since changed. Read [START-HERE.md](START-HERE.md), [CURRENT-STATE-2026-11-04.md](CURRENT-STATE-2026-11-04.md), [DEPLOYMENT.md](DEPLOYMENT.md), and the current [ROADMAP.md](ROADMAP.md). The application code now uses PostgreSQL/Drizzle while Terraform still provisions Azure SQL; #23 owns that blocker. Do not follow the old Nix/Floci launcher commands, SQL Server migration statements, or historical deployment GO claims.
+
+---
+
 # Local production-readiness handoff
 
 Date: 2026-10-07
