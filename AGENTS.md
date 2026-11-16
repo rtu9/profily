@@ -36,10 +36,17 @@ Preserve the current monorepo and application boundaries unless an accepted ADR 
 - PostgreSQL is the accepted system-of-record target; application data access and checked-in migrations use Drizzle ORM/Drizzle Kit. Current Terraform still provisions Azure SQL and emits a SQL Server connection string, which is an open blocker under issue #23. Do not pair that SQL Server URL with the PostgreSQL driver or claim production DB deployment is ready.
 - Azure Queue and apps/worker are bounded optional capabilities, not permission to create always-on services.
 - The existing application AI port and AgentOrbit adapter are reused. Do not spread provider SDK calls through domain code.
-- Existing Razorpay/RazorpayX modules and financial history remain safe, but payment/payout experiences are not part of the initial Free outreach launch.
+- **Current payment decision (2026-11-17): Dodo Payments is the only permitted future customer-payment intake/refund provider. No payout, disbursement, split-payment, marketplace-money-forwarding or Razorpay/RazorpayX production transaction is permitted.** Keep earlier provider records and code needed for historical reconciliation isolated; do not expose or invoke prior payment/payout routes. Do not activate Dodo checkout before written merchant approval for the accurately disclosed outreach product, Owner-approved offer/terms, and sandbox acceptance. Public Free launch has no checkout/pricing/upsell.
 - Floci is deterministic integration evidence, not live Azure/provider evidence.
 
 Do not add a second frontend, permanent API server, Redis, another database, microservice fleet or scheduler platform without measured need and an accepted ADR. A Next.js server-runtime migration must prove the hosting platform supports it. The current static export cannot run server-only routes by assumption.
+
+## Payment safety and release scope
+
+- The original hiring/verification finance functionality is deferred. Preserve historical financial data and migration/audit evidence, but active application entrypoints must fail closed for obsolete providers and all provider payouts. Remove or disable reachable legacy billing, integration-credential, verification-checkout and payout routes before deploying a production candidate.
+- Implement Dodo collection behind the existing server-side payment port only if Owner authorizes a defined digital offer. Use mode-separated credentials and hosted checkout, verified raw-body webhooks, atomic idempotency, amount/currency/product/customer reconciliation, refunds and explicit unknown states. Browser redirects never grant entitlements.
+- Dodo is Merchant of Record, not a third-party verifier or partner disbursement mechanism. Merchant acceptance of marketing/outreach products must be confirmed in writing; no alternate provider fallback if declined.
+- A genuine LIVE financial transaction or refund requires explicit Owner authorization and direct human action; agents can prepare and validate TEST mode only. Keep public billing disabled until that approval.
 
 ## Identity, Gmail and tenant authority
 
