@@ -40,3 +40,7 @@ The owner wants Profily to be the public product, initially presenting personali
 Simplify public UI to outreach even though older routes/modules remain. Documentation and agent authority must prevent older hiring-platform prompts from exposing deferred modules.
 
 The first implementation increment must inspect current OAuth, identity, encryption, database migrations, queues and AI ports. Add only the minimum Gmail connection, prompt, job, quota and send-ledger behavior required for launch.
+
+## Payment scope amendment — 2026-11-17 (supersedes earlier payment statements)
+
+The Owner has selected **Dodo-only incoming payment intake/refunds** for a potential future Owner-approved paid digital offer. The application must not initiate any outgoing payout, split, transfer or marketplace disbursement. The initial outreach-first public Free product still has no checkout, paid plan or upsell. Former Razorpay/RazorpayX handlers and records are legacy-only and must not be executable in the deployable Functions API. Dodo merchant acceptance for the accurately disclosed outreach use case, account verification, approved offer, hosted checkout, signed webhook, PostgreSQL reconciliation and isolated TEST-mode acceptance are open gates. No agent may execute a LIVE financial transaction. Read [ADR-2026-11-17-DODO-INTAKE-ONLY.md](ADR-2026-11-17-DODO-INTAKE-ONLY.md) and issue #22. Historical hiring-marketplace financial plans are not revived by this amendment.
