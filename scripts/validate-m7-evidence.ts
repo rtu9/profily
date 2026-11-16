@@ -120,7 +120,7 @@ async function run() {
       where: { identityId: operator.id },
       update: {
         instructionsMarkdown:
-          "# Executive Outreach\n\nHi {{NAME}},\n\nReaching out from Profily.\n\nBest,\nOperator",
+          "# Executive Outreach\n\nHi {{NAME}},\n\nReaching out about your work.\n\nBest,\nOperator",
         contextText: "Autonomous outreach with verified public contact evidence.",
         timezone: "America/New_York",
         version: 1,
@@ -129,7 +129,7 @@ async function run() {
       create: {
         identityId: operator.id,
         instructionsMarkdown:
-          "# Executive Outreach\n\nHi {{NAME}},\n\nReaching out from Profily.\n\nBest,\nOperator",
+          "# Executive Outreach\n\nHi {{NAME}},\n\nReaching out about your work.\n\nBest,\nOperator",
         contextText: "Autonomous outreach with verified public contact evidence.",
         timezone: "America/New_York",
         version: 1,
