@@ -163,6 +163,14 @@ requireText("apps/web/src/components/feedback-actions.tsx", [
 requireText("apps/web/src/app/candidate/page.tsx", ['api<Dashboard>("candidate/dashboard")']);
 requireText("apps/web/src/app/recruiter/page.tsx", ["recruiter/candidates"]);
 
+// Reject accidental re-exposure of historical payment, verification, or payout APIs.
+const activeFunctionsEntry = readFileSync(join(root, "apps/api/src/index.ts"), "utf8");
+for (const inactiveModule of ["billing","verifications","admin-commercial","admin-verifier-payouts","admin-verification-commercial","admin-verification-refunds"]) {
+  if (activeFunctionsEntry.includes(`import "./functions/${inactiveModule}.js"`)) {
+    failures.push(`Deferred financial route registered in active Functions API: ${inactiveModule}`);
+  }
+}
+
 requireText("apps/api/package.json", [
   '"@better-auth/drizzle-adapter": "1.7.7"',
   '"better-auth": "1.7.7"',
