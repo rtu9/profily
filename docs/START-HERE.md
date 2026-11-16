@@ -6,15 +6,16 @@ This is the current documentation authority map for Profily.
 
 1. ../AGENTS.md — repository-specific agent rules.
 2. ../UNIVERSAL-AGENTIC-ENGINEERING-PLAYBOOK.md — universal engineering, security, evidence and configuration standards.
-3. ADR-2026-11-03-OUTREACH-FIRST-LAUNCH.md — accepted product direction.
-4. PRODUCT-STRATEGY.md — public positioning, UX, tiers and rollout scope.
-5. OUTREACH-AUTOMATION.md — Gmail, prompt, research, quotas, send ledger and anti-abuse.
-6. CURRENT-STATE-2026-11-04.md — source-backed snapshot of current runtime, deployment mismatches and open release gates.
-7. ARCHITECTURE.md — intended application boundary and actual implementation notes.
-8. CONFIGURATION.md — environment/owner-setting authority.
-9. SECURITY-PRIVACY.md and NO-FALLBACKS.md — trust, privacy and truthful failure behavior.
-10. COST-AND-SCALE.md — provider cost, scheduling and capacity assumptions.
-11. ROADMAP.md — staged implementation checklist.
+3. ADR-2026-11-03-OUTREACH-FIRST-LAUNCH.md — accepted outreach-first product direction.
+4. ADR-2026-11-17-DODO-INTAKE-ONLY.md — **latest binding payment decision: Dodo-only intake, zero payouts; not yet implemented/approved.**
+5. PRODUCT-STRATEGY.md — public positioning, UX, tiers and rollout scope.
+6. OUTREACH-AUTOMATION.md — Gmail, prompt, research, quotas, send ledger and anti-abuse.
+7. CURRENT-STATE-2026-11-04.md — source-backed snapshot of current runtime, deployment mismatches and open release gates.
+8. ARCHITECTURE.md — intended application boundary and actual implementation notes.
+9. CONFIGURATION.md — environment/owner-setting authority.
+10. SECURITY-PRIVACY.md and NO-FALLBACKS.md — trust, privacy and truthful failure behavior.
+11. COST-AND-SCALE.md — provider cost, scheduling and capacity assumptions.
+12. ROADMAP.md — staged implementation checklist.
 
 Latest explicit user instructions win. Accepted ADRs define decisions. Source and executed evidence determine what is implemented.
 
@@ -30,7 +31,7 @@ Current source: Next.js static export + Azure Functions HTTP handlers + PostgreS
 
 ## Current release blockers
 
-The release command center [#12](https://github.com/imxade/profily/issues/12), M0 [#13](https://github.com/imxade/profily/issues/13), and M7 [#20](https://github.com/imxade/profily/issues/20) are open again for current-main reconciliation. Preserve prior receipts as historical evidence for their recorded revisions. Dodo remains unimplemented and tracked separately in [#22](https://github.com/imxade/profily/issues/22); current payment code is Razorpay/RazorpayX. See the current-state snapshot for exact details.
+The release command center [#12](https://github.com/imxade/profily/issues/12), M0 [#13](https://github.com/imxade/profily/issues/13), and M7 [#20](https://github.com/imxade/profily/issues/20) are open again for current-main reconciliation. Preserve prior receipts as historical evidence for their recorded revisions. Dodo intake is the only approved future payment provider, **but is not implemented or approved by Dodo yet**. Legacy Razorpay/RazorpayX handlers remain in historical source while the active Functions registration intentionally excludes them; no payout or public checkout is permitted. Follow [the latest payment ADR](ADR-2026-11-17-DODO-INTAKE-ONLY.md) and [#22](https://github.com/imxade/profily/issues/22), not historical payment/payout instructions. See the current-state snapshot for pre-decision observations.
 
 ## Historical records
 
