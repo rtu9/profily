@@ -1,3 +1,7 @@
+> **SUPERSEDED payment architecture (2026-11-17):** The sections below describe historical Razorpay intake and RazorpayX disbursements. They are **not** current feature authorization, and their HTTP handlers are excluded from the active Free outreach Functions registry. Dodo Payments is the only selected future customer intake/refund provider; payout/disbursement functionality is out of scope. No public billing until separately Owner-authorized and approved by Dodo. See [ADR-2026-11-17-DODO-INTAKE-ONLY.md](ADR-2026-11-17-DODO-INTAKE-ONLY.md), [issue #22](https://github.com/imxade/profily/issues/22) and [issue #12](https://github.com/imxade/profily/issues/12). Preserve historical records and reconcile outstanding provider events before any final shutdown.
+
+---
+
 # Payments and provider boundaries
 
 Razorpay is the provider boundary for requester/customer collection. RazorpayX is the independent
