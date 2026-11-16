@@ -7,15 +7,13 @@ import "./functions/outreach-scheduler.js";
 import "./functions/auth.js";
 import "./functions/profile.js";
 import "./functions/product.js";
-import "./functions/billing.js";
-import "./functions/verifications.js";
 
-import "./functions/admin-commercial.js";
-import "./functions/admin-verifier-payouts.js";
 
-import "./functions/admin-verification-commercial.js";
 
-import "./functions/admin-verification-refunds.js";
 
 import "./functions/admin-moderation.js";
 import "./functions/admin-schema.js";
+
+// Billing and legacy verification/payout handlers remain in source for historical
+// reconciliation, but are not registered in the active Free outreach API.
+// Re-enable only the new Dodo intake boundary after the release gates pass.
