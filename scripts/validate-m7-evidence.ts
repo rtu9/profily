@@ -1,7 +1,7 @@
 import "dotenv/config";
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdirSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { IdentityRepository, OutreachRepository, getDatabase } from "@app/db";
 import {
@@ -17,13 +17,7 @@ import { createTestSessionCookie } from "../tests/support/auth-fixture.js";
 const SWA_PORT = 3000;
 const BASE_URL = `http://127.0.0.1:${SWA_PORT}`;
 const ARTIFACTS_DIR = join(process.cwd(), "artifacts/m7-evidence");
-const APP_DATA_ARTIFACT_DIR =
-  "/home/x/.gemini/antigravity-cli/brain/c6f65588-704c-42d7-bf68-4fd097a7f5c3";
-
 mkdirSync(ARTIFACTS_DIR, { recursive: true });
-if (existsSync(APP_DATA_ARTIFACT_DIR)) {
-  mkdirSync(join(APP_DATA_ARTIFACT_DIR, "m7-evidence"), { recursive: true });
-}
 
 async function waitForServer(url: string, timeoutMs = 35000): Promise<void> {
   const start = Date.now();
@@ -40,10 +34,6 @@ async function waitForServer(url: string, timeoutMs = 35000): Promise<void> {
 async function saveScreenshot(page: import("@playwright/test").Page, filename: string) {
   const localPath = join(ARTIFACTS_DIR, filename);
   await page.screenshot({ path: localPath, fullPage: true });
-  if (existsSync(APP_DATA_ARTIFACT_DIR)) {
-    const appDataPath = join(APP_DATA_ARTIFACT_DIR, "m7-evidence", filename);
-    await page.screenshot({ path: appDataPath, fullPage: true });
-  }
   console.log(`[m7-evidence] Saved screenshot: ${filename}`);
 }
 
@@ -381,12 +371,6 @@ async function run() {
     };
 
     writeFileSync(join(ARTIFACTS_DIR, "m7-receipt.json"), JSON.stringify(receipt, null, 2));
-    if (existsSync(APP_DATA_ARTIFACT_DIR)) {
-      writeFileSync(
-        join(APP_DATA_ARTIFACT_DIR, "m7-evidence", "m7-receipt.json"),
-        JSON.stringify(receipt, null, 2),
-      );
-    }
     console.log(
       "[m7-evidence] Successfully generated M7 pre-launch verification evidence receipt!",
     );
