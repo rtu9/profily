@@ -238,8 +238,6 @@ function functionEnvironment(): Record<string, string> {
     "GOOGLE_CLIENT_SECRET",
     "GOOGLE_REDIRECT_URI",
     "AUTO_APPLY_SUPPORT_ENABLED",
-    "RAZORPAY_API_BASE_URL",
-    "RAZORPAYX_API_BASE_URL",
     "AGENTORBIT_BASE_URL",
     "AGENTORBIT_API_KEY",
     "AGENTORBIT_MODEL",
