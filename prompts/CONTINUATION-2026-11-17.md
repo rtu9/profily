@@ -1,0 +1,26 @@
+# Profily continuation — 2026-11-17
+
+## Latest user deployment direction
+
+Neon is the preferred managed PostgreSQL provider; attempt authorized account onboarding before falling back to Azure PostgreSQL if Neon cannot be made usable. Prefer Azure Static Web Apps for the frontend and serverless HTTP/timer functions when required and compatible with the free allowance. Environment variables hold deployment/provider configuration and secrets; never embed credentials in source. Existing owner-managed runtime policy remains separate from credentials. Verify free-tier availability and limits before provisioning; do not assume a service is free forever.
+
+This supersedes the earlier immediate Kubernetes migration request. Track a later Kubernetes-only migration using Flux CD, CloudNativePG and required controllers as an issue. The intended future path has no Docker daemon, Terraform or Crossplane dependency. The latest user permits the current Floci AZ local/CI/VPS direction while that migration is deferred. Floci parity is an intent: verify each supported API and runtime, and record missing behavior. Floci does not implement SWA; investigate a container-hosted static application boundary for VPS instead of claiming SWA emulation. Do not call that production-ready without security, durability and operational validation.
+
+## Work order and scope
+
+Complete Profily first, then Follower Gainer, then Gatherlane. Do not modify Lumenwild or projects_idea. Profily launches outreach first; job-portal automation remains hidden and idle workers should scale to zero. Background verification is deferred to authorized checkers and badges (issue #29), not a marketplace. Keep Dodo intake TEST validation separate from live money; no payouts. Use DaisyUI theme tokens and minimal responsive layout. No GitHub Actions validation: quota exhausted. Push focused commits after relevant local checks; do not claim passing live-provider acceptance from mocks.
+
+## Current local evidence
+
+- Local PostgreSQL 17 initialized from verified Debian packages outside the repository; Drizzle migrations passed. This is adapter/contract testing, not Floci or production parity evidence.
+- Monorepo build and typecheck, lint, repository contract check passed during this increment.
+- Domain tests: 63 passed; integration tests: 29 passed.
+- Database-backed contracts: 44 passed, 4 failed because Azure Queue storage configuration/service is absent. A force-exit runner option was used after tests because connection pools keep test processes open; it does not make failed tests pass.
+- Scheduler credential regression: 1 passed; HTTP error privacy regressions: 4 passed.
+- Static-artifact Chromium first-visit checks: desktop and mobile passed, with no horizontal overflow. This is not authenticated OAuth or backend end-to-end acceptance.
+- UI changes remove role selection from initial outreach onboarding, distinguish sign-in from Gmail authorization, remove invented preview contacts, and remove fixed UI quota claims.
+- Security changes require a server-to-server bearer credential on dispatcher/worker HTTP entry points and remove raw exception contents from HTTP error logging.
+
+## Outstanding release gates
+
+Real Google OAuth/Gmail consent, Gemini/provider access, Azure queue and timer runtime, durable-worker execution, Neon production database and migration, Dodo merchant/test configuration and TEST checkout/webhook acceptance, authenticated browser journey, deployment validation and full security review remain incomplete. AI Studio through the stored Browserless profile redirected to Google account selection; no Gemini key was obtained. Never record account identifiers, credentials or bearer links here.
