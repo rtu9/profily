@@ -160,6 +160,7 @@ export class OutreachWorker {
       leaseToken,
       leaseExpiresAt,
       now,
+      identityId,
     );
 
     if (!claimedRun) {
