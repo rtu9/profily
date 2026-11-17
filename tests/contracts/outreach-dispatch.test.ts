@@ -416,6 +416,30 @@ describe("Outreach transactional quota, durable send ledger & Gmail send contrac
     const drafts = await outreachRepo.listDrafts(user.identityId);
     const draftId = drafts[0].id;
 
+    await db.gmailConnection.update({
+      where: { identityId: user.identityId },
+      data: { encryptedRefreshToken: "invalid-test-token" },
+    });
+    const invalidTokenReq = makeRequest({
+      method: "POST",
+      url: `http://test.local/api/me/outreach/drafts/${draftId}/send`,
+      params: { id: draftId },
+      sessionToken: user.sessionToken,
+    });
+    const invalidTokenRes = (await sendDraftHandler(invalidTokenReq)) as TestResponse;
+    assert.notEqual(invalidTokenRes.status, 200);
+    assert.equal((await outreachRepo.listSendLedger(user.identityId)).length, 0);
+    await db.gmailConnection.update({
+      where: { identityId: user.identityId },
+      data: {
+        encryptedRefreshToken: encryptSecret(
+          "mock-refresh-token",
+          getEnv("DATA_ENCRYPTION_KEY"),
+          user.identityId,
+        ),
+      },
+    });
+
     const req = makeRequest({
       method: "POST",
       url: `http://test.local/api/me/outreach/drafts/${draftId}/send`,

@@ -184,6 +184,15 @@ export function formatRfc2822Message(input: {
   inReplyTo?: string;
   references?: string;
 }): string {
+  for (const value of [input.from, input.to, input.subject, input.inReplyTo, input.references]) {
+    if (
+      value &&
+      [...value].some(
+        (character) => character.charCodeAt(0) < 32 || character.charCodeAt(0) === 127,
+      )
+    )
+      throw new Error("invalid_mail_header");
+  }
   const lines: string[] = [];
   if (input.from?.trim()) lines.push(`From: ${input.from.trim()}`);
   lines.push(`To: ${input.to.trim()}`);

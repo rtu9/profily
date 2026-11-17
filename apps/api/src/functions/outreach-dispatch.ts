@@ -102,6 +102,25 @@ export async function sendDraftHandler(request: HttpRequest) {
 
     // 6. Enforce daily send quota
     const sendLimit = await getOwnerSendLimit(database);
+    // Prepare before reserving: a credential or formatting failure has not
+    // contacted Gmail and must not leave an in-flight send reservation.
+    const refreshToken = decryptSecret(
+      gmailConnection!.encryptedRefreshToken,
+      getEnv("DATA_ENCRYPTION_KEY"),
+      session.identityId,
+    );
+    const { accessToken } = await refreshGmailAccessToken({
+      clientId: getEnv("GOOGLE_CLIENT_ID"),
+      clientSecret: getEnv("GOOGLE_CLIENT_SECRET"),
+      refreshToken,
+    });
+    const rawMessage = formatRfc2822Message({
+      from: gmailConnection!.email,
+      to: draft.contact!.email,
+      subject: draft.subject,
+      textBody: draft.bodyText,
+    });
+
     // 7. Reserve quota and the idempotency key in one transaction.
     const contentHash = computeContentHash(draft.subject, draft.bodyText);
     const idempotencyKey = generateSendIdempotencyKey(session.identityId, draftId, contentHash);
@@ -132,28 +151,7 @@ export async function sendDraftHandler(request: HttpRequest) {
       throw error;
     }
 
-    // 8. Decrypt refresh token and obtain access token
-    const refreshToken = decryptSecret(
-      gmailConnection!.encryptedRefreshToken,
-      getEnv("DATA_ENCRYPTION_KEY"),
-      session.identityId,
-    );
-
-    const { accessToken } = await refreshGmailAccessToken({
-      clientId: getEnv("GOOGLE_CLIENT_ID"),
-      clientSecret: getEnv("GOOGLE_CLIENT_SECRET"),
-      refreshToken,
-    });
-
-    // 9. Format RFC 2822 plain text message
-    const rawMessage = formatRfc2822Message({
-      from: gmailConnection!.email,
-      to: draft.contact!.email,
-      subject: draft.subject,
-      textBody: draft.bodyText,
-    });
-
-    // 10. Execute send through Gmail API port
+    // 8. Execute send through Gmail API port
     try {
       const { messageId } = await gmailSender().send({ accessToken, rawMessage });
 

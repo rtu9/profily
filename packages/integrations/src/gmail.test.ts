@@ -142,6 +142,18 @@ describe("Gmail OAuth authorization and send integration contracts", () => {
     assert.ok(rfcMessage.includes("Hi Bob,"));
   });
 
+  it("rejects line breaks and control characters in mail headers", () => {
+    const base = { to: "bob@example.test", subject: "Hello", textBody: "Test message" };
+    for (const override of [
+      { subject: "Hello\r\nBcc: hidden@example.test" },
+      { to: "bob@example.test\nCc: hidden@example.test" },
+      { from: "alice@example.test\rX-Test: injected" },
+      { references: "<valid>\nBcc: hidden@example.test" },
+    ]) {
+      assert.throws(() => formatRfc2822Message({ ...base, ...override }), /invalid_mail_header/);
+    }
+  });
+
   it("exercises DeterministicFakeGmailAdapter outcomes", async () => {
     const { DeterministicFakeGmailAdapter } = await import("./gmail.js");
     const adapter = new DeterministicFakeGmailAdapter({ type: "success", messageId: "msg_123" });
