@@ -99,7 +99,7 @@ async function executeQueuedResearch(
   if (!prompt?.automationEnabled || !prompt.instructionsMarkdown?.trim()) {
     throw new Error("outreach_automation_unavailable");
   }
-  if (!gmail || !gmail.scopes.split(/\\s+/).includes("https://www.googleapis.com/auth/gmail.send")) {
+  if (!gmail || !gmail.scopes.split(/\s+/).includes("https://www.googleapis.com/auth/gmail.send")) {
     throw new Error("gmail_send_permission_unavailable");
   }
   if (run.contacts.length > 0 || run.drafts.length > 0) {
