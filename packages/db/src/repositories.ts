@@ -790,6 +790,7 @@ export class OutreachRepository {
     leaseToken: string,
     leaseSecondsOrDate: number | Date,
     _now?: Date,
+    expectedIdentityId?: string,
   ) {
     const database = getDatabase();
     const seconds =
@@ -808,9 +809,10 @@ export class OutreachRepository {
       WHERE id = $3
         AND (lease_expires_at IS NULL OR lease_expires_at < CURRENT_TIMESTAMP)
         AND status NOT IN ('completed', 'failed', 'dead_letter')
+        AND ($4::text IS NULL OR identity_id = $4)
       RETURNING *;
     `;
-    const res = await database.raw.query(query, [leaseToken, seconds, runId]);
+    const res = await database.raw.query(query, [leaseToken, seconds, runId, expectedIdentityId ?? null]);
     return mapRunRow(res.rows[0]);
   }
 
@@ -829,6 +831,7 @@ export class OutreachRepository {
           checkpoint_data = $2,
           updated_at = $3
       WHERE id = $4 AND lease_token = $5
+        AND lease_expires_at > CURRENT_TIMESTAMP
       RETURNING *;
     `;
     const res = await database.raw.query(query, [stage, serialized, now, runId, leaseToken]);
@@ -864,6 +867,7 @@ export class OutreachRepository {
           lease_expires_at = NULL,
           updated_at = $1
       WHERE id = $2 AND lease_token = $3
+        AND lease_expires_at > CURRENT_TIMESTAMP
       RETURNING *;
     `;
     const res = await database.raw.query(query, [now, runId, leaseToken]);
