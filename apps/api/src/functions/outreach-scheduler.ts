@@ -1,6 +1,12 @@
 import { timingSafeEqual } from "node:crypto";
 import { getDatabase, OutreachRepository } from "@app/db";
-import { OutreachDispatcher, type OutreachJobMessage } from "@app/domain";
+import {
+  OutreachDispatcher,
+  OutreachWorker,
+  executeOutreachPipeline,
+  renderPreviewDraft,
+  type OutreachJobMessage,
+} from "@app/domain";
 import { JsonQueue } from "@app/integrations";
 import { queueName, fail } from "@app/shared";
 import type { HttpRequest } from "@azure/functions";
@@ -8,6 +14,7 @@ import { z } from "zod";
 import { requireAdminPermission } from "../auth.js";
 import { app } from "../floci-app.js";
 import { parseBody, success, toError, json } from "../http.js";
+import { agentOrbit, searchProvider } from "../runtime.js";
 
 function requireSchedulerAccess(request: HttpRequest): void {
   const expected = process.env.OUTREACH_SCHEDULER_SECRET;
@@ -70,17 +77,87 @@ export async function dispatcherTickHandler(request: HttpRequest) {
 }
 
 /**
+ * Researches and saves tenant-scoped drafts only. Automated Gmail sending is a
+ * separate, reviewed operation with its own quota and send-ledger reservation.
+ * A queue message is never acknowledged merely because this callback ran.
+ */
+async function executeQueuedResearch(
+  repo: OutreachRepository,
+  jobId: string,
+  identityId: string,
+): Promise<void> {
+  const database = getDatabase();
+  const [run, prompt, gmail, limits] = await Promise.all([
+    repo.getRun(jobId, identityId),
+    repo.getPromptContext(identityId),
+    database.gmailConnection.findFirst({ where: { identityId, status: "connected" } }),
+    repo.getOwnerLimits(),
+  ]);
+  if (!run || run.status !== "claimed" || run.identityId !== identityId) {
+    throw new Error("outreach_run_not_claimed");
+  }
+  if (!prompt?.automationEnabled || !prompt.instructionsMarkdown?.trim()) {
+    throw new Error("outreach_automation_unavailable");
+  }
+  if (!gmail || !gmail.scopes.split(/\\s+/).includes("https://www.googleapis.com/auth/gmail.send")) {
+    throw new Error("gmail_send_permission_unavailable");
+  }
+  if (run.contacts.length > 0 || run.drafts.length > 0) {
+    // Earlier partial persistence needs human reconciliation, not another
+    // autonomous research pass that duplicates source contacts and drafts.
+    throw new Error("outreach_partial_run_requires_review");
+  }
+  const preview = renderPreviewDraft({
+    instructionsMarkdown: prompt.instructionsMarkdown,
+    contextText: prompt.contextText || "",
+  });
+  if (!preview.valid || preview.placeholders.length > 0) {
+    throw new Error("outreach_unresolved_instructions");
+  }
+  const sessions = await repo.getTodayResearchSessionsCount(identityId, prompt.timezone);
+  if (sessions > limits.dailyResearchSessions) {
+    throw new Error("outreach_research_quota_exceeded");
+  }
+  const [suppressions, existingContactEmails] = await Promise.all([
+    repo.listSuppressions(identityId),
+    repo.getExistingContactEmails(identityId),
+  ]);
+  const result = await executeOutreachPipeline({
+    instructionsMarkdown: prompt.instructionsMarkdown,
+    contextText: prompt.contextText || "",
+    searchPort: searchProvider(),
+    aiPort: agentOrbit(),
+    maxCandidates: limits.dailySends,
+    suppressions,
+    existingContactEmails,
+  });
+  await repo.saveResearchResults(identityId, jobId, result.validation.accepted);
+}
+
+/**
  * POST /api/internal/outreach/worker/process-next
- * Claims next job from queue with lease and processes stages.
+ * Processes one durable queued outreach research job through the real providers.
+ * Sends are never automatic here: every generated draft requires user review.
  */
 export async function workerProcessNextHandler(request: HttpRequest) {
   try {
     requireSchedulerAccess(request);
-    // The real pipeline has not been wired here. Do not consume or acknowledge jobs.
-    return json(
-      503,
-      fail("outreach_pipeline_not_configured", "Outreach processing is unavailable"),
+    const repo = new OutreachRepository();
+    const queue = getOutreachQueue();
+    const connectionString =
+      process.env.AZURE_STORAGE_CONNECTION_STRING ||
+      process.env.FLOCI_FUNCTION_STORAGE_CONNECTION_STRING;
+    if (!connectionString) throw new Error("AZURE_STORAGE_CONNECTION_STRING_required");
+    const deadLetters = new JsonQueue<OutreachJobMessage>(
+      connectionString,
+      queueName("outreach_dead_letter"),
     );
+    await Promise.all([queue.ensure(), deadLetters.ensure()]);
+    const worker = new OutreachWorker(repo, queue, deadLetters);
+    const result = await worker.processNextMessage({
+      pipelineRunner: (jobId, identityId) => executeQueuedResearch(repo, jobId, identityId),
+    });
+    return success(result);
   } catch (err) {
     return toError(err);
   }
