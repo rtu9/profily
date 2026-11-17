@@ -25,6 +25,8 @@ Complete Profily first, then Follower Gainer, then Gatherlane. Do not modify Lum
 
 Real Google OAuth/Gmail consent, Gemini/provider access, Azure queue and timer runtime, durable-worker execution, Neon production database and migration, Dodo merchant/test configuration and TEST checkout/webhook acceptance, authenticated browser journey, deployment validation and full security review remain incomplete. AI Studio through the stored Browserless profile redirected to Google account selection; no Gemini key was obtained. Never record account identifiers, credentials or bearer links here.
 
+Later verification: Dodo's authenticated dashboard exposed Test Mode despite a pending product-information notice. A scoped sandbox key creation was attempted, but the value captured locally returned HTTP 401 against sandbox products and payments endpoints and was removed. A key created by that attempt may remain in the dashboard; inspect and revoke any unused key before retrying. No successful checkout, webhook, ledger, or payment acceptance has been demonstrated. Production Azure cutover is still unapplied; passing local or mock-provider checks does not establish deployment readiness.
+
 ## Later instruction — Terraform deployment and deployed acceptance
 
 The user's latest instruction requires Terraform for Azure deployment now. This supersedes the earlier Terraform exclusion for this work. Final end-to-end acceptance must run against the actual deployed application, not just the local build. Preserve local quality gates before a push/deployment, then test the real first-visit, OAuth/Gmail, context, research, send controls, activity and Dodo TEST workflows. No deployment or production-readiness claim is supported by the current local results alone.
