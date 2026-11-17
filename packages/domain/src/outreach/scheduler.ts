@@ -163,23 +163,37 @@ export class OutreachWorker {
     );
 
     if (!claimedRun) {
-      // Another worker holds a valid lease or job already completed -> delete duplicate queue item
+      // Never discard the sole queue copy of unfinished work merely because a
+      // different worker owns a lease. Terminal/missing runs can be acknowledged.
+      const existing = await this.outreachRepo.getRun(jobId, identityId);
+      if (!existing || ["completed", "failed", "dead_letter"].includes(existing.status)) {
+        await this.queue.delete(msg);
+        return { skipped: true, reason: "already_terminal_or_missing", jobId };
+      }
+      await this.queue.release(msg, retryBackoff);
+      return { skipped: true, reason: "lease_unavailable_retry_scheduled", jobId };
+    }
+
+    if (claimedRun.identityId !== identityId) {
+      // A message must never execute as a different tenant than the leased row.
+      await this.outreachRepo.failRun(jobId, leaseToken, "tenant_mismatch", maxAttempts, now);
       await this.queue.delete(msg);
-      return { skipped: true, reason: "lease_unavailable_or_already_completed", jobId };
+      return { terminal: true, error: "tenant_mismatch", jobId };
     }
 
     try {
       // 2. Pre-execution checks: tenant must still have active prompt context and connected Gmail
       const promptContext = await this.outreachRepo.getPromptContext(identityId);
       if (!promptContext || !promptContext.automationEnabled) {
-        await this.outreachRepo.failRun(
+        const paused = await this.outreachRepo.failRun(
           jobId,
           leaseToken,
           "tenant_automation_paused",
           maxAttempts,
           now,
         );
-        await this.queue.delete(msg);
+        if (paused?.status === "dead_letter") await this.queue.delete(msg);
+        else await this.queue.release(msg, retryBackoff);
         return {
           skipped: true,
           reason: "tenant_automation_paused",
@@ -189,28 +203,31 @@ export class OutreachWorker {
       }
 
       // Checkpoint 1: Research stage
-      await this.outreachRepo.checkpointRun(
+      const started = await this.outreachRepo.checkpointRun(
         jobId,
         leaseToken,
         "research",
         { stageStartedAt: new Date().toISOString() },
         now,
       );
+      if (!started) throw new Error("outreach_lease_lost");
 
       // Execute pipeline runner if provided
       await options.pipelineRunner(jobId, identityId);
 
       // Checkpoint 2: Drafting stage
-      await this.outreachRepo.checkpointRun(
+      const drafted = await this.outreachRepo.checkpointRun(
         jobId,
         leaseToken,
         "drafting",
         { stageStartedAt: new Date().toISOString() },
         now,
       );
+      if (!drafted) throw new Error("outreach_lease_lost");
 
       // Checkpoint 3: Completed
-      await this.outreachRepo.completeRun(jobId, leaseToken, now);
+      const completed = await this.outreachRepo.completeRun(jobId, leaseToken, now);
+      if (!completed) throw new Error("outreach_lease_lost");
       await this.queue.delete(msg);
 
       return {
