@@ -86,3 +86,7 @@ Only automated CI may receive dummy accounts, dummy databases, synthetic fixture
 ## Database/runtime reconciliation
 
 `packages/db` currently uses Drizzle's PostgreSQL driver. `docker-compose.yml` provides PostgreSQL for local integration. Terraform still creates Azure SQL and emits a SQL Server connection string. Do not mix those configurations. The #23 closure gate must align Terraform, managed PostgreSQL, runtime and migration URLs, pooler behavior, backups and deployed connectivity. See [CURRENT-STATE-2026-11-04.md](CURRENT-STATE-2026-11-04.md).
+
+## Outreach internal HTTP authentication
+
+Set `OUTREACH_SCHEDULER_SECRET` through secure runtime configuration for the API and the authorized caller. Dispatcher and worker HTTP requests must send `Authorization: Bearer <configured secret>`. Missing configuration, absent credentials, and invalid credentials fail closed with 401 before queue access. Do not expose this value in the static frontend, browser storage, job payloads, or logs. Rotate caller and API bindings together. This secures the HTTP entry points; it does not provision a timer trigger or a queue service.

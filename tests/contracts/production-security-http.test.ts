@@ -4,6 +4,25 @@ import { toError } from "../../apps/api/src/http.js";
 import { getCorsHeaders, isOriginAllowed } from "../../apps/api/src/security.js";
 
 describe("Managed Functions boundary security contracts", () => {
+  it("keeps unexpected exception contents out of logs and responses in development", () => {
+    const originalMode = process.env.APP_MODE;
+    const originalLog = console.error;
+    const logs: unknown[][] = [];
+    try {
+      process.env.APP_MODE = "development";
+      console.error = (...args) => {
+        logs.push(args);
+      };
+      const result = toError(new Error("provider credential=private-test-value"));
+      assert.equal(result.status, 500);
+      assert.equal(JSON.stringify([result, logs]).includes("private-test-value"), false);
+    } finally {
+      console.error = originalLog;
+      if (originalMode === undefined) delete process.env.APP_MODE;
+      else process.env.APP_MODE = originalMode;
+    }
+  });
+
   it("allows only configured origins in production", () => {
     const originalMode = process.env.APP_MODE;
     const originalOrigins = process.env.CORS_ALLOWED_ORIGINS;

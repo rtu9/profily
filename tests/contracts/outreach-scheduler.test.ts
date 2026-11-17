@@ -35,6 +35,8 @@ const { HttpRequest } = azFuncPkg as unknown as {
   HttpRequest: new (init: Record<string, unknown>) => AzHttpRequest;
 };
 
+process.env.OUTREACH_SCHEDULER_SECRET = "test-only-scheduler-credential";
+
 interface TestResponse {
   status?: number;
   jsonBody?: {
@@ -53,6 +55,7 @@ function makeRequest(options: {
 }): AzHttpRequest {
   const headers: Record<string, string> = {
     "content-type": "application/json",
+    authorization: `Bearer ${process.env.OUTREACH_SCHEDULER_SECRET}`,
   };
   if (options.sessionToken) {
     headers.cookie = `${cookieName("session")}=${options.sessionToken}`;
@@ -79,6 +82,18 @@ describe("Milestone M6 Contract Tests: Multi-Tenant Dispatcher, Worker Leases, a
 
   let tenantB: { id: string; email: string };
   let tenantBSessionToken: string;
+
+  it("rejects unauthenticated dispatcher and worker requests before queue access", async () => {
+    for (const handler of [dispatcherTickHandler, workerProcessNextHandler]) {
+      for (const authorization of [undefined, "Bearer wrong-credential"]) {
+        const headers = authorization ? { authorization } : {};
+        const response = await handler(
+          new HttpRequest({ method: "POST", url: "http://localhost/api/internal", headers }),
+        );
+        assert.equal(response.status, 401);
+      }
+    }
+  });
 
   before(async () => {
     // 1. Create Admin User with system-owner role

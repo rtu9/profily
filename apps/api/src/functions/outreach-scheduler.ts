@@ -1,3 +1,4 @@
+import { timingSafeEqual } from "node:crypto";
 import { getDatabase, OutreachRepository } from "@app/db";
 import { OutreachDispatcher, OutreachWorker, type OutreachJobMessage } from "@app/domain";
 import { JsonQueue } from "@app/integrations";
@@ -7,6 +8,20 @@ import { z } from "zod";
 import { requireAdminPermission } from "../auth.js";
 import { app } from "../floci-app.js";
 import { parseBody, success, toError, json } from "../http.js";
+
+function requireSchedulerAccess(request: HttpRequest): void {
+  const expected = process.env.OUTREACH_SCHEDULER_SECRET;
+  const provided = request.headers.get("authorization");
+  if (!expected || !provided) throw new Error("unauthorized");
+  const expectedBytes = Buffer.from(`Bearer ${expected}`);
+  const providedBytes = Buffer.from(provided);
+  if (
+    expectedBytes.length !== providedBytes.length ||
+    !timingSafeEqual(expectedBytes, providedBytes)
+  ) {
+    throw new Error("unauthorized");
+  }
+}
 
 function getOutreachQueue(): JsonQueue<OutreachJobMessage> {
   const connectionString =
@@ -47,6 +62,7 @@ const DispatcherTickSchema = z.object({
  */
 export async function dispatcherTickHandler(request: HttpRequest) {
   try {
+    requireSchedulerAccess(request);
     const outreachRepo = new OutreachRepository();
     const queue = getOutreachQueue();
     await queue.ensure();
@@ -71,6 +87,7 @@ export async function dispatcherTickHandler(request: HttpRequest) {
  */
 export async function workerProcessNextHandler(request: HttpRequest) {
   try {
+    requireSchedulerAccess(request);
     const outreachRepo = new OutreachRepository();
     const queue = getOutreachQueue();
     const dlq = getDeadLetterQueue();

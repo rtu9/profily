@@ -39,13 +39,11 @@ export function toError(error: unknown): HttpResponseInit {
       return json(400, fail(error.message, error.message));
     }
 
-    console.error("[api] Internal error:", error);
-    const isDev = process.env.APP_MODE === "development";
-    const message = isDev ? error.message : "Internal server error";
-    return json(500, fail("internal_error", message));
+    console.error("[api] Internal error");
+    return json(500, fail("internal_error", "Internal server error"));
   }
 
-  console.error("[api] Unknown internal error:", error);
+  console.error("[api] Unknown internal error");
   return json(500, fail("internal_error", "Internal server error"));
 }
 
