@@ -45,35 +45,22 @@ export default function WorkspacePage() {
   const [version, setVersion] = useState(0);
   const [updatedAt, setUpdatedAt] = useState<string | null>(null);
   const [gmailConnected, setGmailConnected] = useState(false);
-  const [limits, setLimits] = useState({ dailyResearchSessions: 2, dailySends: 3 });
+  const [limits, setLimits] = useState<{
+    dailyResearchSessions: number;
+    dailySends: number;
+  } | null>(null);
 
   // Versions modal/list
   const [versions, setVersions] = useState<VersionRecord[]>([]);
   const [showVersionsModal, setShowVersionsModal] = useState(false);
 
   // Derived execution preview
-  const { previewSubject, previewBody } = useMemo(() => {
+  const { previewBody } = useMemo(() => {
     let body = instructionsMarkdown;
     if (body.includes("{{USER_CONTEXT}}") && contextText) {
       body = body.replaceAll("{{USER_CONTEXT}}", contextText);
     }
-    body = body
-      .replaceAll("{{NAME}}", "Alex Rivera")
-      .replaceAll("{{name}}", "Alex Rivera")
-      .replaceAll("{{COMPANY}}", "Acme Cloud")
-      .replaceAll("{{company}}", "Acme Cloud")
-      .replaceAll("{{TITLE}}", "VP of Engineering")
-      .replaceAll("{{title}}", "VP of Engineering")
-      .replaceAll("{{DOMAIN}}", "acmecloud.example")
-      .replaceAll("{{domain}}", "acmecloud.example");
-
-    let subject = "Connecting with Alex Rivera at Acme Cloud";
-    const headingMatch = body.match(/^#\s+(.+)$/m) || body.match(/^(?:Subject|Re):\s*(.+)$/im);
-    if (headingMatch?.[1]) {
-      subject = headingMatch[1].trim();
-    }
-
-    return { previewSubject: subject, previewBody: body };
+    return { previewBody: body };
   }, [instructionsMarkdown, contextText]);
 
   // Derived unresolved placeholders - always in sync!
@@ -294,7 +281,9 @@ export default function WorkspacePage() {
           )}
 
           <div className="badge badge-outline text-xs">
-            Free: {limits.dailyResearchSessions} sessions • {limits.dailySends} sends/day
+            {limits
+              ? `${limits.dailyResearchSessions} research sessions • ${limits.dailySends} sends/day`
+              : "Usage limits unavailable"}
           </div>
 
           <Link href="/drafts" className="btn btn-outline btn-xs gap-1">
@@ -501,31 +490,13 @@ export default function WorkspacePage() {
             <div className="card-body p-4 sm:p-6 gap-3">
               <div className="flex items-center justify-between border-b border-base-300 pb-2">
                 <div>
-                  <h2 className="card-title text-lg text-base-content">Execution Preview</h2>
+                  <h2 className="card-title text-lg text-base-content">Instructions preview</h2>
                   <p className="text-xs opacity-75">
-                    Realistic 1-to-1 draft formatted with your instructions and sample contact
-                    evidence.
+                    Your saved instructions with your context inserted. This is not a generated
+                    email.
                   </p>
                 </div>
-                <div className="badge badge-outline text-xs">Sample Lead</div>
-              </div>
-
-              {/* Simulated Email Envelope */}
-              <div className="bg-base-100 p-3 rounded-lg border border-base-300 space-y-1.5 text-xs">
-                <div className="flex gap-2">
-                  <span className="font-semibold opacity-60 w-16">To:</span>
-                  <span className="font-mono">
-                    Alex Rivera &lt;alex.rivera@acmecloud.example&gt;
-                  </span>
-                </div>
-                <div className="flex gap-2">
-                  <span className="font-semibold opacity-60 w-16">Role:</span>
-                  <span>VP of Engineering at Acme Cloud</span>
-                </div>
-                <div className="flex gap-2">
-                  <span className="font-semibold opacity-60 w-16">Subject:</span>
-                  <span className="font-semibold text-base-content">{previewSubject}</span>
-                </div>
+                <div className="badge badge-outline text-xs">Instructions</div>
               </div>
 
               {/* Rendered Safe Markdown Body */}

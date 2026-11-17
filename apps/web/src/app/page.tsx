@@ -29,7 +29,7 @@ export default function Home() {
               </a>
             </div>
             <div className="mt-8 text-xs md:text-sm opacity-60">
-              Free launch tier: 2 research sessions and 3 automated sends per user per day.
+              Start free. Your configured research and sending limits are shown in your workspace.
             </div>
           </div>
         </div>
@@ -77,8 +77,8 @@ export default function Home() {
               <span className="badge badge-primary badge-sm">Step 3</span>
               <h3 className="card-title text-xl mt-2">Live Preview</h3>
               <p className="text-sm opacity-80">
-                Inspect realistic sample messages generated from your task instructions and public
-                source research. Verify tone, facts, and relevance before any outreach begins.
+                Review your instructions and context before enabling outreach. Generated drafts and
+                public-source research are available separately for inspection.
               </p>
             </div>
           </div>
@@ -99,8 +99,8 @@ export default function Home() {
               <span className="badge badge-primary badge-sm">Step 5</span>
               <h3 className="card-title text-xl mt-2">Activity & Sent Inspection</h3>
               <p className="text-sm opacity-80">
-                Follow staged research and dispatch outcomes in your activity ledger. Every message
-                sent is immediately visible and verifiable in your personal Gmail Sent folder.
+                Follow staged research and dispatch outcomes in your activity ledger. Check Gmail
+                Sent for messages accepted by Gmail; acceptance does not guarantee delivery.
               </p>
             </div>
           </div>
