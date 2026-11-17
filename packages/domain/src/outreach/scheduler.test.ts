@@ -72,10 +72,12 @@ function createMockOutreachRepo(overrides: Partial<any> = {}): OutreachRepositor
       if (overrides.onUpdateSchedule) overrides.onUpdateSchedule(identityId, nextRun, lastRun);
       return {};
     },
-    claimRunLease: async (runId: string, token: string, expires: Date, now: Date) => {
+    claimRunLease: async (runId: string, token: string, expires: Date, now: Date, identityId: string) => {
       if (overrides.claimLeaseResult !== undefined) return overrides.claimLeaseResult;
-      return { id: runId, leaseToken: token, attemptCount: 1 };
+      return { id: runId, identityId, leaseToken: token, attemptCount: 1 };
     },
+    getRun: async (runId: string, identityId: string) =>
+      overrides.existingRun ?? { id: runId, identityId, status: "queued" },
     getPromptContext: async (identityId: string) => {
       if (overrides.promptContext !== undefined) return overrides.promptContext;
       return { identityId, automationEnabled: true };
@@ -219,7 +221,7 @@ test("OutreachWorker: dead-letters poison messages with missing IDs", async () =
   assert.equal(queue.deletedMessages.length, 1);
 });
 
-test("OutreachWorker: skips and deletes duplicate message when lease claim fails", async () => {
+test("OutreachWorker: releases an unfinished job when another lease prevents claiming", async () => {
   const repo = createMockOutreachRepo({
     claimLeaseResult: null, // Lease cannot be claimed
   });
@@ -229,7 +231,8 @@ test("OutreachWorker: skips and deletes duplicate message when lease claim fails
 
   const res = await worker.processNextMessage({ pipelineRunner: async () => {} });
   assert.equal(res.skipped, true);
-  assert.equal(queue.deletedMessages.length, 1);
+  assert.equal(queue.deletedMessages.length, 0);
+  assert.equal(queue.releasedMessages.length, 1);
 });
 
 test("OutreachWorker: handles paused tenant safely without throwing", async () => {
@@ -248,7 +251,8 @@ test("OutreachWorker: handles paused tenant safely without throwing", async () =
   assert.equal(res.skipped, true);
   assert.equal(res.reason, "tenant_automation_paused");
   assert.equal(failedReason, "tenant_automation_paused");
-  assert.equal(queue.deletedMessages.length, 1);
+  assert.equal(queue.deletedMessages.length, 0);
+  assert.equal(queue.releasedMessages.length, 1);
 });
 
 test("OutreachWorker: successfully claims lease, checkpoints stages, and completes run", async () => {
@@ -322,4 +326,48 @@ test("OutreachWorker: transitions to dead_letter when max attempts exceeded", as
   assert.equal(res.error, "worker_execution_failed");
   assert.equal(queue.deletedMessages.length, 1); // Removed from main queue
   assert.equal(dlq.messages.length, 1); // Sent to dead-letter queue
+});
+
+test("OutreachWorker: acknowledges completed duplicate without rerunning pipeline", async () => {
+  const queue = new InMemoryTestQueue<OutreachJobMessage>();
+  await queue.send({ jobId: "job-done", identityId: "tenant-1" });
+  const repo = createMockOutreachRepo({
+    claimLeaseResult: null,
+    existingRun: { id: "job-done", identityId: "tenant-1", status: "completed" },
+  });
+  const worker = new OutreachWorker(repo, queue);
+  const result = await worker.processNextMessage({
+    pipelineRunner: async () => { throw new Error("must not run"); },
+  });
+  assert.equal(result.skipped, true);
+  assert.equal(queue.deletedMessages.length, 1);
+  assert.equal(queue.releasedMessages.length, 0);
+});
+
+test("OutreachWorker: never completes if the database lease was lost", async () => {
+  const queue = new InMemoryTestQueue<OutreachJobMessage>();
+  await queue.send({ jobId: "job-expired", identityId: "tenant-1" });
+  let completed = 0;
+  const repo = createMockOutreachRepo({
+    completeRun: async () => { completed++; return null; },
+  });
+  const worker = new OutreachWorker(repo, queue);
+  const result = await worker.processNextMessage({ pipelineRunner: async () => {} });
+  assert.equal(completed, 1);
+  assert.equal(result.success, false);
+  assert.equal(queue.deletedMessages.length, 0);
+  assert.equal(queue.releasedMessages.length, 1);
+});
+
+test("OutreachWorker: rejects a lease belonging to another tenant", async () => {
+  const queue = new InMemoryTestQueue<OutreachJobMessage>();
+  await queue.send({ jobId: "job-1", identityId: "tenant-forged" });
+  const worker = new OutreachWorker(createMockOutreachRepo({
+    claimLeaseResult: { id: "job-1", identityId: "other-tenant", attemptCount: 1 },
+  }), queue);
+  const result = await worker.processNextMessage({
+    pipelineRunner: async () => { throw new Error("must not run"); },
+  });
+  assert.equal(result.error, "tenant_mismatch");
+  assert.equal(queue.deletedMessages.length, 1);
 });
