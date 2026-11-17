@@ -770,7 +770,6 @@ export class OutreachRepository {
           SELECT 1 FROM outreach_runs r
           WHERE r.identity_id = upc.identity_id
             AND r.status IN ('queued', 'claimed', 'running')
-            AND (r.lease_expires_at IS NULL OR r.lease_expires_at > $1)
         )
       ORDER BY COALESCE(upc.next_eligible_run_at, upc.created_at) ASC
       LIMIT $2;
@@ -783,6 +782,34 @@ export class OutreachRepository {
       lastRunAt: Date | null;
       gmailStatus: string;
     }>;
+  }
+
+  /**
+   * Durable queue recovery: a dispatcher atomically marks stale unfinished
+   * outbox rows for re-enqueue. At-least-once transport is intentional;
+   * workers use fenced SQL leases and must tolerate duplicate queue copies.
+   */
+  async claimStaleOutreachRuns(limit: number, minAgeSeconds: number) {
+    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100 ||
+        !Number.isSafeInteger(minAgeSeconds) || minAgeSeconds < 1) {
+      throw new Error("invalid_outreach_recovery_settings");
+    }
+    const result = await getDatabase().raw.query(
+      `WITH stale AS (
+         SELECT id FROM outreach_runs
+         WHERE status IN ('queued', 'claimed', 'running')
+           AND (lease_expires_at IS NULL OR lease_expires_at < CURRENT_TIMESTAMP)
+           AND updated_at < CURRENT_TIMESTAMP - ($2 || ' seconds')::interval
+         ORDER BY updated_at ASC
+         FOR UPDATE SKIP LOCKED
+         LIMIT $1
+       )
+       UPDATE outreach_runs AS r SET updated_at = CURRENT_TIMESTAMP
+       FROM stale WHERE r.id = stale.id
+       RETURNING r.id AS "jobId", r.identity_id AS "identityId"`,
+      [limit, minAgeSeconds],
+    );
+    return result.rows as Array<{ jobId: string; identityId: string }>;
   }
 
   async claimRunLease(
