@@ -55,11 +55,26 @@ export class OutreachDispatcher {
     }
 
     const batchLimit = Math.min(options?.batchSize ?? settings.batchSize, 100);
-    const dueTenants = await this.outreachRepo.findDueTenants(batchLimit, now);
-    const limits = await this.outreachRepo.getOwnerLimits();
-
     const jobIds: string[] = [];
     let skippedCount = 0;
+
+    // First recover SQL outbox rows that were stranded between createRun
+    // and queue.send, or after a worker died. The SQL claim throttles concurrent
+    // dispatchers; duplicate transport copies remain safe under worker leases.
+    const stale = await this.outreachRepo.claimStaleOutreachRuns(
+      batchLimit,
+      settings.leaseSeconds,
+    );
+    for (const job of stale) {
+      await this.queue.send({ jobId: job.jobId, identityId: job.identityId });
+      jobIds.push(job.jobId);
+    }
+
+    const remaining = batchLimit - stale.length;
+    const dueTenants = remaining > 0
+      ? await this.outreachRepo.findDueTenants(remaining, now)
+      : [];
+    const limits = await this.outreachRepo.getOwnerLimits();
 
     for (const tenant of dueTenants) {
       // 1. Check if user already reached today's research quota
