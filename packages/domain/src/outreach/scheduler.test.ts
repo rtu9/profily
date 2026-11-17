@@ -57,6 +57,7 @@ function createMockOutreachRepo(overrides: Partial<any> = {}): OutreachRepositor
       if (overrides.dueTenants) return overrides.dueTenants;
       return [];
     },
+    claimStaleOutreachRuns: async () => overrides.staleRuns ?? [],
     getOwnerLimits: async () => ({
       dailyResearchSessions: 2,
       dailySends: 3,
@@ -370,4 +371,19 @@ test("OutreachWorker: rejects a lease belonging to another tenant", async () => 
   });
   assert.equal(result.error, "tenant_mismatch");
   assert.equal(queue.deletedMessages.length, 1);
+});
+
+test("OutreachDispatcher: recovers stranded outbox rows before scheduling new runs", async () => {
+  const queue = new InMemoryTestQueue<OutreachJobMessage>();
+  const repo = createMockOutreachRepo({
+    staleRuns: [{ jobId: "stranded-1", identityId: "tenant-1" }],
+    dueTenants: [{ identityId: "tenant-2", timezone: "UTC" }],
+  });
+  const result = await new OutreachDispatcher(repo, queue).tick({ batchSize: 1 });
+  assert.equal(result.dispatchedCount, 1);
+  assert.deepEqual(queue.messages[0]?.value, {
+    jobId: "stranded-1",
+    identityId: "tenant-1",
+  });
+  assert.equal(queue.messages.length, 1);
 });
