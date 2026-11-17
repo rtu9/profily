@@ -1,5 +1,10 @@
 import { createHmac, randomUUID } from "node:crypto";
-import { getDatabase } from "@app/db";
+import { disconnectDatabase, getDatabase } from "@app/db";
+import { after } from "node:test";
+
+after(async () => {
+  await disconnectDatabase();
+});
 import { cookieName, getEnv } from "@app/shared";
 
 type TestIdentity = {

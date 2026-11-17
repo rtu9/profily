@@ -36,3 +36,7 @@ The user's latest instruction requires Terraform for Azure deployment now. This 
 - Terraform 1.9.8 installed with official checksum verification; existing Azure configuration initialized with provider signature verification and passed `terraform validate`. Its SQL Server/application PostgreSQL mismatch remains unresolved and it has not been applied.
 - Neon onboarding through authorized GitHub sign-in succeeded. A free-plan database project is visible in Singapore with PostgreSQL 17 selected. Connection/migrations and production integration remain unverified. Do not record connection strings in repository files.
 - No usable Azure CLI/Terraform deployment identity was found in the workspace; a signed-in portal browser is not itself CLI authentication. Real Google OAuth application credentials, AI/search provider configuration and Dodo TEST configuration also remain outstanding.
+
+## Neon migration verification
+
+Neon HTTPS connectivity was verified through the official driver; server reported PostgreSQL 18.7. The initially empty database now has six recorded checked-in migrations and 67 public tables. A second migration run passed. No application/user data was seeded. The deployed application runtime, OAuth, provider integrations and Azure deployment remain unverified.

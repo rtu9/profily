@@ -1,3 +1,5 @@
+> Current implementation update (2026-11-17): Azure Terraform now accepts an external PostgreSQL URL with verified TLS, provisions outreach queues independently of browser workers, and manages API app settings. Read `ADR-2026-11-17-EXTERNAL-POSTGRES.md` and the continuation record for migration safeguards and uncompleted live acceptance gates. Historical SQL Server instructions below are not the new deployment path.
+
 # Deployment and operations
 
 **Current-state reference:** [CURRENT-STATE-2026-11-04.md](CURRENT-STATE-2026-11-04.md). This document records the inspected runtime boundary and the outstanding deployment mismatch; it is not a production certification.

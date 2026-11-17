@@ -27,7 +27,7 @@ Proposed Free defaults: two research sessions and three automated sends per user
 
 ## Architecture
 
-Current source: Next.js static export + Azure Functions HTTP handlers + PostgreSQL/Drizzle data access + existing queue/integration packages + AI port/AgentOrbit adapter. Current local Compose also defines PostgreSQL and Floci-AZ. **Deployment mismatch:** Terraform still provisions Azure SQL and returns a SQL Server connection string; this does not match the PostgreSQL application driver. Track resolution in [#23](https://github.com/imxade/profily/issues/23) before claiming a deployable production candidate. The API is hosted through the Static Web Apps managed Functions route; Terraform does not define a separate API Container App or API target port. Do not follow old 7071/8080 container instructions. Static Web Apps managed HTTP APIs must not be assumed to provide timer triggers or arbitrary Next.js server runtime.
+Current source: Next.js static export + Azure Functions HTTP handlers + PostgreSQL/Drizzle data access + existing queue/integration packages + AI port/AgentOrbit adapter. Current local Compose also defines PostgreSQL and Floci-AZ. Terraform now targets external PostgreSQL, but the Azure cutover and deployed acceptance remain unverified; track [#23](https://github.com/imxade/profily/issues/23) before claiming a deployable production candidate. The API is hosted through the Static Web Apps managed Functions route; Terraform does not define a separate API Container App or API target port. Do not follow old 7071/8080 container instructions. Static Web Apps managed HTTP APIs must not be assumed to provide timer triggers or arbitrary Next.js server runtime.
 
 ## Current release blockers
 
@@ -59,3 +59,5 @@ Read [UI-DESIGN-SYSTEM.md](UI-DESIGN-SYSTEM.md) before changing web UI. It requi
 - [Absolute no-fallback contract](NO-FALLBACKS.md) applies to all runtime and deployable paths. No fallback mode exists.
 - [Validation strategy](VALIDATION-STRATEGY.md): synthetic/dummy data and fake providers are CI-only; production validation uses real production integrations and authorized accounts.
 - [Vite+ toolchain](VITE-PLUS-TOOLCHAIN.md): replace Biome and overlapping JS/TS tooling with Vite+ where proven; retain Next.js/Azure-specific commands.
+
+Latest infrastructure implementation and migration safeguards: [External PostgreSQL and Terraform deployment](ADR-2026-11-17-EXTERNAL-POSTGRES.md). This supersedes the historical SQL Server provisioning path; live deployment acceptance remains outstanding.

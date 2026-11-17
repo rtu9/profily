@@ -1,0 +1,60 @@
+import { devNull } from "node:os";
+
+/** Keep automated validation away from the deployment database and provider credentials. */
+export function deploymentValidationEnvironment(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
+  const databaseUrl = source.LOCAL_VALIDATION_DATABASE_URL;
+  if (!databaseUrl) throw new Error("LOCAL_VALIDATION_DATABASE_URL_required");
+  const parsed = new URL(databaseUrl);
+  if (
+    !["postgres:", "postgresql:"].includes(parsed.protocol) ||
+    !["localhost", "127.0.0.1", "[::1]", "postgres"].includes(parsed.hostname)
+  ) {
+    throw new Error("validation_database_must_be_local");
+  }
+  if (!source.LOCAL_VALIDATION_STORAGE_CONNECTION_STRING) {
+    throw new Error("LOCAL_VALIDATION_STORAGE_CONNECTION_STRING_required");
+  }
+  const queueEndpoint = source.LOCAL_VALIDATION_STORAGE_CONNECTION_STRING.match(
+    /(?:^|;)QueueEndpoint=([^;]+)/i,
+  )?.[1];
+  if (
+    !queueEndpoint ||
+    !["localhost", "127.0.0.1", "[::1]", "floci-az"].includes(new URL(queueEndpoint).hostname)
+  ) {
+    throw new Error("validation_storage_must_be_local");
+  }
+  const allowed = new Set([
+    "PATH",
+    "HOME",
+    "USERPROFILE",
+    "SYSTEMROOT",
+    "SystemRoot",
+    "COMSPEC",
+    "PATHEXT",
+    "TMPDIR",
+    "TEMP",
+    "TMP",
+    "LANG",
+    "LC_ALL",
+    "TZ",
+    "HTTP_PROXY",
+    "HTTPS_PROXY",
+    "NO_PROXY",
+    "http_proxy",
+    "https_proxy",
+    "no_proxy",
+    "NODE_EXTRA_CA_CERTS",
+    "SSL_CERT_FILE",
+    "SSL_CERT_DIR",
+    "npm_config_cache",
+  ]);
+  return {
+    ...Object.fromEntries(Object.entries(source).filter(([key]) => allowed.has(key))),
+    APP_MODE: "test",
+    DOTENV_CONFIG_PATH: devNull,
+    DATABASE_URL: databaseUrl,
+    AZURE_STORAGE_CONNECTION_STRING: source.LOCAL_VALIDATION_STORAGE_CONNECTION_STRING,
+    GOOGLE_CLIENT_ID: "test-only-client.apps.googleusercontent.com",
+    GOOGLE_CLIENT_SECRET: "test-only-client-secret",
+  };
+}

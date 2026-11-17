@@ -28,7 +28,7 @@ output "worker_job_name" {
 }
 
 output "storage_account_name" {
-  value = var.enable_worker ? azurerm_storage_account.main[0].name : null
+  value = (var.enable_worker || var.enable_outreach) ? azurerm_storage_account.main[0].name : null
 }
 
 output "application_queue_name" {
@@ -44,32 +44,32 @@ output "application_dead_letter_queue_name" {
 }
 
 output "sql_server_name" {
-  value = azurerm_mssql_server.main.name
+  value = var.retain_legacy_sql ? azurerm_mssql_server.main[0].name : null
 }
 
 output "sql_server_fqdn" {
-  value = azurerm_mssql_server.main.fully_qualified_domain_name
+  value = var.retain_legacy_sql ? azurerm_mssql_server.main[0].fully_qualified_domain_name : null
 }
 
 output "sql_database_name" {
-  value = azapi_resource.database.name
+  value = var.retain_legacy_sql ? azapi_resource.database[0].name : null
 }
 
 output "sql_admin_login" {
-  value = azurerm_mssql_server.main.administrator_login
+  value = var.retain_legacy_sql ? azurerm_mssql_server.main[0].administrator_login : null
 }
 
 output "sql_admin_password" {
-  value     = random_password.sql.result
+  value     = var.retain_legacy_sql ? random_password.sql[0].result : null
   sensitive = true
 }
 
 output "storage_connection_string" {
-  value     = var.enable_worker ? azurerm_storage_account.main[0].primary_connection_string : null
+  value     = (var.enable_worker || var.enable_outreach) ? azurerm_storage_account.main[0].primary_connection_string : null
   sensitive = true
 }
 
 output "database_url" {
-  value     = "sqlserver://${azurerm_mssql_server.main.fully_qualified_domain_name}:1433;database=${azapi_resource.database.name};user=${azurerm_mssql_server.main.administrator_login};password=${random_password.sql.result};encrypt=true;trustServerCertificate=false"
+  value     = var.database_url
   sensitive = true
 }

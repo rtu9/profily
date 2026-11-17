@@ -13,7 +13,7 @@
     "verify:static": "tsx scripts/verify-static-output.ts",
     "lint": "vp lint",
     "format": "vp fmt",
-    "test": "npm run test:domain && npm run test:integrations && npm run test:contracts",
+    "test": "npm run test:domain && npm run test:integrations && npm run test:contracts && npm run test:deployment",
     "test:domain": "tsx --test packages/domain/src/*.test.ts packages/domain/src/**/*.test.ts",
     "test:integrations": "tsx --test packages/integrations/src/*.test.ts packages/integrations/src/**/*.test.ts",
     "test:contracts": "tsx --test tests/contracts/**/*.test.ts",
@@ -34,7 +34,9 @@
     "test:e2e:production": "playwright test --config playwright.prod.config.ts",
     "test:e2e:floci": "tsx scripts/test-e2e-floci.ts",
     "infra:floci": "tsx scripts/provision-floci-terraform.ts",
-    "deploy:floci-functions": "tsx scripts/deploy-floci-functions.ts"
+    "deploy:floci-functions": "tsx scripts/deploy-floci-functions.ts",
+    "test:deployment": "tsx --test scripts/deployment-validation.test.ts",
+    "db:migrate:neon": "npm run db:migrate:neon -w @app/db"
   },
   "devDependencies": {
     "@azure/static-web-apps-cli": "2.0.10",

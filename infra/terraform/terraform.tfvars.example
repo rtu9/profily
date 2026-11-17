@@ -1,4 +1,6 @@
 resource_prefix = "replace-me"
-environment     = "production"
-location        = "replace-with-azure-region"
-sql_admin_login = "replace-with-sql-admin-login"
+environment = "production"
+location = "replace-with-azure-region"
+enable_outreach = true
+# Supply database_url and application_settings through secure TF_VAR_* environment bindings.
+# For pre-existing Azure SQL state, retain_legacy_sql=true prevents an unintended cutover.

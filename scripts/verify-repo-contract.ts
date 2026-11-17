@@ -165,7 +165,14 @@ requireText("apps/web/src/app/recruiter/page.tsx", ["recruiter/candidates"]);
 
 // Reject accidental re-exposure of historical payment, verification, or payout APIs.
 const activeFunctionsEntry = readFileSync(join(root, "apps/api/src/index.ts"), "utf8");
-for (const inactiveModule of ["billing","verifications","admin-commercial","admin-verifier-payouts","admin-verification-commercial","admin-verification-refunds"]) {
+for (const inactiveModule of [
+  "billing",
+  "verifications",
+  "admin-commercial",
+  "admin-verifier-payouts",
+  "admin-verification-commercial",
+  "admin-verification-refunds",
+]) {
   if (activeFunctionsEntry.includes(`import "./functions/${inactiveModule}.js"`)) {
     failures.push(`Deferred financial route registered in active Functions API: ${inactiveModule}`);
   }
@@ -196,7 +203,7 @@ requireText("infra/terraform/versions.tf", [
 ]);
 requireText("infra/terraform/main.tf", [
   "azurerm_static_web_app_custom_domain",
-  'resource "azurerm_storage_account" "main" {\n  count                     = var.enable_worker ? 1 : 0',
+  'resource "azurerm_storage_account" "main" {\n  count                     = (var.enable_worker || var.enable_outreach) ? 1 : 0',
   'resource "azurerm_storage_queue" "applications" {\n  count              = var.enable_worker ? 1 : 0',
   'resource "azurerm_storage_queue" "discovery" {\n  count              = var.enable_worker ? 1 : 0',
   'resource "azurerm_storage_queue" "application_dead_letter" {\n  count              = var.enable_worker ? 1 : 0',

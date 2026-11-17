@@ -5,6 +5,7 @@ resource "random_string" "suffix" {
 }
 
 resource "random_password" "sql" {
+  count            = var.retain_legacy_sql ? 1 : 0
   length           = 32
   special          = true
   override_special = "!#$%*-_=+"
@@ -17,8 +18,8 @@ locals {
   short_base             = substr(local.base, 0, 27)
   compact_seed           = replace("${local.normalized_prefix}${local.normalized_environment}${random_string.suffix.result}", "/[^a-z0-9]/", "")
 
-  resource_group_name           = "${local.base}-rg"
-  web_name                      = "${local.short_base}-web-${random_string.suffix.result}"
+  resource_group_name           = coalesce(var.resource_group_name, "${local.base}-rg")
+  web_name                      = coalesce(var.static_web_app_name, "${local.short_base}-web-${random_string.suffix.result}")
   sql_server_name               = substr("${local.base}-sql-${random_string.suffix.result}", 0, 63)
   sql_database_name             = substr("${local.base}-db", 0, 128)
   storage_name                  = substr("${substr(local.compact_seed, 0, 22)}st", 0, 24)
@@ -48,7 +49,8 @@ resource "azurerm_static_web_app" "web" {
   sku_size                     = "Free"
   preview_environments_enabled = false
   tags                         = local.common_tags
-
+  # appsettings are managed by the child config resource below, after the hostname exists.
+  lifecycle { ignore_changes = [app_settings] }
 }
 
 resource "azurerm_static_web_app_custom_domain" "custom" {
@@ -59,7 +61,7 @@ resource "azurerm_static_web_app_custom_domain" "custom" {
 }
 
 resource "azurerm_storage_account" "main" {
-  count                     = var.enable_worker ? 1 : 0
+  count                     = (var.enable_worker || var.enable_outreach) ? 1 : 0
   name                      = local.storage_name
   resource_group_name       = azurerm_resource_group.main.name
   location                  = azurerm_resource_group.main.location
@@ -89,12 +91,14 @@ resource "azurerm_storage_queue" "application_dead_letter" {
 }
 
 resource "azurerm_mssql_server" "main" {
+  count = var.retain_legacy_sql ? 1 : 0
+  lifecycle { prevent_destroy = true }
   name                          = local.sql_server_name
   resource_group_name           = azurerm_resource_group.main.name
   location                      = azurerm_resource_group.main.location
   version                       = "12.0"
   administrator_login           = var.sql_admin_login
-  administrator_login_password  = random_password.sql.result
+  administrator_login_password  = random_password.sql[0].result
   minimum_tls_version           = "1.2"
   public_network_access_enabled = true
   tags                          = local.common_tags
@@ -104,9 +108,11 @@ resource "azurerm_mssql_server" "main" {
 # AzAPI is used deliberately so free-limit exhaustion auto-pauses instead of
 # silently converting the database to billable overage.
 resource "azapi_resource" "database" {
+  count = var.retain_legacy_sql ? 1 : 0
+  lifecycle { prevent_destroy = true }
   type      = "Microsoft.Sql/servers/databases@2025-01-01"
   name      = local.sql_database_name
-  parent_id = azurerm_mssql_server.main.id
+  parent_id = azurerm_mssql_server.main[0].id
   location  = azurerm_resource_group.main.location
 
   body = {
@@ -133,8 +139,10 @@ resource "azapi_resource" "database" {
 # a later hosting/network tier supports private connectivity without breaking
 # the project's cost ceiling.
 resource "azurerm_mssql_firewall_rule" "azure_services" {
+  count = var.retain_legacy_sql ? 1 : 0
+  lifecycle { prevent_destroy = true }
   name             = "AllowAzureServices"
-  server_id        = azurerm_mssql_server.main.id
+  server_id        = azurerm_mssql_server.main[0].id
   start_ip_address = "0.0.0.0"
   end_ip_address   = "0.0.0.0"
 }
@@ -164,7 +172,7 @@ resource "azurerm_container_app_job" "worker" {
 
   secret {
     name  = "database-url"
-    value = "sqlserver://${azurerm_mssql_server.main.fully_qualified_domain_name}:1433;database=${azapi_resource.database.name};user=${azurerm_mssql_server.main.administrator_login};password=${random_password.sql.result};encrypt=true;trustServerCertificate=false"
+    value = var.database_url
   }
 
   dynamic "secret" {
@@ -270,5 +278,61 @@ resource "azurerm_container_app_job" "worker" {
         value = "false"
       }
     }
+  }
+}
+
+# Preserve existing resource addresses when opting in to retain legacy SQL.
+moved {
+  from = random_password.sql
+  to   = random_password.sql[0]
+}
+moved {
+  from = azurerm_mssql_server.main
+  to   = azurerm_mssql_server.main[0]
+}
+moved {
+  from = azapi_resource.database
+  to   = azapi_resource.database[0]
+}
+moved {
+  from = azurerm_mssql_firewall_rule.azure_services
+  to   = azurerm_mssql_firewall_rule.azure_services[0]
+}
+
+resource "azurerm_storage_queue" "outreach" {
+  count              = var.enable_outreach ? 1 : 0
+  name               = trimsuffix(substr("${local.normalized_prefix}-outreach", 0, 63), "-")
+  storage_account_id = azurerm_storage_account.main[0].id
+}
+resource "azurerm_storage_queue" "outreach_dead_letter" {
+  count              = var.enable_outreach ? 1 : 0
+  name               = trimsuffix(substr("${local.normalized_prefix}-outreach-dead", 0, 63), "-")
+  storage_account_id = azurerm_storage_account.main[0].id
+}
+
+locals {
+  application_origin = "https://${coalesce(var.static_web_app_custom_domain, azurerm_static_web_app.web.default_host_name)}"
+}
+resource "azapi_resource" "runtime_settings" {
+  type      = "Microsoft.Web/staticSites/config@2023-12-01"
+  name      = "appsettings"
+  parent_id = azurerm_static_web_app.web.id
+  body = {
+    properties = merge(var.application_settings, {
+      DATABASE_URL         = var.database_url
+      APP_ORIGIN           = local.application_origin
+      BETTER_AUTH_URL      = local.application_origin
+      GOOGLE_REDIRECT_URI  = "${local.application_origin}/api/auth/callback/google"
+      CORS_ALLOWED_ORIGINS = lookup(var.application_settings, "CORS_ALLOWED_ORIGINS", local.application_origin)
+      }, var.enable_worker ? {
+      AZURE_STORAGE_CONNECTION_STRING    = azurerm_storage_account.main[0].primary_connection_string
+      APPLICATION_QUEUE_NAME             = azurerm_storage_queue.applications[0].name
+      DISCOVERY_QUEUE_NAME               = azurerm_storage_queue.discovery[0].name
+      APPLICATION_DEAD_LETTER_QUEUE_NAME = azurerm_storage_queue.application_dead_letter[0].name
+      } : {}, var.enable_outreach ? {
+      AZURE_STORAGE_CONNECTION_STRING = azurerm_storage_account.main[0].primary_connection_string
+      OUTREACH_QUEUE_NAME             = azurerm_storage_queue.outreach[0].name
+      OUTREACH_DEAD_LETTER_QUEUE_NAME = azurerm_storage_queue.outreach_dead_letter[0].name
+    } : {})
   }
 }

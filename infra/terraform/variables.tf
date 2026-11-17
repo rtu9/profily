@@ -36,10 +36,12 @@ variable "location" {
 
 variable "sql_admin_login" {
   type        = string
-  description = "Azure SQL administrator login supplied by deployment configuration."
+  default     = null
+  nullable    = true
+  description = "Legacy SQL login; used only when retain_legacy_sql is true. Existing deployments must supply the original value."
 
   validation {
-    condition     = can(regex("^[A-Za-z][A-Za-z0-9_-]{0,62}$", var.sql_admin_login))
+    condition     = !var.retain_legacy_sql || can(regex("^[A-Za-z][A-Za-z0-9_-]{0,62}$", var.sql_admin_login))
     error_message = "sql_admin_login must start with a letter and contain only letters, digits, underscore or hyphen."
   }
 }
@@ -94,7 +96,7 @@ variable "worker_image" {
   description = "Provider-neutral OCI image for the optional browser worker."
 
   validation {
-    condition     = !var.enable_worker || (var.worker_image != null && trimspace(var.worker_image) != "")
+    condition     = !var.enable_worker || try(trimspace(var.worker_image) != "", false)
     error_message = "worker_image is required when enable_worker is true."
   }
 }
@@ -169,4 +171,42 @@ variable "worker_retry_base_seconds" {
 variable "worker_retry_max_seconds" {
   type    = number
   default = 1800
+}
+
+variable "database_url" {
+  type        = string
+  sensitive   = true
+  description = "External PostgreSQL connection string (Neon preferred), provided securely via TF_VAR_database_url. TLS hostname verification is required."
+  validation {
+    condition     = can(regex("^postgres(ql)?://", var.database_url)) && can(regex("[?&]sslmode=verify-full(&|$)", var.database_url))
+    error_message = "database_url must use PostgreSQL with sslmode=verify-full."
+  }
+}
+variable "retain_legacy_sql" {
+  type        = bool
+  default     = false
+  description = "Retain an existing SQL Server deployment during a separately reviewed data cutover. Fresh deployments create no SQL Server. prevent_destroy blocks accidental data loss."
+}
+variable "application_settings" {
+  type        = map(string)
+  sensitive   = true
+  description = "Server-side SWA application settings supplied by the secure deployment environment. Never put secret values in tfvars or source control."
+  default     = {}
+}
+
+variable "enable_outreach" {
+  type        = bool
+  default     = false
+  description = "Provision outreach queues independently of future durable browser workers."
+}
+
+variable "resource_group_name" {
+  type        = string
+  default     = null
+  description = "Optional existing resource group name for an imported deployment."
+}
+variable "static_web_app_name" {
+  type        = string
+  default     = null
+  description = "Optional existing SWA name for an imported deployment."
 }

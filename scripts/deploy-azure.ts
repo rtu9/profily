@@ -1,3 +1,4 @@
+import { deploymentValidationEnvironment } from "./deployment-validation.js";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -140,7 +141,6 @@ function tfArgs(
     `-var=resource_prefix=${prefix}`,
     `-var=environment=${options.environment}`,
     `-var=location=${location}`,
-    `-var=sql_admin_login=${required("AZURE_SQL_ADMIN_LOGIN")}`,
     `-var=enable_worker=${enableWorker}`,
     ...(customDomain ? [`-var=static_web_app_custom_domain=${customDomain}`] : []),
   ];
@@ -179,12 +179,8 @@ function output(outputs: TerraformOutputs, key: string): string {
 
 function ensureDatabaseMigrationExists(): void {
   const migrationsRoot = resolve("packages/db/migrations");
-  if (!existsSync(migrationsRoot)) throw new Error("Kysely SQL migrations directory is missing");
-  const migrationFiles = readdirSync(migrationsRoot, { withFileTypes: true })
-    .filter((entry) => entry.isDirectory())
-    .flatMap((entry) =>
-      readdirSync(resolve(migrationsRoot, entry.name)).filter((file) => file.endsWith(".sql")),
-    );
+  if (!existsSync(migrationsRoot)) throw new Error("Drizzle migrations directory is missing");
+  const migrationFiles = readdirSync(migrationsRoot).filter((file) => file.endsWith(".sql"));
   if (!migrationFiles.length)
     throw new Error("No reviewed SQL migration exists; refusing to provision an empty schema.");
 }
@@ -202,8 +198,9 @@ function ensureAzureProviders(enableWorker: boolean): void {
   for (const namespace of [
     ...(enableWorker ? ["Microsoft.App"] : []),
     ...(enableWorker ? ["Microsoft.OperationalInsights"] : []),
-    ...(enableWorker ? ["Microsoft.Storage"] : []),
-    "Microsoft.Sql",
+    ...(enableWorker || process.env.OUTREACH_SUPPORT_ENABLED === "true"
+      ? ["Microsoft.Storage"]
+      : []),
     "Microsoft.Web",
   ]) {
     run("az", ["provider", "register", "--namespace", namespace, "--wait", "--output", "none"], {
@@ -212,20 +209,8 @@ function ensureAzureProviders(enableWorker: boolean): void {
   }
 }
 
-function configureStaticWebApp(
-  outputs: TerraformOutputs,
-  enableWorker: boolean,
-  customDomain: string | undefined,
-): void {
-  const name = output(outputs, "static_web_app_name");
-  const resourceGroup = output(outputs, "resource_group_name");
-  const hostname = output(outputs, "static_web_app_hostname");
-  const origin = `https://${customDomain || hostname}`;
-  const redirectUri = `${origin}/api/auth/callback/google`;
-  const configuredCorsOrigins = process.env.CORS_ALLOWED_ORIGINS?.trim();
-  const corsOrigins = configuredCorsOrigins || JSON.stringify([origin]);
+function configureTerraformSettings(enableWorker: boolean): void {
   const corsCredentials = required("CORS_SUPPORT_CREDENTIALS");
-
   const settings: Record<string, string> = {
     APP_MODE: "production",
     APP_NAME: required("APP_NAME"),
@@ -233,46 +218,34 @@ function configureStaticWebApp(
     APP_SLUG: required("APP_SLUG"),
     RESOURCE_PREFIX: process.env.RESOURCE_PREFIX?.trim() || required("APP_SLUG"),
     APP_COOKIE_PREFIX: process.env.APP_COOKIE_PREFIX?.trim() || required("APP_SLUG"),
-    APP_ORIGIN: origin,
-    BETTER_AUTH_URL: origin,
-    CORS_ALLOWED_ORIGINS: corsOrigins,
     CORS_SUPPORT_CREDENTIALS: corsCredentials,
     OWNER_GOOGLE_EMAIL: required("OWNER_GOOGLE_EMAIL"),
     BETTER_AUTH_SECRET: required("BETTER_AUTH_SECRET"),
     DATA_ENCRYPTION_KEY: required("DATA_ENCRYPTION_KEY"),
-    DATABASE_URL: output(outputs, "database_url"),
+    DATABASE_URL: required("DATABASE_URL"),
     GOOGLE_CLIENT_ID: required("GOOGLE_CLIENT_ID"),
     GOOGLE_CLIENT_SECRET: required("GOOGLE_CLIENT_SECRET"),
-    GOOGLE_REDIRECT_URI: redirectUri,
     AGENTORBIT_BASE_URL: required("AGENTORBIT_BASE_URL"),
     AGENTORBIT_API_KEY: required("AGENTORBIT_API_KEY"),
     AGENTORBIT_MODEL: required("AGENTORBIT_MODEL"),
     CAPTCHA_SUPPORT_ENABLED: required("CAPTCHA_SUPPORT_ENABLED"),
     AUTO_APPLY_SUPPORT_ENABLED: String(enableWorker),
+    OUTREACH_SCHEDULER_SECRET: required("OUTREACH_SCHEDULER_SECRET"),
   };
 
-  if (enableWorker) {
-    Object.assign(settings, {
-      AZURE_STORAGE_CONNECTION_STRING: output(outputs, "storage_connection_string"),
-      APPLICATION_QUEUE_NAME: output(outputs, "application_queue_name"),
-      DISCOVERY_QUEUE_NAME: output(outputs, "discovery_queue_name"),
-      APPLICATION_DEAD_LETTER_QUEUE_NAME: output(outputs, "application_dead_letter_queue_name"),
-    });
-  }
-
-  run("az", [
-    "staticwebapp",
-    "appsettings",
-    "set",
-    "--name",
-    name,
-    "--resource-group",
-    resourceGroup,
-    "--setting-names",
-    ...Object.entries(settings).map(([key, value]) => `${key}=${value}`),
-    "--output",
-    "none",
-  ]);
+  if (process.env.CORS_ALLOWED_ORIGINS?.trim())
+    settings.CORS_ALLOWED_ORIGINS = process.env.CORS_ALLOWED_ORIGINS.trim();
+  process.env.TF_VAR_enable_outreach = String(requiredBoolean("OUTREACH_SUPPORT_ENABLED"));
+  process.env.TF_VAR_database_url = required("DATABASE_URL");
+  process.env.TF_VAR_application_settings = JSON.stringify(settings);
+  process.env.TF_VAR_retain_legacy_sql =
+    process.env.RETAIN_LEGACY_SQL === "true" ? "true" : "false";
+  if (process.env.AZURE_RESOURCE_GROUP_NAME)
+    process.env.TF_VAR_resource_group_name = process.env.AZURE_RESOURCE_GROUP_NAME;
+  if (process.env.AZURE_STATIC_WEB_APP_NAME)
+    process.env.TF_VAR_static_web_app_name = process.env.AZURE_STATIC_WEB_APP_NAME;
+  if (process.env.AZURE_SQL_ADMIN_LOGIN)
+    process.env.TF_VAR_sql_admin_login = process.env.AZURE_SQL_ADMIN_LOGIN;
 }
 
 function packageFunctionsForStaticWebApps(): string {
@@ -370,74 +343,13 @@ function configureWorkerTerraformVariables(imageInfo: WorkerImageInfo): void {
   }
 }
 
-async function temporarySqlFirewall<T>(
-  outputs: TerraformOutputs,
-  action: () => Promise<T>,
-): Promise<T> {
-  const response = await fetch("https://api.ipify.org?format=json", {
-    signal: AbortSignal.timeout(10_000),
-  });
-  if (!response.ok)
-    throw new Error(`Could not determine deployment client's public IP (${response.status})`);
-  const body = (await response.json()) as { ip?: string };
-  const ip = body.ip?.trim();
-  if (!ip || !/^[0-9a-fA-F:.]+$/.test(ip))
-    throw new Error("Could not determine a valid deployment client public IP");
-  const resourceGroup = output(outputs, "resource_group_name");
-  const server = output(outputs, "sql_server_name");
-  const rule = `deploy-${Date.now()}`.slice(0, 128);
-  run("az", [
-    "sql",
-    "server",
-    "firewall-rule",
-    "create",
-    "--resource-group",
-    resourceGroup,
-    "--server",
-    server,
-    "--name",
-    rule,
-    "--start-ip-address",
-    ip,
-    "--end-ip-address",
-    ip,
-    "--output",
-    "none",
-  ]);
-  try {
-    return await action();
-  } finally {
-    run(
-      "az",
-      [
-        "sql",
-        "server",
-        "firewall-rule",
-        "delete",
-        "--resource-group",
-        resourceGroup,
-        "--server",
-        server,
-        "--name",
-        rule,
-        "--output",
-        "none",
-      ],
-      { quiet: true },
-    );
-  }
-}
-
 async function main(): Promise<void> {
   const options = parseArgs(process.argv.slice(2));
   loadEnvFile(resolve(options.envFile));
   ensurePublicBuildEnv();
   const enableWorker = requiredBoolean("AUTO_APPLY_SUPPORT_ENABLED");
   const configuredCustomDomain = process.env.AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN?.trim();
-  const customDomain =
-    options.environment === "production"
-      ? required("AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN")
-      : configuredCustomDomain || undefined;
+  const customDomain = configuredCustomDomain || undefined;
 
   const requiredCommands = ["node", "npm", "git", "az", "terraform"];
   if (enableWorker) requiredCommands.push("docker");
@@ -445,9 +357,6 @@ async function main(): Promise<void> {
     if (!commandExists(command))
       throw new Error(`Required command is not installed or not on PATH: ${command}`);
   }
-
-  run("az", ["account", "show", "--output", "none"], { quiet: true });
-  ensureAzureProviders(enableWorker);
 
   // Bootstrap/runtime secrets are supplied through the deployment environment.
   for (const name of [
@@ -464,24 +373,32 @@ async function main(): Promise<void> {
     "AGENTORBIT_MODEL",
     "CORS_SUPPORT_CREDENTIALS",
     "CAPTCHA_SUPPORT_ENABLED",
+    "OUTREACH_SCHEDULER_SECRET",
+    "OUTREACH_SUPPORT_ENABLED",
     "AZURE_LOCATION",
-    "AZURE_SQL_ADMIN_LOGIN",
+    "DATABASE_URL",
   ])
     required(name);
   if (enableWorker) required("WORKER_IMAGE");
+  const migrationTransport = required("DATABASE_MIGRATION_TRANSPORT");
+  if (!["tcp", "neon-http"].includes(migrationTransport))
+    throw new Error("DATABASE_MIGRATION_TRANSPORT_invalid");
 
   if (!options.skipQualityGates) {
     run("npm", ["run", "contract"]);
     run("npm", ["run", "lint"]);
     run("npm", ["run", "typecheck"]);
-    run("npm", ["test"]);
+    run("npm", ["test"], { env: deploymentValidationEnvironment(process.env) });
   }
   run("npm", ["run", "build"]);
   ensureDatabaseMigrationExists();
   const imageInfo = enableWorker ? buildAndPushWorker() : undefined;
   if (imageInfo) configureWorkerTerraformVariables(imageInfo);
 
+  configureTerraformSettings(enableWorker);
   const backendArgs = terraformBackendArgs();
+  run("az", ["account", "show", "--output", "none"], { quiet: true });
+  ensureAzureProviders(enableWorker);
   run("terraform", ["-chdir=infra/terraform", "init", "-input=false", ...backendArgs]);
   run("terraform", ["-chdir=infra/terraform", "validate"]);
   run("terraform", [
@@ -507,11 +424,8 @@ async function main(): Promise<void> {
   const outputs = terraformOutputs();
 
   process.env.DATABASE_URL = output(outputs, "database_url");
-  await temporarySqlFirewall(outputs, async () => {
-    run("npm", ["run", "db:migrate"]);
-  });
+  run("npm", ["run", migrationTransport === "neon-http" ? "db:migrate:neon" : "db:migrate"]);
 
-  configureStaticWebApp(outputs, enableWorker, customDomain);
   const apiDirectory = packageFunctionsForStaticWebApps();
 
   try {
@@ -530,21 +444,23 @@ async function main(): Promise<void> {
       "--output",
       "tsv",
     ]);
-    run("npx", [
-      "swa",
-      "deploy",
-      "apps/web/out",
-      "--api-location",
-      apiDirectory,
-      "--api-language",
-      "node",
-      "--api-version",
-      "22",
-      "--deployment-token",
-      deploymentToken,
-      "--env",
-      "production",
-    ]);
+    run(
+      "npx",
+      [
+        "swa",
+        "deploy",
+        "apps/web/out",
+        "--api-location",
+        apiDirectory,
+        "--api-language",
+        "node",
+        "--api-version",
+        "22",
+        "--env",
+        "production",
+      ],
+      { env: { ...process.env, SWA_CLI_DEPLOYMENT_TOKEN: deploymentToken } },
+    );
   } finally {
     rmSync(apiDirectory, { recursive: true, force: true });
   }
