@@ -62,7 +62,16 @@ describe("outreach domain logic", () => {
           "# Quick chat on distributed queues\n\nHi {{NAME}},\n\n{{USER_CONTEXT}}\n\nBest regards,\nSender",
         contextText: "I am a cloud engineer exploring modern worker designs.",
       };
-      const preview = renderPreviewDraft(input);
+      const preview = renderPreviewDraft({
+        ...input,
+        sampleRecipient: {
+          name: "Alex Rivera",
+          email: "alex@example.test",
+          company: "Test company",
+          domain: "example.test",
+          title: "Engineer",
+        },
+      });
       assert.equal(preview.subject, "Quick chat on distributed queues");
       assert.ok(preview.bodyMarkdown.includes("Hi Alex Rivera"));
       assert.ok(
@@ -70,6 +79,17 @@ describe("outreach domain logic", () => {
       );
       assert.equal(preview.placeholders.length, 0);
       assert.equal(preview.valid, true);
+    });
+
+    it("does not invent recipient identity when no recipient is supplied", () => {
+      const preview = renderPreviewDraft({
+        instructionsMarkdown: "Reach out to {{NAME}} at {{COMPANY}}.",
+        contextText: "",
+      });
+      assert.equal(preview.subject, "");
+      assert.ok(preview.bodyMarkdown.includes("{{NAME}}"));
+      assert.ok(preview.placeholders.includes("{{COMPANY}}"));
+      assert.equal(preview.valid, false);
     });
 
     it("flags remaining unresolved placeholders", () => {

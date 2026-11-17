@@ -54,14 +54,6 @@ export interface SampleRecipient {
   title: string;
 }
 
-export const DEFAULT_SAMPLE_RECIPIENT: SampleRecipient = {
-  name: "Alex Rivera",
-  email: "alex.rivera@acmecloud.example",
-  company: "Acme Cloud",
-  domain: "acmecloud.example",
-  title: "VP of Engineering",
-};
-
 export interface PreviewDraftResult {
   subject: string;
   bodyMarkdown: string;
@@ -77,7 +69,7 @@ export function renderPreviewDraft(input: {
   contextText: string;
   sampleRecipient?: SampleRecipient;
 }): PreviewDraftResult {
-  const recipient = input.sampleRecipient ?? DEFAULT_SAMPLE_RECIPIENT;
+  const recipient = input.sampleRecipient;
   const rawInstructions = input.instructionsMarkdown.trim();
   const rawContext = input.contextText.trim();
 
@@ -90,20 +82,21 @@ export function renderPreviewDraft(input: {
   }
 
   // Substitute sample recipient fields if present in user template
-  body = body
-    .replaceAll("{{NAME}}", recipient.name)
-    .replaceAll("{{name}}", recipient.name)
-    .replaceAll("{{COMPANY}}", recipient.company)
-    .replaceAll("{{company}}", recipient.company)
-    .replaceAll("{{TITLE}}", recipient.title)
-    .replaceAll("{{title}}", recipient.title)
-    .replaceAll("{{DOMAIN}}", recipient.domain)
-    .replaceAll("{{domain}}", recipient.domain)
-    .replaceAll("{{RECIPIENT_EMAIL}}", recipient.email)
-    .replaceAll("{{recipient_email}}", recipient.email);
+  if (recipient)
+    body = body
+      .replaceAll("{{NAME}}", recipient.name)
+      .replaceAll("{{name}}", recipient.name)
+      .replaceAll("{{COMPANY}}", recipient.company)
+      .replaceAll("{{company}}", recipient.company)
+      .replaceAll("{{TITLE}}", recipient.title)
+      .replaceAll("{{title}}", recipient.title)
+      .replaceAll("{{DOMAIN}}", recipient.domain)
+      .replaceAll("{{domain}}", recipient.domain)
+      .replaceAll("{{RECIPIENT_EMAIL}}", recipient.email)
+      .replaceAll("{{recipient_email}}", recipient.email);
 
   // Extract subject if specified in markdown heading or metadata
-  let subject = `Connecting with ${recipient.name} at ${recipient.company}`;
+  let subject = "";
   const subjectMatch = body.match(/^#\s+(.+)$/m) || body.match(/^(?:Subject|Re):\s*(.+)$/im);
   if (subjectMatch?.[1]) {
     subject = subjectMatch[1].trim();

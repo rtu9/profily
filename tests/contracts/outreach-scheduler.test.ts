@@ -169,7 +169,8 @@ describe("Milestone M6 Contract Tests: Multi-Tenant Dispatcher, Worker Leases, a
       },
       create: {
         identityId: tenantA.id,
-        instructionsMarkdown: "# Outreach instructions for Tenant A\n\nReach out to {{NAME}}.",
+        instructionsMarkdown:
+          "# Outreach instructions for Tenant A\n\nResearch relevant contacts and prepare individualized outreach.",
         contextText: "Tenant A B2B infra context",
         timezone: "America/New_York",
         automationEnabled: true,
