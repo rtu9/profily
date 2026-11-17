@@ -191,3 +191,5 @@ Profily direction: prioritize outreach-first onboarding and cold email with even
 Validate changes locally; GitHub Actions quota is exhausted and must not be relied on or triggered for discovery. Push focused commits only after appropriate local validation.
 
 Latest deployment scope and continuation evidence are in `prompts/CONTINUATION-2026-11-17.md`. The newest user direction defers full Kubernetes migration: prefer Neon before Azure PostgreSQL, Azure Static Web Apps and required serverless functions, with verified Floci coverage for the current local/VPS path. Earlier immediate-cluster instructions are historical where they conflict. No free-tier or parity claim is valid without verification.
+
+Later user instruction: use Terraform for current Azure deployment, and perform final end-to-end acceptance against the deployed application. This supersedes the prior Terraform exclusion for the current work. See the latest section of `prompts/CONTINUATION-2026-11-17.md`; local checks alone do not establish production readiness.

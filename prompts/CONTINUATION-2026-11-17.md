@@ -24,3 +24,15 @@ Complete Profily first, then Follower Gainer, then Gatherlane. Do not modify Lum
 ## Outstanding release gates
 
 Real Google OAuth/Gmail consent, Gemini/provider access, Azure queue and timer runtime, durable-worker execution, Neon production database and migration, Dodo merchant/test configuration and TEST checkout/webhook acceptance, authenticated browser journey, deployment validation and full security review remain incomplete. AI Studio through the stored Browserless profile redirected to Google account selection; no Gemini key was obtained. Never record account identifiers, credentials or bearer links here.
+
+## Later instruction — Terraform deployment and deployed acceptance
+
+The user's latest instruction requires Terraform for Azure deployment now. This supersedes the earlier Terraform exclusion for this work. Final end-to-end acceptance must run against the actual deployed application, not just the local build. Preserve local quality gates before a push/deployment, then test the real first-visit, OAuth/Gmail, context, research, send controls, activity and Dodo TEST workflows. No deployment or production-readiness claim is supported by the current local results alone.
+
+## Subsequent validation and provisioning evidence
+
+- Floci storage-only validation service started from the repository's pinned image without a host Docker socket. PostgreSQL + Floci Queue contract suite now passes 50 tests, no failures or skips. This supersedes the earlier missing-Queue failures as the current local contract result; it does not prove Functions or cloud parity.
+- Domain suite passes 64 tests after removing the implicit invented preview recipient. Recipient values must be supplied explicitly; unknown template values remain unresolved.
+- Terraform 1.9.8 installed with official checksum verification; existing Azure configuration initialized with provider signature verification and passed `terraform validate`. Its SQL Server/application PostgreSQL mismatch remains unresolved and it has not been applied.
+- Neon onboarding through authorized GitHub sign-in succeeded. A free-plan database project is visible in Singapore with PostgreSQL 17 selected. Connection/migrations and production integration remain unverified. Do not record connection strings in repository files.
+- No usable Azure CLI/Terraform deployment identity was found in the workspace; a signed-in portal browser is not itself CLI authentication. Real Google OAuth application credentials, AI/search provider configuration and Dodo TEST configuration also remain outstanding.
