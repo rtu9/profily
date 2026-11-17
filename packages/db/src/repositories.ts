@@ -602,6 +602,20 @@ export class OutreachRepository {
       if (Number(count.rows[0]?.count) >= params.dailyLimit) {
         throw new Error("daily_send_quota_exceeded");
       }
+      // A second draft to the same recipient must not bypass deduplication.
+      // This check shares the tenant advisory lock with the quota reservation,
+      // closing the race between concurrent requests for different drafts.
+      const priorRecipient = await client.query(
+        `SELECT 1 FROM send_ledger
+         WHERE identity_id = $1
+           AND lower(recipient_email) = $2
+           AND status IN ('sending', 'uncertain', 'accepted_by_gmail')
+         LIMIT 1`,
+        [identityId, params.recipientEmail.toLowerCase().trim()],
+      );
+      if (priorRecipient.rowCount) {
+        throw new Error("recipient_already_contacted_or_uncertain");
+      }
       const id = crypto.randomUUID();
       const subjectHash = createHash("sha256")
         .update(params.subject.trim().toLowerCase())
