@@ -515,89 +515,132 @@ describe("Outreach transactional quota, durable send ledger & Gmail send contrac
     const res2 = (await sendDraftHandler(req2)) as TestResponse;
     assert.equal(res2.status, 400);
     assert.equal(res2.jsonBody?.error?.code, "already_sent");
-  });
-
-  it("simulated timeout: persists uncertain status, retains reserved quota, and blocks blind retry", async () => {
-    const user = await createTestUser();
-    const db = getDatabase();
-    const outreachRepo = new OutreachRepository();
-
-    // Configure fake adapter to simulate network timeout contacting Gmail API
-    fakeGmail.setOutcome({ type: "timeout_uncertain" });
-
-    await db.gmailConnection.create({
-      data: {
-        identityId: user.identityId,
-        email: "sender@gmail.com",
-        googleSubject: "google-sub-" + user.identityId,
-        encryptedRefreshToken: encryptSecret(
-          "mock-refresh-token",
-          getEnv("DATA_ENCRYPTION_KEY"),
-          user.identityId,
-        ),
-        scopes: GMAIL_SEND_SCOPE,
-        status: "connected",
-      },
-    });
-
-    const run = await outreachRepo.createRun(user.identityId, "completed");
-    await outreachRepo.saveResearchResults(user.identityId, run.id, [
-      {
-        company: "Gamma Network",
-        recipient_name: "David Kim",
-        recipient_email: "david@gammanetwork.io",
-        role_or_signal: "Head of Infrastructure",
-        fit_reason: "Network scale",
-        role_source_id: "R3",
-        contact_source_id: "R3",
-        subject: "Network infrastructure scaling",
-        body_text: "Hi David,\n\nReaching out regarding network scale.\n\nBest,\nOperator",
-        verbatim_evidence_excerpt: "Infrastructure inquiries: david@gammanetwork.io",
-        exact_source_url: "https://gammanetwork.io/careers",
-        source_type: "first_party",
-      },
-    ]);
-
-    const drafts = await outreachRepo.listDrafts(user.identityId);
-    const draftId = drafts[0].id;
-
-    // Send attempt times out
-    const req1 = makeRequest({
-      method: "POST",
-      url: `http://test.local/api/me/outreach/drafts/${draftId}/send`,
-      params: { id: draftId },
-      sessionToken: user.sessionToken,
-    });
-
-    const res1 = (await sendDraftHandler(req1)) as TestResponse;
-    assert.equal(res1.status, 504);
-    assert.equal(res1.jsonBody?.error?.code, "dispatch_uncertain");
-
-    // Ledger must record uncertain
     const ledger = await outreachRepo.listSendLedger(user.identityId);
-    assert.equal(ledger[0].status, "uncertain");
-    assert.ok(ledger[0].errorMessage?.includes("uncertain"));
-
-    // Quota remains reserved!
-    const quotaReq = makeRequest({
-      method: "GET",
-      url: "http://test.local/api/me/outreach/quota",
-      sessionToken: user.sessionToken,
-    });
-    const quotaRes = (await quotaHandler(quotaReq)) as TestResponse;
-    assert.equal(quotaRes.jsonBody?.data?.sends?.used, 1);
-
-    // Blind retry must be strictly blocked!
-    const req2 = makeRequest({
-      method: "POST",
-      url: `http://test.local/api/me/outreach/drafts/${draftId}/send`,
-      params: { id: draftId },
-      sessionToken: user.sessionToken,
-    });
-    const res2 = (await sendDraftHandler(req2)) as TestResponse;
-    assert.equal(res2.status, 400);
-    assert.equal(res2.jsonBody?.error?.code, "uncertain_dispatch_blocked");
+    assert.equal(ledger[0].status, "accepted_by_gmail");
+    assert.equal(ledger[0].attemptCount, 1);
+    const reservation = {
+      draftId,
+      recipientEmail: "sarah@betasystems.org",
+      subject: "Database architecture connection",
+      contentHash: "synthetic-test-hash",
+      timezone: "UTC",
+      dailyLimit: 2,
+    };
+    const concurrent = await Promise.allSettled([
+      outreachRepo.reserveSendWithinQuota(user.identityId, {
+        ...reservation,
+        idempotencyKey: `test-a-${user.identityId}`,
+      }),
+      outreachRepo.reserveSendWithinQuota(user.identityId, {
+        ...reservation,
+        idempotencyKey: `test-b-${user.identityId}`,
+      }),
+    ]);
+    assert.equal(concurrent.filter((result) => result.status === "fulfilled").length, 1);
+    const rejected = concurrent.find((result) => result.status === "rejected");
+    assert.ok(rejected && rejected.status === "rejected");
+    assert.equal(rejected.reason.message, "daily_send_quota_exceeded");
+    const duplicateReservation = {
+      ...reservation,
+      dailyLimit: 5,
+      idempotencyKey: `same-test-${user.identityId}`,
+    };
+    const duplicates = await Promise.allSettled([
+      outreachRepo.reserveSendWithinQuota(user.identityId, duplicateReservation),
+      outreachRepo.reserveSendWithinQuota(user.identityId, duplicateReservation),
+    ]);
+    assert.equal(duplicates.filter((result) => result.status === "fulfilled").length, 1);
   });
+
+  for (const failure of ["timeout", "provider_error"] as const) {
+    it(`${failure}: persists uncertain status, retains quota, and blocks blind retry`, async () => {
+      const user = await createTestUser();
+      const db = getDatabase();
+      const outreachRepo = new OutreachRepository();
+
+      // Configure fake adapter to simulate network timeout contacting Gmail API
+      fakeGmail.setOutcome(
+        failure === "timeout"
+          ? { type: "timeout_uncertain" }
+          : { type: "reject", error: "sensitive-provider-detail" },
+      );
+
+      await db.gmailConnection.create({
+        data: {
+          identityId: user.identityId,
+          email: "sender@gmail.com",
+          googleSubject: "google-sub-" + user.identityId,
+          encryptedRefreshToken: encryptSecret(
+            "mock-refresh-token",
+            getEnv("DATA_ENCRYPTION_KEY"),
+            user.identityId,
+          ),
+          scopes: GMAIL_SEND_SCOPE,
+          status: "connected",
+        },
+      });
+
+      const run = await outreachRepo.createRun(user.identityId, "completed");
+      await outreachRepo.saveResearchResults(user.identityId, run.id, [
+        {
+          company: "Gamma Network",
+          recipient_name: "David Kim",
+          recipient_email: "david@gammanetwork.io",
+          role_or_signal: "Head of Infrastructure",
+          fit_reason: "Network scale",
+          role_source_id: "R3",
+          contact_source_id: "R3",
+          subject: "Network infrastructure scaling",
+          body_text: "Hi David,\n\nReaching out regarding network scale.\n\nBest,\nOperator",
+          verbatim_evidence_excerpt: "Infrastructure inquiries: david@gammanetwork.io",
+          exact_source_url: "https://gammanetwork.io/careers",
+          source_type: "first_party",
+        },
+      ]);
+
+      const drafts = await outreachRepo.listDrafts(user.identityId);
+      const draftId = drafts[0].id;
+
+      // Send attempt times out
+      const req1 = makeRequest({
+        method: "POST",
+        url: `http://test.local/api/me/outreach/drafts/${draftId}/send`,
+        params: { id: draftId },
+        sessionToken: user.sessionToken,
+      });
+
+      const res1 = (await sendDraftHandler(req1)) as TestResponse;
+      assert.equal(res1.status, 502);
+      assert.equal(res1.jsonBody?.error?.code, "dispatch_uncertain");
+      assert.doesNotMatch(JSON.stringify(res1.jsonBody), /sensitive-provider-detail/);
+
+      // Ledger must record uncertain
+      const ledger = await outreachRepo.listSendLedger(user.identityId);
+      assert.equal(ledger[0].status, "uncertain");
+      assert.ok(ledger[0].errorMessage?.includes("uncertain"));
+      assert.doesNotMatch(ledger[0].errorMessage ?? "", /sensitive-provider-detail/);
+
+      // Quota remains reserved!
+      const quotaReq = makeRequest({
+        method: "GET",
+        url: "http://test.local/api/me/outreach/quota",
+        sessionToken: user.sessionToken,
+      });
+      const quotaRes = (await quotaHandler(quotaReq)) as TestResponse;
+      assert.equal(quotaRes.jsonBody?.data?.sends?.used, 1);
+
+      // Blind retry must be strictly blocked!
+      const req2 = makeRequest({
+        method: "POST",
+        url: `http://test.local/api/me/outreach/drafts/${draftId}/send`,
+        params: { id: draftId },
+        sessionToken: user.sessionToken,
+      });
+      const res2 = (await sendDraftHandler(req2)) as TestResponse;
+      assert.equal(res2.status, 400);
+      assert.equal(res2.jsonBody?.error?.code, "uncertain_dispatch_blocked");
+    });
+  }
 
   it("daily send quota enforcement (Free tier): enforces 3 sends/day and blocks over-dispatch with 429", async () => {
     const user = await createTestUser();

@@ -1,6 +1,6 @@
 import { timingSafeEqual } from "node:crypto";
 import { getDatabase, OutreachRepository } from "@app/db";
-import { OutreachDispatcher, OutreachWorker, type OutreachJobMessage } from "@app/domain";
+import { OutreachDispatcher, type OutreachJobMessage } from "@app/domain";
 import { JsonQueue } from "@app/integrations";
 import { queueName, fail } from "@app/shared";
 import type { HttpRequest } from "@azure/functions";
@@ -33,16 +33,6 @@ function getOutreachQueue(): JsonQueue<OutreachJobMessage> {
   return new JsonQueue<OutreachJobMessage>(connectionString, queueName("outreach"));
 }
 
-function getDeadLetterQueue(): JsonQueue<OutreachJobMessage> {
-  const connectionString =
-    process.env.AZURE_STORAGE_CONNECTION_STRING ||
-    process.env.FLOCI_FUNCTION_STORAGE_CONNECTION_STRING;
-  if (!connectionString) {
-    throw new Error("AZURE_STORAGE_CONNECTION_STRING_required");
-  }
-  return new JsonQueue<OutreachJobMessage>(connectionString, queueName("outreach_dead_letter"));
-}
-
 const EmergencyStopSchema = z.object({
   enabled: z.boolean(),
 });
@@ -63,13 +53,11 @@ const DispatcherTickSchema = z.object({
 export async function dispatcherTickHandler(request: HttpRequest) {
   try {
     requireSchedulerAccess(request);
+    const body = await parseBody(request, DispatcherTickSchema);
     const outreachRepo = new OutreachRepository();
     const queue = getOutreachQueue();
     await queue.ensure();
 
-    const body = await parseBody(request, DispatcherTickSchema).catch(() => ({
-      batchSize: undefined,
-    }));
     const dispatcher = new OutreachDispatcher(outreachRepo, queue);
     const result = await dispatcher.tick(
       body.batchSize !== undefined ? { batchSize: body.batchSize } : undefined,
@@ -88,16 +76,11 @@ export async function dispatcherTickHandler(request: HttpRequest) {
 export async function workerProcessNextHandler(request: HttpRequest) {
   try {
     requireSchedulerAccess(request);
-    const outreachRepo = new OutreachRepository();
-    const queue = getOutreachQueue();
-    const dlq = getDeadLetterQueue();
-    await queue.ensure();
-    await dlq.ensure();
-
-    const worker = new OutreachWorker(outreachRepo, queue, dlq);
-    const result = await worker.processNextMessage();
-
-    return success(result);
+    // The real pipeline has not been wired here. Do not consume or acknowledge jobs.
+    return json(
+      503,
+      fail("outreach_pipeline_not_configured", "Outreach processing is unavailable"),
+    );
   } catch (err) {
     return toError(err);
   }
@@ -127,8 +110,8 @@ export async function operationsOverviewHandler(request: HttpRequest) {
       tenantsRaw.map(async (t) => {
         const timezone = t.timezone || "UTC";
         const [todaySendsCount, todayResearchCount] = await Promise.all([
-          outreachRepo.getTodaySendsCount(t.identityId, timezone).catch(() => 0),
-          outreachRepo.getTodayResearchSessionsCount(t.identityId, timezone).catch(() => 0),
+          outreachRepo.getTodaySendsCount(t.identityId, timezone),
+          outreachRepo.getTodayResearchSessionsCount(t.identityId, timezone),
         ]);
 
         return {
@@ -167,8 +150,6 @@ export async function operationsOverviewHandler(request: HttpRequest) {
         stage: j.stage,
         attemptCount: j.attemptCount,
         leaseExpiresAt: j.leaseExpiresAt,
-        errorMessage: j.errorMessage,
-        checkpointData: j.checkpointData,
         deadLetteredAt: j.deadLetteredAt,
         startedAt: j.startedAt,
         completedAt: j.completedAt,

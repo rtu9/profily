@@ -279,7 +279,7 @@ describe("Milestone M6 Contract Tests: Multi-Tenant Dispatcher, Worker Leases, a
     assert.equal(res.jsonBody?.data?.reason, "emergency_stop_active");
   });
 
-  it("4. Worker claims lease atomically and processes stages to completion", async () => {
+  it("4. Worker fails closed when the pipeline is not configured", async () => {
     // 1. Dispatch a job for Tenant A
     const reqTick = makeRequest({
       method: "POST",
@@ -295,20 +295,8 @@ describe("Milestone M6 Contract Tests: Multi-Tenant Dispatcher, Worker Leases, a
     });
 
     const resWorker = (await workerProcessNextHandler(reqWorker)) as TestResponse;
-    assert.equal(resWorker.status, 200);
-    assert.equal(resWorker.jsonBody?.ok, true);
-
-    if (resWorker.jsonBody?.data?.success) {
-      assert.equal(resWorker.jsonBody?.data?.stage, "completed");
-
-      // Verify DB run record is completed
-      const runId = resWorker.jsonBody?.data?.jobId;
-      const run = await database.outreachRun.findUnique({ where: { id: runId } });
-      assert.equal(run?.status, "completed");
-      assert.equal(run?.stage, "completed");
-      assert.equal(run?.leaseToken, null);
-      assert.ok(run?.completedAt);
-    }
+    assert.equal(resWorker.status, 503);
+    assert.equal(resWorker.jsonBody?.ok, false);
   });
 
   it("5. Worker concurrent claim safety: expired lease recovery and active lease protection", async () => {

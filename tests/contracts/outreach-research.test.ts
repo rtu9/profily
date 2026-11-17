@@ -557,7 +557,7 @@ describe("Outreach bounded research, recipient evidence & draft generation contr
     const res = (await outreachRunsHandler(req)) as TestResponse;
     assert.equal(res.status, 502);
     assert.equal(res.jsonBody?.error?.code, "research_pipeline_failed");
-    assert.ok(res.jsonBody?.error?.message?.includes("Tavily search rate limit exceeded"));
+    assert.equal(res.jsonBody?.error?.message, "Research pipeline failed");
 
     const runId = res.jsonBody?.error?.details?.runId;
     assert.ok(runId);
@@ -566,7 +566,8 @@ describe("Outreach bounded research, recipient evidence & draft generation contr
     const failedRun = await db.outreachRun.findUnique({ where: { id: runId } });
     assert.equal(failedRun?.status, "failed");
     assert.equal(failedRun?.stage, "failed");
-    assert.ok(failedRun?.errorMessage?.includes("Tavily search rate limit exceeded"));
+    assert.equal(failedRun?.errorMessage, "research_pipeline_failed");
+    assert.doesNotMatch(JSON.stringify(res.jsonBody), /Tavily search rate limit exceeded/);
 
     // Verify retry endpoint
     // Fix search provider

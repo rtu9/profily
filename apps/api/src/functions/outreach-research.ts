@@ -132,18 +132,17 @@ export async function outreachRunsHandler(request: HttpRequest) {
           rejectedCount: pipelineResult.validation.rejected.length,
           drafts: savedDrafts,
         });
-      } catch (pipelineErr) {
-        const errorMsg = pipelineErr instanceof Error ? pipelineErr.message : String(pipelineErr);
+      } catch {
         await outreachRepo.updateRun(run.id, session.identityId, {
           status: "failed",
           stage: "failed",
-          errorMessage: errorMsg,
+          errorMessage: "research_pipeline_failed",
           completedAt: new Date(),
         });
 
         return json(
           502,
-          fail("research_pipeline_failed", `Research pipeline failed: ${errorMsg}`, {
+          fail("research_pipeline_failed", "Research pipeline failed", {
             runId: run.id,
           }),
         );
@@ -256,15 +255,14 @@ export async function outreachRunRetryHandler(request: HttpRequest) {
         acceptedCount: pipelineResult.validation.accepted.length,
         drafts: savedDrafts,
       });
-    } catch (retryErr) {
-      const errorMsg = retryErr instanceof Error ? retryErr.message : String(retryErr);
+    } catch {
       await outreachRepo.updateRun(runId, session.identityId, {
         status: "failed",
         stage: "failed",
-        errorMessage: errorMsg,
+        errorMessage: "retry_pipeline_failed",
         completedAt: new Date(),
       });
-      return json(502, fail("retry_pipeline_failed", `Retry failed: ${errorMsg}`));
+      return json(502, fail("retry_pipeline_failed", "Research retry failed"));
     }
   } catch (error) {
     return toError(error);

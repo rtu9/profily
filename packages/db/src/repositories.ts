@@ -547,20 +547,8 @@ export class OutreachRepository {
     },
   ) {
     const database = getDatabase();
-    const existing = await database.sendLedger.findFirst({
-      where: { idempotencyKey: params.idempotencyKey, identityId },
-    });
-    if (existing) {
-      return database.sendLedger.update({
-        where: { id: existing.id },
-        data: {
-          status: "sending",
-          attemptCount: (existing.attemptCount || 0) + 1,
-          lastAttemptAt: new Date(),
-          updatedAt: new Date(),
-        },
-      });
-    }
+    // The unique idempotency key is the reservation. Never reopen an existing
+    // attempt: concurrent callers must not both reach the provider.
     const id = crypto.randomUUID();
     const subjectHash = createHash("sha256")
       .update(params.subject.trim().toLowerCase())
@@ -581,6 +569,69 @@ export class OutreachRepository {
         updatedAt: new Date(),
       },
     });
+  }
+
+  async reserveSendWithinQuota(
+    identityId: string,
+    params: {
+      draftId: string;
+      recipientEmail: string;
+      subject: string;
+      contentHash: string;
+      idempotencyKey: string;
+      timezone: string;
+      dailyLimit: number;
+    },
+  ): Promise<{ id: string }> {
+    if (!Number.isSafeInteger(params.dailyLimit) || params.dailyLimit < 1) {
+      throw new Error("invalid_daily_sends_limit_setting");
+    }
+    const client = await getDatabase().pool.connect();
+    try {
+      await client.query("BEGIN");
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
+        `outreach-send:${identityId}`,
+      ]);
+      const count = await client.query<{ count: string }>(
+        `SELECT count(*)::text AS count FROM send_ledger
+         WHERE identity_id = $1 AND status IN ('accepted_by_gmail', 'uncertain', 'sending')
+         AND ((COALESCE(last_attempt_at, created_at) AT TIME ZONE 'UTC') AT TIME ZONE $2)::date
+           = (CURRENT_TIMESTAMP AT TIME ZONE $2)::date`,
+        [identityId, params.timezone],
+      );
+      if (Number(count.rows[0]?.count) >= params.dailyLimit) {
+        throw new Error("daily_send_quota_exceeded");
+      }
+      const id = crypto.randomUUID();
+      const subjectHash = createHash("sha256")
+        .update(params.subject.trim().toLowerCase())
+        .digest("hex");
+      const inserted = await client.query<{ id: string }>(
+        `INSERT INTO send_ledger
+          (id, identity_id, draft_id, recipient_email, subject_hash, content_hash, status,
+           idempotency_key, attempt_count, last_attempt_at, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, 'sending', $7, 1,
+                 CURRENT_TIMESTAMP AT TIME ZONE 'UTC', CURRENT_TIMESTAMP AT TIME ZONE 'UTC', CURRENT_TIMESTAMP AT TIME ZONE 'UTC')
+         ON CONFLICT (idempotency_key) DO NOTHING RETURNING id`,
+        [
+          id,
+          identityId,
+          params.draftId,
+          params.recipientEmail.toLowerCase().trim(),
+          subjectHash,
+          params.contentHash,
+          params.idempotencyKey,
+        ],
+      );
+      if (!inserted.rows[0]) throw new Error("send_already_reserved");
+      await client.query("COMMIT");
+      return inserted.rows[0];
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
   }
 
   async updateSendLedgerStatus(

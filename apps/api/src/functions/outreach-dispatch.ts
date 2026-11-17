@@ -90,21 +90,7 @@ export async function sendDraftHandler(request: HttpRequest) {
     });
 
     if (!validation.valid) {
-      // Record rejected attempt in ledger if not already rejected
-      const contentHash = computeContentHash(draft.subject, draft.bodyText);
-      const idempotencyKey = generateSendIdempotencyKey(session.identityId, draftId, contentHash);
-      if (draft.contact?.email) {
-        const attempt = await outreachRepo.recordSendAttempt(session.identityId, {
-          draftId,
-          recipientEmail: draft.contact.email,
-          subject: draft.subject,
-          contentHash,
-          idempotencyKey,
-        });
-        await outreachRepo.updateSendLedgerStatus(attempt.id, session.identityId, "rejected", {
-          errorMessage: validation.rejectionReason,
-        });
-      }
+      // A blocked request must never rewrite an earlier accepted or uncertain send.
       return json(
         400,
         fail(
@@ -116,27 +102,35 @@ export async function sendDraftHandler(request: HttpRequest) {
 
     // 6. Enforce daily send quota
     const sendLimit = await getOwnerSendLimit(database);
-    const todaySends = await outreachRepo.getTodaySendsCount(session.identityId, timezone);
-    if (todaySends >= sendLimit) {
-      return json(
-        429,
-        fail(
-          "daily_send_quota_exceeded",
-          `Daily limit of ${sendLimit} sends reached for Free tier.`,
-        ),
-      );
-    }
-
-    // 7. Stable idempotency key & initial "sending" ledger record
+    // 7. Reserve quota and the idempotency key in one transaction.
     const contentHash = computeContentHash(draft.subject, draft.bodyText);
     const idempotencyKey = generateSendIdempotencyKey(session.identityId, draftId, contentHash);
-    const ledgerEntry = await outreachRepo.recordSendAttempt(session.identityId, {
-      draftId,
-      recipientEmail: draft.contact!.email,
-      subject: draft.subject,
-      contentHash,
-      idempotencyKey,
-    });
+    let ledgerEntry: { id: string };
+    try {
+      ledgerEntry = await outreachRepo.reserveSendWithinQuota(session.identityId, {
+        draftId,
+        recipientEmail: draft.contact!.email,
+        subject: draft.subject,
+        contentHash,
+        idempotencyKey,
+        timezone,
+        dailyLimit: sendLimit,
+      });
+    } catch (error) {
+      if (error instanceof Error && error.message === "daily_send_quota_exceeded") {
+        return json(
+          429,
+          fail("daily_send_quota_exceeded", `Daily limit of ${sendLimit} sends reached.`),
+        );
+      }
+      if (error instanceof Error && error.message === "send_already_reserved") {
+        return json(
+          409,
+          fail("send_already_reserved", "A send attempt already exists for this draft."),
+        );
+      }
+      throw error;
+    }
 
     // 8. Decrypt refresh token and obtain access token
     const refreshToken = decryptSecret(
@@ -181,37 +175,19 @@ export async function sendDraftHandler(request: HttpRequest) {
         subject: draft.subject,
         acceptedAt: new Date().toISOString(),
       });
-    } catch (sendErr: any) {
-      const isTimeout =
-        sendErr?.isTimeout === true ||
-        sendErr?.name === "TimeoutError" ||
-        String(sendErr).includes("ETIMEDOUT") ||
-        String(sendErr).includes("Timeout") ||
-        String(sendErr).includes("Gateway Timeout");
-
-      if (isTimeout) {
-        // UNCERTAIN: Timeout occurred after dispatch was initiated.
-        // Persist uncertain and block blind retry. Quota remains reserved.
-        await outreachRepo.updateSendLedgerStatus(ledgerEntry.id, session.identityId, "uncertain", {
-          errorMessage: "Network timeout contacting Gmail API. Dispatch status uncertain.",
-        });
-        return json(
-          504,
-          fail(
-            "dispatch_uncertain",
-            "Dispatch request timed out. Status is uncertain. Do not retry blindly; verify in Gmail Sent before repeating.",
-          ),
-        );
-      } else {
-        // Provider rejection
-        await outreachRepo.updateSendLedgerStatus(ledgerEntry.id, session.identityId, "rejected", {
-          errorMessage: sendErr.message || "Gmail API rejected message dispatch",
-        });
-        return json(
-          502,
-          fail("dispatch_rejected", sendErr.message || "Gmail API rejected dispatch"),
-        );
-      }
+    } catch {
+      // A transport failure or malformed provider response can occur after Gmail
+      // accepted the message. Preserve the reservation and block blind retries.
+      await outreachRepo.updateSendLedgerStatus(ledgerEntry.id, session.identityId, "uncertain", {
+        errorMessage: "Gmail dispatch status is uncertain.",
+      });
+      return json(
+        502,
+        fail(
+          "dispatch_uncertain",
+          "Dispatch status is uncertain. Do not retry blindly; verify in Gmail Sent before repeating.",
+        ),
+      );
     }
   } catch (err) {
     return toError(err);

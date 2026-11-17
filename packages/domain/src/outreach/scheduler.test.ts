@@ -195,8 +195,17 @@ test("OutreachWorker: returns empty when queue is empty", async () => {
   const queue = new InMemoryTestQueue<OutreachJobMessage>();
   const worker = new OutreachWorker(repo, queue);
 
-  const res = await worker.processNextMessage();
+  const res = await worker.processNextMessage({ pipelineRunner: async () => {} });
   assert.equal(res.empty, true);
+});
+
+test("OutreachWorker: missing pipeline leaves queued jobs untouched", async () => {
+  const queue = new InMemoryTestQueue<OutreachJobMessage>();
+  await queue.send({ jobId: "job-1", identityId: "user-1" });
+  const worker = new OutreachWorker(createMockOutreachRepo(), queue);
+  await assert.rejects(worker.processNextMessage(), /outreach_pipeline_not_configured/);
+  assert.equal(queue.messages.length, 1);
+  assert.equal(queue.deletedMessages.length, 0);
 });
 
 test("OutreachWorker: dead-letters poison messages with missing IDs", async () => {
@@ -205,7 +214,7 @@ test("OutreachWorker: dead-letters poison messages with missing IDs", async () =
   await queue.send({ jobId: "", identityId: "" });
   const worker = new OutreachWorker(repo, queue);
 
-  const res = await worker.processNextMessage();
+  const res = await worker.processNextMessage({ pipelineRunner: async () => {} });
   assert.equal(res.terminal, true);
   assert.equal(queue.deletedMessages.length, 1);
 });
@@ -218,7 +227,7 @@ test("OutreachWorker: skips and deletes duplicate message when lease claim fails
   await queue.send({ jobId: "job-123", identityId: "user-123" });
   const worker = new OutreachWorker(repo, queue);
 
-  const res = await worker.processNextMessage();
+  const res = await worker.processNextMessage({ pipelineRunner: async () => {} });
   assert.equal(res.skipped, true);
   assert.equal(queue.deletedMessages.length, 1);
 });
@@ -235,7 +244,7 @@ test("OutreachWorker: handles paused tenant safely without throwing", async () =
   await queue.send({ jobId: "job-123", identityId: "user-123" });
   const worker = new OutreachWorker(repo, queue);
 
-  const res = await worker.processNextMessage();
+  const res = await worker.processNextMessage({ pipelineRunner: async () => {} });
   assert.equal(res.skipped, true);
   assert.equal(res.reason, "tenant_automation_paused");
   assert.equal(failedReason, "tenant_automation_paused");
@@ -270,8 +279,12 @@ test("OutreachWorker: successfully claims lease, checkpoints stages, and complet
 });
 
 test("OutreachWorker: retries with visibility backoff on transient failure", async () => {
+  let storedError = "";
   const repo = createMockOutreachRepo({
     failResult: { id: "job-err", status: "queued", attemptCount: 1 },
+    onFail: (_id: string, error: string) => {
+      storedError = error;
+    },
   });
   const queue = new InMemoryTestQueue<OutreachJobMessage>();
   await queue.send({ jobId: "job-err", identityId: "user-err" });
@@ -279,12 +292,13 @@ test("OutreachWorker: retries with visibility backoff on transient failure", asy
 
   const res = await worker.processNextMessage({
     pipelineRunner: async () => {
-      throw new Error("transient_search_failure");
+      throw new Error("private message and credential");
     },
   });
 
   assert.equal(res.success, false);
-  assert.equal(res.error, "transient_search_failure");
+  assert.equal(res.error, "worker_execution_failed");
+  assert.equal(storedError, "worker_execution_failed");
   assert.equal(queue.releasedMessages.length, 1);
   assert.equal(queue.deletedMessages.length, 0);
 });
@@ -305,7 +319,7 @@ test("OutreachWorker: transitions to dead_letter when max attempts exceeded", as
   });
 
   assert.equal(res.terminal, true);
-  assert.equal(res.error, "fatal_unrecoverable_error");
+  assert.equal(res.error, "worker_execution_failed");
   assert.equal(queue.deletedMessages.length, 1); // Removed from main queue
   assert.equal(dlq.messages.length, 1); // Sent to dead-letter queue
 });

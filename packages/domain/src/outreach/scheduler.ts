@@ -128,6 +128,7 @@ export class OutreachWorker {
     now?: Date;
     pipelineRunner?: (jobId: string, identityId: string) => Promise<void>;
   }): Promise<WorkerExecutionResult> {
+    if (!options?.pipelineRunner) throw new Error("outreach_pipeline_not_configured");
     const now = options?.now ?? new Date();
     const settings = await this.outreachRepo.getDispatcherSettings();
 
@@ -197,9 +198,7 @@ export class OutreachWorker {
       );
 
       // Execute pipeline runner if provided
-      if (options?.pipelineRunner) {
-        await options.pipelineRunner(jobId, identityId);
-      }
+      await options.pipelineRunner(jobId, identityId);
 
       // Checkpoint 2: Drafting stage
       await this.outreachRepo.checkpointRun(
@@ -220,8 +219,9 @@ export class OutreachWorker {
         identityId,
         stage: "completed",
       };
-    } catch (err: unknown) {
-      const errorMessage = err instanceof Error ? err.message : "worker_execution_failed";
+    } catch {
+      // Provider exceptions can contain message bodies, addresses or credentials.
+      const errorMessage = "worker_execution_failed";
       const failed = await this.outreachRepo.failRun(
         jobId,
         leaseToken,

@@ -35,7 +35,7 @@
     "test:e2e:floci": "tsx scripts/test-e2e-floci.ts",
     "infra:floci": "tsx scripts/provision-floci-terraform.ts",
     "deploy:floci-functions": "tsx scripts/deploy-floci-functions.ts",
-    "test:deployment": "tsx --test scripts/deployment-validation.test.ts",
+    "test:deployment": "tsx --test scripts/deployment-validation.test.ts scripts/outreach-scheduler-security.test.ts",
     "db:migrate:neon": "npm run db:migrate:neon -w @app/db"
   },
   "devDependencies": {
