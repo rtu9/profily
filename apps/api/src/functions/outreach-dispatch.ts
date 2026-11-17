@@ -148,6 +148,15 @@ export async function sendDraftHandler(request: HttpRequest) {
           fail("send_already_reserved", "A send attempt already exists for this draft."),
         );
       }
+      if (error instanceof Error && error.message === "recipient_already_contacted_or_uncertain") {
+        return json(
+          409,
+          fail(
+            "recipient_already_contacted_or_uncertain",
+            "This recipient has an accepted, uncertain, or in-progress send. Review the send history before creating new outreach.",
+          ),
+        );
+      }
       throw error;
     }
 
