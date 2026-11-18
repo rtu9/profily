@@ -190,83 +190,17 @@ export async function outreachDraftsHandler(request: HttpRequest) {
 }
 
 // 4. POST /api/me/outreach/runs/:id/retry
-export async function outreachRunRetryHandler(request: HttpRequest) {
-  try {
-    const session = await requireSession(request);
-    const url = new URL(request.url);
-    const parts = url.pathname.split("/").filter(Boolean);
-    // Path shape: /api/me/outreach/runs/:id/retry
-    const runId = parts[parts.length - 2];
-
-    if (!runId) {
-      return json(400, fail("missing_run_id", "Run ID is required"));
-    }
-
-    const existingRun = await outreachRepo.getRun(runId, session.identityId);
-    if (!existingRun) {
-      return json(404, fail("run_not_found", "Run not found"));
-    }
-
-    // Reset status to running and re-invoke pipeline
-    await outreachRepo.updateRun(runId, session.identityId, {
-      status: "running",
-      stage: "planning",
-      errorMessage: null,
-    });
-
-    const promptRow = await outreachRepo.getPromptContext(session.identityId);
-    if (!promptRow || !promptRow.instructionsMarkdown) {
-      return json(400, fail("missing_prompt_context", "Missing prompt instructions"));
-    }
-
-    const [suppressions, existingContactEmails] = await Promise.all([
-      outreachRepo.listSuppressions(session.identityId),
-      outreachRepo.getExistingContactEmails(session.identityId),
-    ]);
-
-    try {
-      const searchPort = searchProvider();
-      const aiPort = agentOrbit();
-
-      const pipelineResult = await executeOutreachPipeline({
-        instructionsMarkdown: promptRow.instructionsMarkdown,
-        contextText: promptRow.contextText || "",
-        searchPort,
-        aiPort,
-        suppressions,
-        existingContactEmails,
-      });
-
-      const savedDrafts = await outreachRepo.saveResearchResults(
-        session.identityId,
-        runId,
-        pipelineResult.validation.accepted,
-      );
-
-      await outreachRepo.updateRun(runId, session.identityId, {
-        status: "completed",
-        stage: "completed",
-        completedAt: new Date(),
-      });
-
-      return success({
-        runId,
-        status: "completed",
-        acceptedCount: pipelineResult.validation.accepted.length,
-        drafts: savedDrafts,
-      });
-    } catch {
-      await outreachRepo.updateRun(runId, session.identityId, {
-        status: "failed",
-        stage: "failed",
-        errorMessage: "retry_pipeline_failed",
-        completedAt: new Date(),
-      });
-      return json(502, fail("retry_pipeline_failed", "Research retry failed"));
-    }
-  } catch (error) {
-    return toError(error);
-  }
+export async function outreachRunRetryHandler(_request: HttpRequest) {
+  // Research retries cannot safely re-run until the persisted draft batch has
+  // a durable replay key and the run transition is fenced by a SQL lease.
+  // A caller-side status check alone is racy and may duplicate tenant drafts.
+  return json(
+    503,
+    fail(
+      "research_retry_unavailable",
+      "Research retries are disabled pending durable idempotency and lease fencing",
+    ),
+  );
 }
 
 // 5. GET /api/me/outreach/suppressions and POST /api/me/outreach/suppressions
