@@ -894,6 +894,9 @@ export class OutreachRepository {
       SET lease_expires_at = $1,
           updated_at = $2
       WHERE id = $3 AND lease_token = $4
+        AND status IN ('claimed', 'running')
+        AND lease_expires_at > CURRENT_TIMESTAMP
+        AND $1 > CURRENT_TIMESTAMP
       RETURNING *;
     `;
     const res = await database.raw.query(query, [newLeaseExpiresAt, now, runId, leaseToken]);
