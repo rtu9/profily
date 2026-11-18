@@ -231,12 +231,12 @@ export class OutreachRepository {
         where: { key: "outreach.free_tier.daily_sends_limit" },
       }),
     ]);
-    const dailyResearchSessions = sessionsRow ? Number.parseInt(sessionsRow.valueText, 10) : 2;
-    const dailySends = sendsRow ? Number.parseInt(sendsRow.valueText, 10) : 3;
-    if (Number.isNaN(dailyResearchSessions) || dailyResearchSessions <= 0) {
+    const dailyResearchSessions = sessionsRow && /^\\d+$/.test(sessionsRow.valueText) ? Number(sessionsRow.valueText) : NaN;
+    const dailySends = sendsRow && /^\\d+$/.test(sendsRow.valueText) ? Number(sendsRow.valueText) : NaN;
+    if (!Number.isSafeInteger(dailyResearchSessions) || dailyResearchSessions <= 0) {
       throw new Error("invalid_daily_research_sessions_limit_setting");
     }
-    if (Number.isNaN(dailySends) || dailySends <= 0) {
+    if (!Number.isSafeInteger(dailySends) || dailySends <= 0) {
       throw new Error("invalid_daily_sends_limit_setting");
     }
     return { dailyResearchSessions, dailySends };
