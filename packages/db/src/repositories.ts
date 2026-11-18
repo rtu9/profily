@@ -68,6 +68,9 @@ export class IdentityRepository {
     const normalizedEmail = normalizeEmail(input.email);
     const linked = await this.findByAuthUserId(input.authUserId);
     if (linked) {
+      if (linked.googleSubject !== input.googleSubject) {
+        throw new Error("identity_subject_mismatch");
+      }
       return database.identity.update({
         where: { id: linked.id },
         data: {
@@ -82,6 +85,9 @@ export class IdentityRepository {
 
     const byGoogle = await this.findByGoogleSubject(input.googleSubject);
     if (byGoogle) {
+      if (byGoogle.authUserId && byGoogle.authUserId !== input.authUserId) {
+        throw new Error("identity_auth_user_mismatch");
+      }
       return database.identity.update({
         where: { id: byGoogle.id },
         data: {
@@ -94,18 +100,11 @@ export class IdentityRepository {
       });
     }
 
+    // Email is mutable metadata, never proof of account ownership.
+    // A conflicting legacy row needs an explicit verified migration/link flow.
     const byEmail = await database.identity.findUnique({ where: { normalizedEmail } });
     if (byEmail) {
-      return database.identity.update({
-        where: { id: byEmail.id },
-        data: {
-          authUserId: input.authUserId,
-          googleSubject: input.googleSubject,
-          displayEmail: input.email,
-          displayName: input.displayName ?? null,
-          avatarUrl: input.avatarUrl ?? null,
-        },
-      });
+      throw new Error("identity_email_conflict");
     }
 
     return database.identity.create({
