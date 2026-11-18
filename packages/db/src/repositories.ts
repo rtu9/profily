@@ -349,44 +349,48 @@ export class OutreachRepository {
     }>,
   ) {
     const database = getDatabase();
-    const createdDrafts = [];
-
-    for (const item of validatedDrafts) {
-      const contactId = crypto.randomUUID();
-      const domain = item.recipient_email.split("@")[1] || "";
-
-      const contact = await database.outreachContact.create({
-        data: {
-          id: contactId,
-          identityId,
-          runId,
-          email: item.recipient_email,
-          name: item.recipient_name,
-          domain,
-          evidenceExcerpt: item.verbatim_evidence_excerpt,
-          evidenceUrl: item.exact_source_url ?? null,
-          sourceType: item.source_type ?? "first_party",
-          status: "discovered",
-        },
+    // Keep a research batch all-or-nothing. Replay deduplication requires a
+    // separate database-backed unique key and is not provided by this transaction.
+    return database.$transaction(async (tx) => {
+      const run = await tx.outreachRun.findFirst({
+        where: { id: runId, identityId },
       });
+      if (!run) throw new Error("outreach_run_not_found");
 
-      const draftId = crypto.randomUUID();
-      const draft = await database.outreachDraft.create({
-        data: {
-          id: draftId,
-          identityId,
-          runId,
-          contactId: contact.id,
-          subject: item.subject,
-          bodyText: item.body_text,
-          status: "drafted",
-        },
-      });
+      const createdDrafts = [];
+      for (const item of validatedDrafts) {
+        const contactId = crypto.randomUUID();
+        const domain = item.recipient_email.split("@")[1] || "";
+        const contact = await tx.outreachContact.create({
+          data: {
+            id: contactId,
+            identityId,
+            runId,
+            email: item.recipient_email,
+            name: item.recipient_name,
+            domain,
+            evidenceExcerpt: item.verbatim_evidence_excerpt,
+            evidenceUrl: item.exact_source_url ?? null,
+            sourceType: item.source_type ?? "first_party",
+            status: "discovered",
+          },
+        });
 
-      createdDrafts.push({ ...draft, contact });
-    }
-
-    return createdDrafts;
+        const draft = await tx.outreachDraft.create({
+          data: {
+            id: crypto.randomUUID(),
+            identityId,
+            runId,
+            contactId: contact.id,
+            subject: item.subject,
+            bodyText: item.body_text,
+            status: "drafted",
+          },
+        });
+        createdDrafts.push({ ...draft, contact });
+      }
+      return createdDrafts;
+    });
   }
 
   async listDrafts(identityId: string, limit = 50) {
