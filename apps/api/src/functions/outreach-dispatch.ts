@@ -17,8 +17,8 @@ async function getOwnerSendLimit(database: ReturnType<typeof getDatabase>): Prom
   const row = await database.appSetting.findUnique({
     where: { key: "outreach.free_tier.daily_sends_limit" },
   });
-  const limit = row ? Number.parseInt(row.valueText, 10) : 3;
-  if (Number.isNaN(limit) || limit <= 0) {
+  const limit = row && /^\d+$/.test(row.valueText) ? Number(row.valueText) : NaN;
+  if (!Number.isSafeInteger(limit) || limit <= 0) {
     throw new Error("invalid_daily_sends_limit_setting");
   }
   return limit;
@@ -28,8 +28,8 @@ async function getOwnerResearchLimit(database: ReturnType<typeof getDatabase>): 
   const row = await database.appSetting.findUnique({
     where: { key: "outreach.free_tier.daily_research_sessions_limit" },
   });
-  const limit = row ? Number.parseInt(row.valueText, 10) : 2;
-  if (Number.isNaN(limit) || limit <= 0) {
+  const limit = row && /^\d+$/.test(row.valueText) ? Number(row.valueText) : NaN;
+  if (!Number.isSafeInteger(limit) || limit <= 0) {
     throw new Error("invalid_daily_research_sessions_limit_setting");
   }
   return limit;
