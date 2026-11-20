@@ -15,12 +15,14 @@ process.env.GOOGLE_CLIENT_SECRET = "test-secret";
 const { dispatcherTickHandler, workerProcessNextHandler } =
   await import("../apps/api/src/functions/outreach-scheduler.js");
 
-test("worker fails closed before accessing storage when its pipeline is missing", async () => {
+test("worker reports unavailable when queue storage is missing", async () => {
   const request = new HttpRequest({
     method: "POST",
     url: "http://localhost/api/internal/outreach/worker/process-next",
     headers: { authorization: `Bearer ${credential}` },
   });
+  delete process.env.AZURE_STORAGE_CONNECTION_STRING;
+  delete process.env.FLOCI_FUNCTION_STORAGE_CONNECTION_STRING;
   const response = await workerProcessNextHandler(request);
   assert.equal(response.status, 503);
 });

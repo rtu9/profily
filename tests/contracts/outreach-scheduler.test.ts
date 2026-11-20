@@ -279,24 +279,49 @@ describe("Milestone M6 Contract Tests: Multi-Tenant Dispatcher, Worker Leases, a
     assert.equal(res.jsonBody?.data?.reason, "emergency_stop_active");
   });
 
-  it("4. Worker fails closed when the pipeline is not configured", async () => {
-    // 1. Dispatch a job for Tenant A
-    const reqTick = makeRequest({
-      method: "POST",
-      url: "http://127.0.0.1:3000/api/internal/outreach/dispatcher/tick",
-      body: { batchSize: 1 },
-    });
-    await dispatcherTickHandler(reqTick);
-
-    // 2. Invoke worker to process next message
+  it("4. A configured worker respects the global emergency stop", async () => {
+    await outreachRepo.setEmergencyStop(true);
     const reqWorker = makeRequest({
       method: "POST",
       url: "http://127.0.0.1:3000/api/internal/outreach/worker/process-next",
     });
 
     const resWorker = (await workerProcessNextHandler(reqWorker)) as TestResponse;
-    assert.equal(resWorker.status, 503);
-    assert.equal(resWorker.jsonBody?.ok, false);
+    assert.equal(resWorker.status, 200);
+    assert.equal(resWorker.jsonBody?.data?.emergencyStop, true);
+  });
+
+  it("fences stale research writes and commits the active batch only once", async () => {
+    const run = await outreachRepo.createRun(tenantA.id, "queued");
+    const lease = randomUUID();
+    assert.ok(await outreachRepo.claimRunLease(run.id, lease, 60));
+    const drafts = [
+      {
+        company: "Example",
+        recipient_name: "Example",
+        recipient_email: "contact@example.test",
+        role_or_signal: "Example",
+        fit_reason: "Example",
+        role_source_id: "R1",
+        contact_source_id: "R1",
+        subject: "Test subject",
+        body_text: "Test body",
+        verbatim_evidence_excerpt: "contact@example.test",
+      },
+    ];
+    await assert.rejects(
+      outreachRepo.saveResearchResults(tenantA.id, run.id, drafts, randomUUID()),
+      /outreach_lease_lost/,
+    );
+    assert.equal((await outreachRepo.getRun(run.id, tenantA.id))?.drafts.length, 0);
+    const attempts = await Promise.allSettled([
+      outreachRepo.saveResearchResults(tenantA.id, run.id, drafts, lease),
+      outreachRepo.saveResearchResults(tenantA.id, run.id, drafts, lease),
+    ]);
+    assert.equal(attempts.filter((attempt) => attempt.status === "fulfilled").length, 1);
+    const completed = await outreachRepo.getRun(run.id, tenantA.id);
+    assert.equal(completed?.status, "completed");
+    assert.equal(completed?.drafts.length, 1);
   });
 
   it("5. Worker concurrent claim safety: expired lease recovery and active lease protection", async () => {

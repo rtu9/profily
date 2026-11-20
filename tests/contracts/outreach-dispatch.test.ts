@@ -544,7 +544,7 @@ describe("Outreach transactional quota, durable send ledger & Gmail send contrac
     assert.equal(ledger[0].attemptCount, 1);
     const reservation = {
       draftId,
-      recipientEmail: "sarah@betasystems.org",
+      recipientEmail: "quota-concurrency@example.test",
       subject: "Database architecture connection",
       contentHash: "synthetic-test-hash",
       timezone: "UTC",
@@ -566,6 +566,7 @@ describe("Outreach transactional quota, durable send ledger & Gmail send contrac
     assert.equal(rejected.reason.message, "daily_send_quota_exceeded");
     const duplicateReservation = {
       ...reservation,
+      recipientEmail: "duplicate-concurrency@example.test",
       dailyLimit: 5,
       idempotencyKey: `same-test-${user.identityId}`,
     };

@@ -85,7 +85,8 @@ async function executeQueuedResearch(
   repo: OutreachRepository,
   jobId: string,
   identityId: string,
-): Promise<void> {
+  leaseToken: string,
+): Promise<"committed"> {
   const database = getDatabase();
   const [run, prompt, gmail, limits] = await Promise.all([
     repo.getRun(jobId, identityId),
@@ -131,7 +132,8 @@ async function executeQueuedResearch(
     suppressions,
     existingContactEmails,
   });
-  await repo.saveResearchResults(identityId, jobId, result.validation.accepted);
+  await repo.saveResearchResults(identityId, jobId, result.validation.accepted, leaseToken);
+  return "committed";
 }
 
 /**
@@ -142,12 +144,14 @@ async function executeQueuedResearch(
 export async function workerProcessNextHandler(request: HttpRequest) {
   try {
     requireSchedulerAccess(request);
-    const repo = new OutreachRepository();
-    const queue = getOutreachQueue();
     const connectionString =
       process.env.AZURE_STORAGE_CONNECTION_STRING ||
       process.env.FLOCI_FUNCTION_STORAGE_CONNECTION_STRING;
-    if (!connectionString) throw new Error("AZURE_STORAGE_CONNECTION_STRING_required");
+    if (!connectionString) {
+      return json(503, fail("outreach_storage_unavailable", "Outreach storage is unavailable"));
+    }
+    const repo = new OutreachRepository();
+    const queue = getOutreachQueue();
     const deadLetters = new JsonQueue<OutreachJobMessage>(
       connectionString,
       queueName("outreach_dead_letter"),
@@ -155,7 +159,8 @@ export async function workerProcessNextHandler(request: HttpRequest) {
     await Promise.all([queue.ensure(), deadLetters.ensure()]);
     const worker = new OutreachWorker(repo, queue, deadLetters);
     const result = await worker.processNextMessage({
-      pipelineRunner: (jobId, identityId) => executeQueuedResearch(repo, jobId, identityId),
+      pipelineRunner: (jobId, identityId, leaseToken) =>
+        executeQueuedResearch(repo, jobId, identityId, leaseToken),
     });
     return success(result);
   } catch (err) {

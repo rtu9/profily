@@ -61,19 +61,14 @@ export class OutreachDispatcher {
     // First recover SQL outbox rows that were stranded between createRun
     // and queue.send, or after a worker died. The SQL claim throttles concurrent
     // dispatchers; duplicate transport copies remain safe under worker leases.
-    const stale = await this.outreachRepo.claimStaleOutreachRuns(
-      batchLimit,
-      settings.leaseSeconds,
-    );
+    const stale = await this.outreachRepo.claimStaleOutreachRuns(batchLimit, settings.leaseSeconds);
     for (const job of stale) {
       await this.queue.send({ jobId: job.jobId, identityId: job.identityId });
       jobIds.push(job.jobId);
     }
 
     const remaining = batchLimit - stale.length;
-    const dueTenants = remaining > 0
-      ? await this.outreachRepo.findDueTenants(remaining, now)
-      : [];
+    const dueTenants = remaining > 0 ? await this.outreachRepo.findDueTenants(remaining, now) : [];
     const limits = await this.outreachRepo.getOwnerLimits();
 
     for (const tenant of dueTenants) {
@@ -141,7 +136,11 @@ export class OutreachWorker {
     maxAttempts?: number;
     retryBackoffSeconds?: number;
     now?: Date;
-    pipelineRunner?: (jobId: string, identityId: string) => Promise<void>;
+    pipelineRunner?: (
+      jobId: string,
+      identityId: string,
+      leaseToken: string,
+    ) => Promise<void | "committed">;
   }): Promise<WorkerExecutionResult> {
     if (!options?.pipelineRunner) throw new Error("outreach_pipeline_not_configured");
     const now = options?.now ?? new Date();
@@ -229,21 +228,23 @@ export class OutreachWorker {
       if (!started) throw new Error("outreach_lease_lost");
 
       // Execute pipeline runner if provided
-      await options.pipelineRunner(jobId, identityId);
+      const outcome = await options.pipelineRunner(jobId, identityId, leaseToken);
 
-      // Checkpoint 2: Drafting stage
-      const drafted = await this.outreachRepo.checkpointRun(
-        jobId,
-        leaseToken,
-        "drafting",
-        { stageStartedAt: new Date().toISOString() },
-        now,
-      );
-      if (!drafted) throw new Error("outreach_lease_lost");
+      if (outcome !== "committed") {
+        // Checkpoint 2: Drafting stage
+        const drafted = await this.outreachRepo.checkpointRun(
+          jobId,
+          leaseToken,
+          "drafting",
+          { stageStartedAt: new Date().toISOString() },
+          now,
+        );
+        if (!drafted) throw new Error("outreach_lease_lost");
 
-      // Checkpoint 3: Completed
-      const completed = await this.outreachRepo.completeRun(jobId, leaseToken, now);
-      if (!completed) throw new Error("outreach_lease_lost");
+        // Checkpoint 3: Completed
+        const completed = await this.outreachRepo.completeRun(jobId, leaseToken, now);
+        if (!completed) throw new Error("outreach_lease_lost");
+      }
       await this.queue.delete(msg);
 
       return {

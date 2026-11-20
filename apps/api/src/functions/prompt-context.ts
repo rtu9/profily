@@ -1,4 +1,4 @@
-import { getDatabase } from "@app/db";
+import { getDatabase, OutreachRepository } from "@app/db";
 import {
   AutomationToggleSchema,
   PromptContextInputSchema,
@@ -15,30 +15,12 @@ const RestoreVersionSchema = z.object({
   version: z.number().int().positive(),
 });
 
+const outreachRepo = new OutreachRepository();
+
 const PreviewPayloadSchema = z.object({
   instructionsMarkdown: z.string().default(""),
   contextText: z.string().default(""),
 });
-
-async function getOwnerLimits(database: ReturnType<typeof getDatabase>) {
-  const [sessionsRow, sendsRow] = await Promise.all([
-    database.appSetting.findUnique({
-      where: { key: "outreach.free_tier.daily_research_sessions_limit" },
-    }),
-    database.appSetting.findUnique({
-      where: { key: "outreach.free_tier.daily_sends_limit" },
-    }),
-  ]);
-  const dailyResearchSessions = sessionsRow && /^\\d+$/.test(sessionsRow.valueText) ? Number(sessionsRow.valueText) : NaN;
-  const dailySends = sendsRow && /^\\d+$/.test(sendsRow.valueText) ? Number(sendsRow.valueText) : NaN;
-  if (!Number.isSafeInteger(dailyResearchSessions) || dailyResearchSessions <= 0) {
-    throw new Error("invalid_daily_research_sessions_limit_setting");
-  }
-  if (!Number.isSafeInteger(dailySends) || dailySends <= 0) {
-    throw new Error("invalid_daily_sends_limit_setting");
-  }
-  return { dailyResearchSessions, dailySends };
-}
 
 // 1. GET /api/me/prompt-context and PUT /api/me/prompt-context
 export async function promptContextHandler(request: HttpRequest) {
@@ -54,7 +36,7 @@ export async function promptContextHandler(request: HttpRequest) {
         database.gmailConnection.findFirst({
           where: { identityId: session.identityId },
         }),
-        getOwnerLimits(database),
+        outreachRepo.getOwnerLimits(),
       ]);
 
       const instructions = promptRow?.instructionsMarkdown ?? "";
@@ -142,7 +124,7 @@ export async function promptContextHandler(request: HttpRequest) {
         });
       }
 
-      const limits = await getOwnerLimits(database);
+      const limits = await outreachRepo.getOwnerLimits();
       return success({
         instructionsMarkdown: updatedRow.instructionsMarkdown,
         contextText: updatedRow.contextText,
@@ -243,7 +225,7 @@ export async function promptContextRestoreHandler(request: HttpRequest) {
       },
     });
 
-    const limits = await getOwnerLimits(database);
+    const limits = await outreachRepo.getOwnerLimits();
 
     return success({
       restoredFromVersion: targetVersion.version,

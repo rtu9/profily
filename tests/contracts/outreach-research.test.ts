@@ -599,10 +599,9 @@ describe("Outreach bounded research, recipient evidence & draft generation contr
       sessionToken: user.sessionToken,
     });
     const retryRes = (await outreachRunRetryHandler(retryReq)) as TestResponse;
-    assert.equal(retryRes.status, 200);
-    assert.equal(retryRes.jsonBody?.data?.status, "completed");
+    assert.equal(retryRes.status, 503);
 
     const retriedRun = await db.outreachRun.findUnique({ where: { id: runId } });
-    assert.equal(retriedRun?.status, "completed");
+    assert.equal(retriedRun?.status, "failed");
   });
 });

@@ -1,4 +1,5 @@
 import { createHash } from "node:crypto";
+import { sql } from "drizzle-orm";
 import { normalizeEmail, normalizePhone } from "@app/domain";
 import { getDatabase } from "./connection";
 
@@ -230,8 +231,10 @@ export class OutreachRepository {
         where: { key: "outreach.free_tier.daily_sends_limit" },
       }),
     ]);
-    const dailyResearchSessions = sessionsRow && /^\d+$/.test(sessionsRow.valueText) ? Number(sessionsRow.valueText) : NaN;
-    const dailySends = sendsRow && /^\d+$/.test(sendsRow.valueText) ? Number(sendsRow.valueText) : NaN;
+    const dailyResearchSessions =
+      sessionsRow && /^\d+$/.test(sessionsRow.valueText) ? Number(sessionsRow.valueText) : NaN;
+    const dailySends =
+      sendsRow && /^\d+$/.test(sendsRow.valueText) ? Number(sendsRow.valueText) : NaN;
     if (!Number.isSafeInteger(dailyResearchSessions) || dailyResearchSessions <= 0) {
       throw new Error("invalid_daily_research_sessions_limit_setting");
     }
@@ -316,6 +319,8 @@ export class OutreachRepository {
 
     return {
       ...run,
+      status: run.status as string,
+      identityId: run.identityId as string,
       contacts,
       drafts,
     };
@@ -347,15 +352,30 @@ export class OutreachRepository {
       exact_source_url?: string;
       source_type?: string;
     }>,
+    leaseToken?: string,
   ) {
     const database = getDatabase();
     // Keep a research batch all-or-nothing. Replay deduplication requires a
     // separate database-backed unique key and is not provided by this transaction.
     return database.$transaction(async (tx) => {
-      const run = await tx.outreachRun.findFirst({
-        where: { id: runId, identityId },
-      });
-      if (!run) throw new Error("outreach_run_not_found");
+      if (leaseToken !== undefined) {
+        // The update locks this run until commit. A failed draft write rolls back
+        // completion, and a replay after commit cannot persist another batch.
+        const result = await tx.raw.execute(sql`
+          UPDATE outreach_runs
+          SET status = 'completed', stage = 'completed', lease_token = NULL,
+              lease_expires_at = NULL, completed_at = CURRENT_TIMESTAMP,
+              updated_at = CURRENT_TIMESTAMP
+          WHERE id = ${runId} AND identity_id = ${identityId}
+            AND status IN ('claimed', 'running') AND lease_token = ${leaseToken}
+            AND lease_expires_at > clock_timestamp()
+          RETURNING id
+        `);
+        if (result.rows.length !== 1) throw new Error("outreach_lease_lost");
+      } else {
+        const run = await tx.outreachRun.findFirst({ where: { id: runId, identityId } });
+        if (!run) throw new Error("outreach_run_not_found");
+      }
 
       const createdDrafts = [];
       for (const item of validatedDrafts) {
@@ -807,8 +827,13 @@ export class OutreachRepository {
    * workers use fenced SQL leases and must tolerate duplicate queue copies.
    */
   async claimStaleOutreachRuns(limit: number, minAgeSeconds: number) {
-    if (!Number.isSafeInteger(limit) || limit < 1 || limit > 100 ||
-        !Number.isSafeInteger(minAgeSeconds) || minAgeSeconds < 1) {
+    if (
+      !Number.isSafeInteger(limit) ||
+      limit < 1 ||
+      limit > 100 ||
+      !Number.isSafeInteger(minAgeSeconds) ||
+      minAgeSeconds < 1
+    ) {
       throw new Error("invalid_outreach_recovery_settings");
     }
     const result = await getDatabase().raw.query(
@@ -856,7 +881,12 @@ export class OutreachRepository {
         AND ($4::text IS NULL OR identity_id = $4)
       RETURNING *;
     `;
-    const res = await database.raw.query(query, [leaseToken, seconds, runId, expectedIdentityId ?? null]);
+    const res = await database.raw.query(query, [
+      leaseToken,
+      seconds,
+      runId,
+      expectedIdentityId ?? null,
+    ]);
     return mapRunRow(res.rows[0]);
   }
 
