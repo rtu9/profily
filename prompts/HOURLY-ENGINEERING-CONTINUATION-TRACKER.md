@@ -1,5 +1,12 @@
 # Hourly engineering continuation tracker
 
+**Cadence update, 2026-11-20 (IST).** The owner requested one run every three
+hours, superseding hourly references below. The earlier task is recorded as
+`Engineering Repo Continuation`. This session has no scheduler control to
+verify or change it. The new cadence is requested and its activation is unverified.
+The four consecutive completed reviews with no justified code changes rule still
+applies. Partial or blocked reviews do not count toward that threshold.
+
 Established 2026-11-17 by the owner-directed ChatGPT scheduling action.
 This document is append-only operational state for one cross-repository hourly
 continuation cycle, **not** product-release evidence. Its authoritative scope
