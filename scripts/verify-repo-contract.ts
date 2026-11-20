@@ -17,7 +17,7 @@ const ignored = new Set([
   "artifacts",
   ["DNS", "PRO" + "FILY", "UNTRACKED.md"].join("-"),
 ]);
-const sourceExtensions = new Set([".js", ".mjs", ".cjs"]);
+const sourceExtensions = new Set([".js", ".jsx", ".mjs", ".cjs"]);
 const publicForbiddenNames = new Set([
   "package.json",
   "package-lock.json",
