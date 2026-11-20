@@ -38,6 +38,11 @@ async function saveScreenshot(page: import("@playwright/test").Page, filename: s
 }
 
 async function run() {
+  // This script writes synthetic Gmail receipts and a privileged test identity.
+  // Never run against production or a shared database.
+  if (process.env.M7_EVIDENCE_ISOLATED_TEST !== "true" || process.env.APP_ENV !== "test" || process.env.NODE_ENV === "production") {
+    throw new Error("M7 evidence requires M7_EVIDENCE_ISOLATED_TEST=true, APP_ENV=test, non-production NODE_ENV and a disposable isolated database");
+  }
   console.log(
     "[m7-evidence] Starting Milestone M7 Pre-Launch Verification & Full Journey Validation...",
   );
@@ -302,7 +307,7 @@ async function run() {
     const receipt = {
       milestone: "M7",
       title:
-        "Pre-launch verification, real deployment validation, compliance review and launch decision",
+        "Isolated fixture-backed browser exercise (not production acceptance)",
       issueNumber: 20,
       timestamp: new Date().toISOString(),
       browser: "Chromium",
@@ -319,26 +324,15 @@ async function run() {
         m6_issue19: "closed",
       },
       complianceAndSecurityAudit: {
-        absoluteNoFallbacks:
-          "VERIFIED - No fake providers, demo fixtures, or silent downgrades outside CI",
-        soleAuthAuthority:
-          "VERIFIED - Better Auth Google SSO is the sole authentication and session authority",
-        gmailScopeMinimality:
-          "VERIFIED - Send-only (gmail.send); zero mailbox reading scopes requested",
-        tokenProtection:
-          "VERIFIED - Server-side AES-256-GCM authenticated encryption bound to identityId",
-        privacyInvariants:
-          "VERIFIED - Zero exposure of refresh tokens, mailbox bodies, or private prompts in admin views or logs",
-        quotaEnforcement:
-          "VERIFIED - Free tier 3 sends/day and 2 research sessions/day dynamically enforced from Owner settings",
-        emergencyStop:
-          "VERIFIED - Global emergency halt pauses background dispatcher and worker execution platform-wide",
-        idempotencyAndDeduplication:
-          "VERIFIED - Subject and content hashing prevents duplicate dispatches and blind retries",
-        ssrfProtection:
-          "VERIFIED - Outbound URLs strictly validated for https protocol and public IP classification",
-        designSystemParity:
-          "VERIFIED - globals.css byte-for-byte identical with Course Platform, DaisyUI semantic tokens, full 6 themes",
+        status: "NOT_VERIFIED",
+        evidenceScope: "Local emulator and synthetic identities/receipts only",
+        outstanding: [
+          "Real Better Auth Google session and Gmail consent",
+          "Production tenant isolation, privacy, and authorization audit",
+          "Transactional quota concurrency and durable idempotency",
+          "Gmail uncertain-send reconciliation and provider acceptance",
+          "SSRF, token encryption, emergency-stop and abuse-control adversarial tests",
+        ],
       },
       workloadAndCapacityModel: {
         freeTierDailySends: 3,
@@ -349,7 +343,7 @@ async function run() {
         schedulingArchitecture:
           "Single global timer dispatcher claiming bounded batches of due tenants atomically; zero per-user timers",
       },
-      themesVerified: themes,
+      themesExercisedLocally: themes,
       screenshots: [
         "01-homepage-desktop.png",
         "01-homepage-mobile.png",
@@ -360,9 +354,9 @@ async function run() {
         ...themes.flatMap((t) => [`theme-${t}-desktop.png`, `theme-${t}-mobile.png`]),
       ],
       launchDecision: {
-        status: "GO",
+        status: "NO_GO",
         rationale:
-          "All core architecture, multi-tenant isolation, atomic lease safety, transactional quota reservation, strict privacy guards, and responsive 6-theme UI are complete, fully tested, and physically validated.",
+          "This is a fixture-backed local browser/emulator exercise only. It does not validate real Gmail acceptance, provider permissions, production authentication, concurrent PostgreSQL reservations, security controls, or deployment readiness.",
         deferredCapabilities: [
           "Paid plans & subscriptions (Pro tier) deferred to future phase per ADR-2026-11-03",
           "Broad hiring marketplace modules (candidate/recruiter/verifier) safely preserved behind boundary guards",
