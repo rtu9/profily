@@ -1,0 +1,26 @@
+# Engineering owner checkpoint — 2026-11-20 18:19 IST (append-only)
+
+**OPEN / NO PRODUCTION RELEASE.** Source inspection and GitHub job metadata only; no executable application verification.
+
+## Starting and ending source ledger
+- Profily main start `a1538a09ad660f4e0d2aca968718413a9ee89092`; end is the commit creating this file. **Only this handoff added; no executable code change.**
+- Follower Gainer master `6aaab5ffaa914fb8152f6f1a51dd8adc48d129c0` unchanged. PR #4 previously established at `15a1430b5f2065771dcfec59960431d385e26f35`, not independently refreshed this run. Preserve separate PR #6 TypeScript migration candidate.
+- Gatherlane master `6bac678478e458635e5f9fba72bf0504ca4311a1` unchanged.
+- Freshly inspected repository commits and AGENTS.md in all three repositories; Profily 2026-11-17 owner continuation, prior 17:14 handoff, Follower Gainer PR #4 feature README, Gatherlane 2026-11-17 Better Auth/Postgres handoff, and issues Profily #23, Follower Gainer #5 and Gatherlane #1. Historical Follower Gainer issue #5 stateless/no-database and fail-open claims conflict with the later feature README and owner policy: **do not implement or accept those older instructions**. Gatherlane issue #1 older AV/K3s instructions likewise superseded by Better Auth/PostgreSQL and current serverless/Terraform decisions.
+
+## CI investigation by tested SHA
+- Profily https://github.com/imxade/profily/actions/runs/44722291528 tested `5449bce407d2bcddf1c656aac860608fe7f040e4`: completed **failure**, Docker + Floci AZ production gate job `136240819792`. Re-fetched job: failed; steps API returned empty; logs API returned **404 BlobNotFound** (2026-11-20 12:50 UTC), so root cause remains unknown.
+- Follower Gainer https://github.com/imxade/follower-gainer/actions/runs/44699981811 tested `6f63594693e50a8a1a643af609d394d0519884d2`: completed **failure**, validate job `136165718101`; step API empty. This SHA is not master/PR #4.
+- Gatherlane current `6bac678`: application CI **not verified**. No new CI runs launched; primary quota and secondary account identity, permissions, quota and private runner eligibility remain unverified. No mirror or secret transfer.
+- No local dependency-backed checkout, strict TypeScript compiler, lint, build, unit/integration/contract/security tests, PostgreSQL isolation/concurrency/backup-restore, browser E2E, Terraform, Floci or provider tests executed this run. Thus no test pass is claimed for current SHAs. Prior handoff records local Git DNS failure and Node 22.16.0 below Gatherlane Node >=24.11; this run did not independently rerun those environment probes.
+
+## Engineering priorities and exact acceptance gaps
+1. Profily: shared transactional tenant-local-day quota and Owner candidate-budget reservation across manual/scheduled/queued paths; count queued rows without start time. Test two-tenant simultaneous transactions, duplicate enqueues, midnight/DST boundaries, rollback and lease loss on disposable real PostgreSQL. Add durable draft idempotency and uncertain Gmail-send reconciliation; test forged/revoked Better Auth sessions, CSRF, Google/Gmail scope separation, pause and no-send defaults.
+2. Follower Gainer: preserve PR #6 TypeScript migration candidate; master still has 20 tracked first-party JS files in prior full-tree inventory, PR #4 zero. Verify strict `tsc --noEmit`, source-language CI guard, imports, runtime/provider contracts, and safe migration reconciliation. Implement official Better Auth and tenant-scoped PostgreSQL durable publishing reservation/outbox; test two-tenant races, crashes, ambiguous provider writes, 429, replay and reconciliation before any authorized social post.
+3. Gatherlane: prior full-tree inventory zero tracked JS; add source-language CI enforcement. Integrate official Better Auth sessions, revocation, origin/CSRF, unprivileged FORCE RLS PostgreSQL routes, private scanned object storage and durable message outbox. Test migration 001→003 on fresh/legacy PostgreSQL, two-tenant isolation, revocation racing reads, backup/restore, object access and authenticated browser E2E; retain production HTTP 503 until proven.
+4. External prerequisites: approved controlled QA identities/recipients and provider credentials, Google verification, actual Azure/Neon/Supabase subscription and test resources, reviewed Terraform plan/rollback, authorized provider dry-runs, privacy/retention, production build provenance and browser accessibility. Keep payments, unsolicited outreach/social writes, production auth bypass and deployment disabled.
+
+## Deferral, safeguards and counter
+Security-critical SQL/auth migration or broad TypeScript port cannot be honestly certified without a runnable private checkout and dependency-backed tests. Existing PR #6 must be reconciled, not overwritten. No source code, deployments, merges, force pushes, secrets, excluded-repository modifications or live provider operations performed.
+
+**Consecutive qualifying full no-justified-code-change reviews: 0 (unchanged).** This is an access-constrained evidence checkpoint, not a full executable outstanding-work review; feasible implementation and validation work remains. Do not treat no-change as completion. Four-review stopping threshold not reached.
