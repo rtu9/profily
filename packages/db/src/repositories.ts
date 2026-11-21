@@ -296,7 +296,7 @@ export class OutreachRepository {
         [identityId],
       );
       const used = runs.rows.filter((row) =>
-        formatter.format(new Date(row.started_at ?? row.created_at)) === today,
+        formatter.format(new Date(row.created_at ?? row.started_at)) === today,
       ).length;
       if (used >= dailyLimit) {
         await client.query("COMMIT");
@@ -556,9 +556,12 @@ export class OutreachRepository {
     for (const r of runs) {
       // Queued reservations count before a worker sets startedAt; failed runs
       // also retain their quota usage to prevent repeated free retries.
-      const runTimestamp = r.startedAt ?? r.createdAt;
-      if (!runTimestamp) continue;
-      const rParts = formatter.formatToParts(new Date(runTimestamp));
+      // Charge the calendar day on which the run was admitted, not the day
+      // on which a delayed worker starts it. Queued runs and failed attempts
+      // must never move to a different quota day after later state changes.
+      const admittedAt = r.createdAt ?? r.startedAt;
+      if (!admittedAt) continue;
+      const rParts = formatter.formatToParts(new Date(admittedAt));
       const rYear = rParts.find((p) => p.type === "year")?.value;
       const rMonth = rParts.find((p) => p.type === "month")?.value;
       const rDay = rParts.find((p) => p.type === "day")?.value;
