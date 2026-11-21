@@ -29,6 +29,7 @@ import {
   gmailConnectHandler,
   gmailDisconnectHandler,
   gmailStatusHandler,
+  gmailRedirectUri,
   signOAuthState,
   verifyOAuthState,
 } from "../../apps/api/src/functions/gmail.js";
@@ -145,6 +146,11 @@ describe("Gmail OAuth connection and tenant isolation contracts (#15)", () => {
     assert.equal(parsed.hostname, "accounts.google.com");
     assert.equal(parsed.searchParams.get("access_type"), "offline");
     assert.equal(parsed.searchParams.get("prompt"), "consent");
+    assert.equal(
+      parsed.searchParams.get("redirect_uri"),
+      new URL("/onboarding", process.env.APP_ORIGIN).toString(),
+      "Google must return to the static onboarding page for authenticated callback exchange",
+    );
 
     const scopes = parsed.searchParams.get("scope")?.split(" ") ?? [];
     assert.ok(scopes.includes(GMAIL_SEND_SCOPE), "Scope must include gmail.send");
@@ -346,4 +352,21 @@ describe("Gmail OAuth connection and tenant isolation contracts (#15)", () => {
       globalThis.fetch = originalFetch;
     }
   });
+  it("rejects cross-origin or server-POST OAuth redirect configuration", () => {
+    const origin = "https://profily.example";
+    assert.equal(gmailRedirectUri(origin), "https://profily.example/onboarding");
+    assert.throws(
+      () => gmailRedirectUri(origin, "https://evil.example/onboarding"),
+      /invalid_gmail_redirect_uri/,
+    );
+    assert.throws(
+      () => gmailRedirectUri(origin, "https://profily.example/api/auth/gmail/callback"),
+      /invalid_gmail_redirect_uri/,
+    );
+    assert.throws(
+      () => gmailRedirectUri("http://profily.example"),
+      /invalid_gmail_redirect_uri/,
+    );
+  });
+
 });

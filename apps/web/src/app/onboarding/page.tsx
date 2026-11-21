@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, ApiError } from "@/lib/api";
 
 export default function Onboarding() {
@@ -14,13 +14,18 @@ export default function Onboarding() {
   } | null>(null);
   const [signedIn, setSignedIn] = useState(false);
   const apiBase = (process.env.NEXT_PUBLIC_API_BASE_URL ?? "/api").replace(/\/$/, "");
+  const gmailExchangeStarted = useRef(false);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
     // Check for Gmail OAuth callback params
     const code = params.get("code");
     const state = params.get("state");
-    if (code && state) {
+    if (code && state && !gmailExchangeStarted.current) {
+      gmailExchangeStarted.current = true;
+      // Remove one-time OAuth parameters BEFORE the network call. Failure
+      // paths must not retain the code/state in history or outgoing referrers.
+      window.history.replaceState({}, document.title, window.location.pathname);
       setSaving(true);
       void api<{ ok: boolean; email: string; status: string }>("auth/gmail/callback", {
         method: "POST",
@@ -34,12 +39,16 @@ export default function Onboarding() {
             status: res.status,
             scopes: ["https://www.googleapis.com/auth/gmail.send"],
           });
-          window.history.replaceState({}, document.title, window.location.pathname);
         })
         .catch((cause) => {
           setError(cause instanceof Error ? cause.message : "Gmail connection failed");
         })
         .finally(() => setSaving(false));
+      return;
+    }
+    if (params.has("error")) {
+      window.history.replaceState({}, document.title, window.location.pathname);
+      setError("Gmail permission was not granted. You can retry from this page.");
       return;
     }
 

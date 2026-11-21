@@ -60,12 +60,32 @@ export function verifyOAuthState(
   }
 }
 
+/**
+ * The static Next.js onboarding page receives the Google GET redirect and
+ * performs the authenticated JSON POST to the Functions token endpoint.
+ * Google must NEVER redirect directly into that POST-only endpoint.
+ */
+export function gmailRedirectUri(appOrigin: string, explicit?: string): string {
+  const origin = new URL(appOrigin);
+  const target = new URL(explicit?.trim() || "/onboarding", origin);
+  const localHost = ["localhost", "127.0.0.1", "[::1]"].includes(target.hostname);
+  if (
+    !["http:", "https:"].includes(target.protocol) ||
+    (target.protocol === "http:" && !localHost) ||
+    target.origin !== origin.origin ||
+    target.pathname !== "/onboarding" ||
+    target.search || target.hash || target.username || target.password
+  ) throw new Error("invalid_gmail_redirect_uri");
+  return target.toString();
+}
+
 function googleOAuthSettings() {
   const clientId = getEnv("GOOGLE_CLIENT_ID");
   const clientSecret = getEnv("GOOGLE_CLIENT_SECRET");
-  const redirectUri =
-    getEnv("GOOGLE_GMAIL_REDIRECT_URI", false) ||
-    `${getEnv("APP_ORIGIN", false) || "http://127.0.0.1:3000"}/api/auth/gmail/callback`;
+  const redirectUri = gmailRedirectUri(
+    getEnv("APP_ORIGIN", false) || "http://127.0.0.1:3000",
+    getEnv("GOOGLE_GMAIL_REDIRECT_URI", false),
+  );
   return { clientId, clientSecret, redirectUri };
 }
 
