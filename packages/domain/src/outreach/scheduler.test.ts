@@ -69,6 +69,16 @@ function createMockOutreachRepo(overrides: Partial<any> = {}): OutreachRepositor
     createRun: async (identityId: string, status: string) => {
       return { id: `run-${Date.now()}`, identityId, status };
     },
+    tryCreateResearchRun: async (
+      identityId: string,
+      timezone: string,
+      dailyLimit: number,
+      stage: "planning" | "queued",
+    ) => {
+      if (overrides.onReserve) overrides.onReserve(identityId, timezone, dailyLimit, stage);
+      if ((overrides.todaySessions ?? 0) >= dailyLimit) return null;
+      return { id: `run-${identityId}` };
+    },
     updateTenantSchedule: async (identityId: string, nextRun: Date, lastRun: Date) => {
       if (overrides.onUpdateSchedule) overrides.onUpdateSchedule(identityId, nextRun, lastRun);
       return {};
@@ -142,9 +152,15 @@ test("OutreachDispatcher: bounded batch claims up to limit and enqueues minimal 
     },
   ];
   const schedulesUpdated: string[] = [];
+  const quotaAdmissions: string[] = [];
 
   const repo = createMockOutreachRepo({
     dueTenants,
+    onReserve: (id: string, tz: string, limit: number, stage: string) => {
+      assert.equal(limit, 2);
+      assert.equal(stage, "queued");
+      quotaAdmissions.push(`${id}:${tz}`);
+    },
     onUpdateSchedule: (id: string) => schedulesUpdated.push(id),
   });
   const queue = new InMemoryTestQueue<OutreachJobMessage>();
@@ -155,6 +171,7 @@ test("OutreachDispatcher: bounded batch claims up to limit and enqueues minimal 
   assert.equal(res.dispatchedCount, 2);
   assert.equal(queue.messages.length, 2);
   assert.equal(schedulesUpdated.length, 2);
+  assert.deepEqual(quotaAdmissions, ["user-1:UTC", "user-2:America/New_York"]);
 
   // Assert minimal payload invariant: only jobId and identityId
   const msg0 = queue.messages[0]!.value;

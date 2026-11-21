@@ -16,7 +16,7 @@ process.env.DATA_ENCRYPTION_KEY =
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
-import { IdentityRepository, getDatabase } from "@app/db";
+import { IdentityRepository, OutreachRepository, getDatabase } from "@app/db";
 import type {
   AiCompletionPort,
   AiCompletionRequest,
@@ -525,6 +525,32 @@ describe("Outreach bounded research, recipient evidence & draft generation contr
     const res = (await outreachRunsHandler(req)) as TestResponse;
     assert.equal(res.status, 429);
     assert.equal(res.jsonBody?.error?.code, "daily_research_quota_exceeded");
+  });
+
+  it("serializes concurrent manual/scheduled research admissions and counts queued runs", async () => {
+    const user = await createTestUser();
+    const repo = new OutreachRepository();
+
+    // Mixed callers must share one tenant-day reservation lock. Failures
+    // and queued runs still consume a research session, so retries cannot
+    // exceed Owner settings through a race.
+    const admissions = await Promise.all(
+      Array.from({ length: 8 }, (_, i) =>
+        repo.tryCreateResearchRun(user.identityId, "UTC", 2, i % 2 ? "queued" : "planning"),
+      ),
+    );
+    const accepted = admissions.filter((result): result is { id: string } => result !== null);
+    assert.equal(accepted.length, 2);
+    assert.equal(new Set(accepted.map((run) => run.id)).size, 2);
+    const stored = await getDatabase().outreachRun.findMany({
+      where: { identityId: user.identityId },
+    });
+    assert.equal(stored.length, 2);
+    assert.equal(await repo.getTodayResearchSessionsCount(user.identityId, "UTC"), 2);
+    assert.equal(
+      await repo.tryCreateResearchRun(user.identityId, "UTC", 2, "planning"),
+      null,
+    );
   });
 
   it("records visible error and failed status on search provider failure", async () => {
