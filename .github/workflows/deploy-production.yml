@@ -34,6 +34,10 @@ env:
   CORS_SUPPORT_CREDENTIALS: ${{ vars.CORS_SUPPORT_CREDENTIALS }}
   CAPTCHA_SUPPORT_ENABLED: ${{ vars.CAPTCHA_SUPPORT_ENABLED }}
   AZURE_LOCATION: ${{ vars.AZURE_LOCATION }}
+  DATABASE_URL: ${{ secrets.DATABASE_URL }}
+  OUTREACH_SCHEDULER_SECRET: ${{ secrets.OUTREACH_SCHEDULER_SECRET }}
+  OUTREACH_SUPPORT_ENABLED: ${{ vars.OUTREACH_SUPPORT_ENABLED }}
+  RETAIN_LEGACY_SQL: ${{ vars.RETAIN_LEGACY_SQL }}
   AZURE_SQL_ADMIN_LOGIN: ${{ secrets.AZURE_SQL_ADMIN_LOGIN }}
   AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN: ${{ vars.AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN }}
   WORKER_IMAGE: ${{ vars.WORKER_IMAGE }}
@@ -77,7 +81,7 @@ jobs:
             AGENTORBIT_BASE_URL AGENTORBIT_API_KEY AGENTORBIT_MODEL
             AUTO_APPLY_SUPPORT_ENABLED
             CORS_SUPPORT_CREDENTIALS CAPTCHA_SUPPORT_ENABLED
-            AZURE_LOCATION AZURE_SQL_ADMIN_LOGIN
+            AZURE_LOCATION DATABASE_URL OUTREACH_SCHEDULER_SECRET OUTREACH_SUPPORT_ENABLED
             AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN
             TF_STATE_AUTH_MODE TF_STATE_RESOURCE_GROUP TF_STATE_STORAGE_ACCOUNT
             TF_STATE_CONTAINER TF_STATE_KEY
@@ -90,6 +94,16 @@ jobs:
             access-key) test -n "${ARM_ACCESS_KEY:-}" || { echo "ARM_ACCESS_KEY is required for access-key state auth."; exit 1; } ;;
             *) echo "TF_STATE_AUTH_MODE must be azuread or access-key."; exit 1 ;;
           esac
+          case "$OUTREACH_SUPPORT_ENABLED" in
+            true|false) ;;
+            *) echo "OUTREACH_SUPPORT_ENABLED must be true or false."; exit 1 ;;
+          esac
+          if [[ "${RETAIN_LEGACY_SQL:-false}" == "true" ]]; then
+            test -n "${AZURE_SQL_ADMIN_LOGIN:-}" || {
+              echo "AZURE_SQL_ADMIN_LOGIN is required only for explicitly retained SQL Server state."
+              exit 1
+            }
+          fi
           if [[ "$AUTO_APPLY_SUPPORT_ENABLED" == "true" ]]; then
             test -n "${WORKER_IMAGE:-}" || { echo "WORKER_IMAGE is required when auto-apply support is enabled."; exit 1; }
           fi
