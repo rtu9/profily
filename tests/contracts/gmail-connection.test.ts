@@ -203,6 +203,12 @@ describe("Gmail OAuth connection and tenant isolation contracts (#15)", () => {
       () => verifyOAuthState(validState, -1000), // Max age in the past
       (err: Error) => err.message === "oauth_state_expired",
     );
+    // 5. Random signature tampering never grants a future-dated session.
+    assert.throws(
+      () => verifyOAuthState(validState.split(".")[0] + ".bad_signature"),
+      /invalid_oauth_state/,
+    );
+
   });
 
   it("connects Gmail, stores tenant-bound encrypted tokens, prevents disclosure, and disconnects", async () => {

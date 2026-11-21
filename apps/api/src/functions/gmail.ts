@@ -62,10 +62,16 @@ export function verifyOAuthState(
   try {
     const data = JSON.parse(Buffer.from(payload, "base64url").toString("utf8")) as {
       identityId?: string;
+      nonce?: string;
       timestamp?: number;
     };
-    if (!data.identityId || !data.timestamp) throw new Error("invalid_oauth_state");
-    if (Date.now() - data.timestamp > maxAgeMs) throw new Error("oauth_state_expired");
+    if (typeof data.identityId !== "string" || data.identityId.length < 1 ||
+        typeof data.nonce !== "string" || !/^[0-9a-f]{32}$/.test(data.nonce) ||
+        !Number.isSafeInteger(data.timestamp)) {
+      throw new Error("invalid_oauth_state");
+    }
+    if (data.timestamp! > Date.now() + 60_000) throw new Error("invalid_oauth_state");
+    if (Date.now() - data.timestamp! > maxAgeMs) throw new Error("oauth_state_expired");
     return { identityId: data.identityId };
   } catch (err) {
     if (err instanceof Error && err.message === "oauth_state_expired") throw err;

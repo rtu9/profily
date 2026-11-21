@@ -72,6 +72,22 @@ Official references:
 
 Each setting has one canonical source, unit, schema/range, precedence and failure behavior. Owner changes are audited. Keep environment templates, runtime schema, deployment config and docs synchronized in the same implementation increment.
 
+## Gmail consent redirect and PKCE
+
+The Google Cloud OAuth client must allow the static web application's exact
+same-origin `/onboarding` callback URL. The Gmail-specific
+`GOOGLE_GMAIL_REDIRECT_URI` setting is optional; otherwise the API derives
+`<APP_ORIGIN>/onboarding`. Do **not** register
+`/api/auth/gmail/callback` as Google's browser redirect: that Functions route
+only accepts the authenticated JSON POST from the onboarding page.
+
+The Gmail consent flow now uses a signed, expiring tenant-bound state and an
+S256 PKCE code challenge. The code verifier is derived only server-side and is
+sent to the Google token endpoint; do not expose it to the browser or logs.
+Better Auth's Google identity callback and this separate `gmail.send`
+permission grant remain distinct. Exact deployed callback allowlisting and
+real provider approval are external release gates.
+
 ## Authentication credentials and provider-console ownership
 
 Better Auth is the only session/auth authority. Configure its Google provider with the OAuth client created in Google Cloud Console. The operator's already signed-in Google browser account is the account used for authorized console sign-in and setup across Google and other required providers. Credentials created in those consoles belong in the approved secret manager/deployment configuration only; never commit them or put them in browser-visible settings. Better Auth sign-in credentials and Gmail `gmail.send` authorization are distinct.
