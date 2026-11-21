@@ -46,6 +46,7 @@ export default function Onboarding() {
         .finally(() => setSaving(false));
       return;
     }
+    if (gmailExchangeStarted.current) return;
     if (params.has("error")) {
       window.history.replaceState({}, document.title, window.location.pathname);
       setError("Gmail permission was not granted. You can retry from this page.");

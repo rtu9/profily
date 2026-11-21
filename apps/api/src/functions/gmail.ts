@@ -1,4 +1,4 @@
-import { createHmac, randomBytes, timingSafeEqual } from "node:crypto";
+import { createHash, createHmac, randomBytes, timingSafeEqual } from "node:crypto";
 import { getDatabase } from "@app/db";
 import {
   buildGmailAuthorizeUrl,
@@ -20,6 +20,19 @@ const CallbackPayload = z.object({
 
 function stateSecret(): string {
   return getEnv("DATA_ENCRYPTION_KEY", false) || getEnv("BETTER_AUTH_SECRET");
+}
+
+/**
+ * The signed OAuth state carries a fresh nonce. Derive the PKCE verifier
+ * server-side using a keyed domain-separated HMAC. The browser only sees the
+ * public SHA-256 challenge and cannot exchange a stolen authorization code.
+ * Keep the secret in protected Functions configuration.
+ */
+export function gmailPkceVerifier(signedState: string): string {
+  verifyOAuthState(signedState);
+  return createHmac("sha256", stateSecret())
+    .update("gmail-consent-pkce:" + signedState)
+    .digest("base64url");
 }
 
 export function signOAuthState(identityId: string): string {
@@ -132,11 +145,14 @@ export async function gmailConnectHandler(request: HttpRequest) {
     const session = await requireSession(request);
     const { clientId, redirectUri } = googleOAuthSettings();
     const state = signOAuthState(session.identityId);
+    const verifier = gmailPkceVerifier(state);
+    const codeChallenge = createHash("sha256").update(verifier).digest("base64url");
 
     const authorizationUrl = buildGmailAuthorizeUrl({
       clientId,
       redirectUri,
       state,
+      codeChallenge,
     });
 
     return success({ authorizationUrl });
@@ -169,6 +185,7 @@ export async function gmailCallbackHandler(request: HttpRequest) {
       clientId,
       clientSecret,
       redirectUri,
+      codeVerifier: gmailPkceVerifier(body.state),
     });
 
     const encryptionKey = getEnv("DATA_ENCRYPTION_KEY");

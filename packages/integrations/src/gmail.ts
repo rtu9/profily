@@ -12,6 +12,7 @@ export function buildGmailAuthorizeUrl(config: {
   clientId: string;
   redirectUri: string;
   state: string;
+  codeChallenge?: string;
 }): string {
   if (!config.clientId?.trim()) throw new Error("GOOGLE_CLIENT_ID_required");
   if (!config.redirectUri?.trim()) throw new Error("GOOGLE_REDIRECT_URI_required");
@@ -25,6 +26,13 @@ export function buildGmailAuthorizeUrl(config: {
   url.searchParams.set("access_type", "offline");
   url.searchParams.set("prompt", "consent");
   url.searchParams.set("state", config.state);
+  if (config.codeChallenge !== undefined) {
+    if (!/^[A-Za-z0-9_-]{43,128}$/.test(config.codeChallenge)) {
+      throw new Error("invalid_gmail_pkce_challenge");
+    }
+    url.searchParams.set("code_challenge", config.codeChallenge);
+    url.searchParams.set("code_challenge_method", "S256");
+  }
   return url.toString();
 }
 
@@ -52,6 +60,7 @@ export async function exchangeGmailCode(config: {
   clientId: string;
   clientSecret: string;
   redirectUri: string;
+  codeVerifier?: string;
   fetchImpl?: typeof fetch;
 }): Promise<{
   refreshToken: string;
@@ -60,16 +69,23 @@ export async function exchangeGmailCode(config: {
   email: string;
 }> {
   const fetchFn = config.fetchImpl ?? fetch;
+  const requestBody = new URLSearchParams({
+    code: config.code,
+    client_id: config.clientId,
+    client_secret: config.clientSecret,
+    redirect_uri: config.redirectUri,
+    grant_type: "authorization_code",
+  });
+  if (config.codeVerifier !== undefined) {
+    if (!/^[A-Za-z0-9_-]{43,128}$/.test(config.codeVerifier)) {
+      throw new Error("invalid_gmail_pkce_verifier");
+    }
+    requestBody.set("code_verifier", config.codeVerifier);
+  }
   const tokenResponse = await fetchFn("https://oauth2.googleapis.com/token", {
     method: "POST",
     headers: { "content-type": "application/x-www-form-urlencoded" },
-    body: new URLSearchParams({
-      code: config.code,
-      client_id: config.clientId,
-      client_secret: config.clientSecret,
-      redirect_uri: config.redirectUri,
-      grant_type: "authorization_code",
-    }),
+    body: requestBody,
   });
 
   if (!tokenResponse.ok) {
@@ -83,7 +99,6 @@ export async function exchangeGmailCode(config: {
     access_token?: string;
     refresh_token?: string;
     scope?: string;
-    id_token?: string;
   };
 
   if (!tokenData.refresh_token) {
@@ -107,17 +122,9 @@ export async function exchangeGmailCode(config: {
     }
   }
 
-  if (!googleSubject && tokenData.id_token) {
-    try {
-      const payloadBase64 = tokenData.id_token.split(".")[1];
-      if (payloadBase64) {
-        const parsed = JSON.parse(Buffer.from(payloadBase64, "base64url").toString("utf8"));
-        googleSubject = parsed.sub ?? "";
-        email = parsed.email ?? "";
-      }
-    } catch {}
-  }
-
+  // Do not decode an id_token as an identity fallback: its claims are not
+  // verified here (signature, issuer, audience, expiry). A successful
+  // authenticated Google userinfo call is required for this Gmail grant.
   if (!googleSubject) throw new Error("google_provider_subject_missing");
   if (!email) throw new Error("google_provider_email_missing");
 

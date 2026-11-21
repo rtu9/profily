@@ -18,7 +18,7 @@ process.env.GOOGLE_CLIENT_SECRET =
   process.env.GOOGLE_CLIENT_SECRET || "test-google-client-secret-12345";
 
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { describe, it } from "node:test";
 import { getDatabase, IdentityRepository } from "@app/db";
 import { decryptSecret, GMAIL_SEND_SCOPE } from "@app/integrations";
@@ -30,6 +30,7 @@ import {
   gmailDisconnectHandler,
   gmailStatusHandler,
   gmailRedirectUri,
+  gmailPkceVerifier,
   signOAuthState,
   verifyOAuthState,
 } from "../../apps/api/src/functions/gmail.js";
@@ -164,6 +165,13 @@ describe("Gmail OAuth connection and tenant isolation contracts (#15)", () => {
     assert.ok(state, "Must include state parameter");
     const verified = verifyOAuthState(state);
     assert.equal(verified.identityId, identity.id);
+    const verifier = gmailPkceVerifier(state);
+    assert.match(verifier, /^[A-Za-z0-9_-]{43}$/);
+    assert.equal(parsed.searchParams.get("code_challenge_method"), "S256");
+    assert.equal(
+      parsed.searchParams.get("code_challenge"),
+      createHash("sha256").update(verifier).digest("base64url"),
+    );
   });
 
   it("validates OAuth state tamper resistance and expiration", () => {
