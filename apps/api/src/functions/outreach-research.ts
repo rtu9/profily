@@ -62,26 +62,27 @@ export async function outreachRunsHandler(request: HttpRequest) {
         );
       }
 
-      // 3. Check daily research quota against Owner settings
+      // 3. Atomically check and reserve daily research quota. A separate
+      // count followed by createRun would allow simultaneous requests to
+      // exceed the owner's limit.
       const timezone = promptRow.timezone || "UTC";
-      const [ownerLimits, todayCount] = await Promise.all([
-        outreachRepo.getOwnerLimits(),
-        outreachRepo.getTodayResearchSessionsCount(session.identityId, timezone),
-      ]);
-
-      if (todayCount >= ownerLimits.dailyResearchSessions) {
+      const ownerLimits = await outreachRepo.getOwnerLimits();
+      const run = await outreachRepo.tryCreateResearchRun(
+        session.identityId,
+        timezone,
+        ownerLimits.dailyResearchSessions,
+        "planning",
+      );
+      if (!run) {
         return json(
           429,
           fail(
             "daily_research_quota_exceeded",
             `Daily research sessions limit of ${ownerLimits.dailyResearchSessions} reached for today.`,
-            { limit: ownerLimits.dailyResearchSessions, used: todayCount },
+            { limit: ownerLimits.dailyResearchSessions },
           ),
         );
       }
-
-      // 4. Create run in DB
-      const run = await outreachRepo.createRun(session.identityId, "planning");
 
       // 5. Gather suppressions & existing contacts for tenant isolation and deduplication
       const [suppressions, existingContactEmails] = await Promise.all([

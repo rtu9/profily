@@ -72,22 +72,20 @@ export class OutreachDispatcher {
     const limits = await this.outreachRepo.getOwnerLimits();
 
     for (const tenant of dueTenants) {
-      // 1. Check if user already reached today's research quota
-      const todaySessions = await this.outreachRepo.getTodayResearchSessionsCount(
+      // 1. Reserve the same tenant-day quota used by the manual endpoint.
+      // This is serialized by PostgreSQL, even across dispatcher instances.
+      const run = await this.outreachRepo.tryCreateResearchRun(
         tenant.identityId,
         tenant.timezone || "UTC",
+        limits.dailyResearchSessions,
+        "queued",
       );
-
-      if (todaySessions >= limits.dailyResearchSessions) {
-        // Tenant quota exhausted for today -> advance nextEligibleRunAt to tomorrow
+      if (!run) {
         const tomorrow = calculateNextRun(now, tenant.timezone || "UTC", 24);
         await this.outreachRepo.updateTenantSchedule(tenant.identityId, tomorrow, now);
         skippedCount++;
         continue;
       }
-
-      // 2. Create durable outreach run
-      const run = await this.outreachRepo.createRun(tenant.identityId, "queued");
 
       // 3. Advance tenant schedule
       const nextRun = calculateNextRun(now, tenant.timezone || "UTC", 24);

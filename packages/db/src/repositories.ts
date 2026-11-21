@@ -260,6 +260,68 @@ export class OutreachRepository {
     });
   }
 
+  /**
+   * Atomically reserve one research slot for this tenant's local calendar day.
+   * A PostgreSQL transaction-scoped advisory lock serializes both manual and
+   * scheduled admissions, including concurrent requests from other processes.
+   * Every created run, including a queued or failed one, consumes its slot.
+   */
+  async tryCreateResearchRun(
+    identityId: string,
+    timezone: string,
+    dailyLimit: number,
+    initialStage: "planning" | "queued",
+  ): Promise<{ id: string } | null> {
+    if (!Number.isSafeInteger(dailyLimit) || dailyLimit < 1) {
+      throw new Error("invalid_daily_research_sessions_limit_setting");
+    }
+    // Validate timezone before claiming a connection or mutating any data.
+    const formatter = new Intl.DateTimeFormat("en-CA", {
+      timeZone: timezone,
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+    });
+    const database = getDatabase();
+    const client = await database.pool.connect();
+    try {
+      await client.query("BEGIN");
+      // Hash collisions only serialize unrelated users; they cannot bypass a
+      // quota. The lock is released by COMMIT or ROLLBACK, even on errors.
+      await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [identityId]);
+      const now = new Date();
+      const today = formatter.format(now);
+      const runs = await client.query<{ started_at: Date | null; created_at: Date }>(
+        "SELECT started_at, created_at FROM outreach_runs WHERE identity_id = $1",
+        [identityId],
+      );
+      const used = runs.rows.filter((row) =>
+        formatter.format(new Date(row.started_at ?? row.created_at)) === today,
+      ).length;
+      if (used >= dailyLimit) {
+        await client.query("COMMIT");
+        return null;
+      }
+
+      const id = crypto.randomUUID();
+      const queued = initialStage === "queued";
+      await client.query(
+        `INSERT INTO outreach_runs
+           (id, identity_id, status, stage, started_at, created_at, updated_at)
+         VALUES ($1, $2, $3, $4, $5, $6, $6)`,
+        [id, identityId, queued ? "queued" : "running", queued ? "init" : initialStage,
+          queued ? null : now, now],
+      );
+      await client.query("COMMIT");
+      return { id };
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   async createRun(identityId: string, initialStageOrStatus = "init", explicitStatus?: string) {
     const database = getDatabase();
     const id = crypto.randomUUID();
@@ -492,9 +554,11 @@ export class OutreachRepository {
 
     let count = 0;
     for (const r of runs) {
-      if (!r.startedAt) continue;
-      const runDateStr = formatter.format(new Date(r.startedAt));
-      const rParts = formatter.formatToParts(new Date(r.startedAt));
+      // Queued reservations count before a worker sets startedAt; failed runs
+      // also retain their quota usage to prevent repeated free retries.
+      const runTimestamp = r.startedAt ?? r.createdAt;
+      if (!runTimestamp) continue;
+      const rParts = formatter.formatToParts(new Date(runTimestamp));
       const rYear = rParts.find((p) => p.type === "year")?.value;
       const rMonth = rParts.find((p) => p.type === "month")?.value;
       const rDay = rParts.find((p) => p.type === "day")?.value;
