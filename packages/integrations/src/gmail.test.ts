@@ -180,6 +180,32 @@ describe("Gmail OAuth authorization and send integration contracts", () => {
     assert.ok(result.scopes.includes(GMAIL_SEND_SCOPE));
   });
 
+
+  it("never includes upstream response bodies or provider tokens in errors", async () => {
+    const fakeSecret = "sensitive-refresh-token-must-not-escape";
+    const responder: typeof fetch = async () =>
+      new Response(JSON.stringify({ error: fakeSecret }), { status: 401 });
+    await assert.rejects(
+      exchangeGmailCode({
+        code: "bad", clientId: dummyClientId,
+        clientSecret: dummySecret, redirectUri: dummyRedirectUri,
+        fetchImpl: responder,
+      }),
+      (error: unknown) => error instanceof Error &&
+        /google_oauth_token_exchange_failed: HTTP 401/.test(error.message) &&
+        !error.message.includes(fakeSecret),
+    );
+    await assert.rejects(
+      refreshGmailAccessToken({
+        clientId: dummyClientId, clientSecret: dummySecret,
+        refreshToken: fakeSecret, fetchImpl: responder,
+      }),
+      (error: unknown) => error instanceof Error &&
+        /gmail_token_refresh_failed: HTTP 401/.test(error.message) &&
+        !error.message.includes(fakeSecret),
+    );
+  });
+
   it("refreshes access token with Google OAuth endpoint", async () => {
     const mockFetch: typeof fetch = async () => {
       return new Response(

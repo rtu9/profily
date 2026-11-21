@@ -89,10 +89,9 @@ export async function exchangeGmailCode(config: {
   });
 
   if (!tokenResponse.ok) {
-    const errorBody = await tokenResponse.text().catch(() => "");
-    throw new Error(
-      `google_oauth_token_exchange_failed: HTTP ${tokenResponse.status} ${errorBody}`,
-    );
+    // Provider response bodies may contain tokens or request identifiers.
+    // Preserve only a safe status code in application errors and logs.
+    throw new Error(`google_oauth_token_exchange_failed: HTTP ${tokenResponse.status}`);
   }
 
   const tokenData = (await tokenResponse.json()) as {
@@ -155,8 +154,7 @@ export async function refreshGmailAccessToken(config: {
   });
 
   if (!response.ok) {
-    const errText = await response.text().catch(() => "");
-    throw new Error(`gmail_token_refresh_failed: HTTP ${response.status} ${errText}`);
+    throw new Error(`gmail_token_refresh_failed: HTTP ${response.status}`);
   }
 
   const data = (await response.json()) as { access_token?: string; expires_in?: number };
@@ -236,8 +234,7 @@ export async function sendGmailMessage(config: {
   });
 
   if (!response.ok) {
-    const errorBody = await response.text().catch(() => "");
-    throw new Error(`gmail_api_send_failed: HTTP ${response.status} ${errorBody}`);
+    throw new Error(`gmail_api_send_failed: HTTP ${response.status}`);
   }
 
   const result = (await response.json()) as { id?: string; threadId?: string };
