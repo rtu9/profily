@@ -75,6 +75,9 @@ export default function DraftsPage() {
   const [lastRunId, setLastRunId] = useState<string | null>(null);
   const [sendingDraftId, setSendingDraftId] = useState<string | null>(null);
   const [sendErrors, setSendErrors] = useState<Record<string, string>>({});
+  const [reconciliationIds, setReconciliationIds] = useState<Record<string, string>>({});
+  const [reconcilingEntryId, setReconcilingEntryId] = useState<string | null>(null);
+  const [reconciliationError, setReconciliationError] = useState<string | null>(null);
 
   // Suppression form
   const [suppressInput, setSuppressInput] = useState("");
@@ -120,6 +123,32 @@ export default function DraftsPage() {
       await loadData();
     } finally {
       setSendingDraftId(null);
+    }
+  }
+
+  async function confirmGmailReceipt(entryId: string) {
+    const gmailMessageId = (reconciliationIds[entryId] || "").trim();
+    if (!/^[A-Za-z0-9_-]{6,128}$/.test(gmailMessageId)) {
+      setReconciliationError("Enter the exact Gmail Sent message ID.");
+      return;
+    }
+    if (!window.confirm(
+      "Only confirm if you independently found this exact message in Gmail Sent. " +
+      "This records your attestation; it will never resend an email."
+    )) return;
+    setReconcilingEntryId(entryId);
+    setReconciliationError(null);
+    try {
+      await api(`me/outreach/ledger/${entryId}/confirm`, {
+        method: "POST",
+        body: JSON.stringify({ confirmed: true, gmailMessageId }),
+      });
+      await loadData();
+      setReconciliationIds(prev => ({ ...prev, [entryId]: "" }));
+    } catch (error) {
+      setReconciliationError(error instanceof Error ? error.message : "Confirmation unavailable");
+    } finally {
+      setReconcilingEntryId(null);
     }
   }
 
@@ -633,6 +662,7 @@ export default function DraftsPage() {
                     <th>Gmail Message ID</th>
                     <th>Attempts</th>
                     <th>Dispatched</th>
+                    <th>Manual reconciliation</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -669,10 +699,35 @@ export default function DraftsPage() {
                           second: "2-digit",
                         })}
                       </td>
+                      <td>
+                        {entry.status === "uncertain" ? (
+                          <div className="flex flex-col gap-1 min-w-40">
+                            <input
+                              aria-label="Verified Gmail Sent message ID"
+                              className="input input-bordered input-xs w-full"
+                              placeholder="Gmail message ID"
+                              value={reconciliationIds[entry.id] || ""}
+                              onChange={event => setReconciliationIds(prev => ({
+                                ...prev, [entry.id]: event.target.value,
+                              }))}
+                            />
+                            <button type="button" className="btn btn-outline btn-xs"
+                              disabled={reconcilingEntryId !== null}
+                              onClick={() => void confirmGmailReceipt(entry.id)}>
+                              Confirm found in Gmail Sent
+                            </button>
+                          </div>
+                        ) : entry.errorMessage?.includes("Manually confirmed") ? (
+                          <span title={entry.errorMessage}>User-attested</span>
+                        ) : "—"}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              {reconciliationError && (
+                <p className="text-error text-sm mt-2" role="alert">{reconciliationError}</p>
+              )}
             </div>
           )}
         </div>

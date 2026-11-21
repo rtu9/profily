@@ -771,6 +771,67 @@ export class OutreachRepository {
     return updated;
   }
 
+  /**
+   * Only a tenant's authenticated operator may attest an uncertain Gmail
+   * outcome. This updates a locked ledger row and writes an audit event in
+   * the same transaction. It does NOT send, retry, or release daily quota.
+   */
+  async confirmUncertainGmailSend(
+    identityId: string, ledgerId: string, gmailMessageId: string,
+  ): Promise<{ id: string; status: "accepted_by_gmail" }> {
+    if (!/^[A-Za-z0-9_-]{6,128}$/.test(gmailMessageId))
+      throw new Error("invalid_gmail_message_id");
+    const client = await getDatabase().pool.connect();
+    try {
+      await client.query("BEGIN");
+      const target = await client.query<{ id: string; draft_id: string | null }>(
+        `SELECT id, draft_id FROM send_ledger
+         WHERE identity_id = $1 AND id = $2 AND status = 'uncertain'
+         FOR UPDATE`,
+        [identityId, ledgerId],
+      );
+      if (!target.rows[0]) throw new Error("send_reconciliation_unavailable");
+      const reuse = await client.query(
+        `SELECT 1 FROM send_ledger WHERE identity_id = $1
+           AND gmail_message_id = $2 AND id <> $3 LIMIT 1`,
+        [identityId, gmailMessageId, ledgerId],
+      );
+      if (reuse.rowCount) throw new Error("gmail_message_id_already_attested");
+      const updated = await client.query<{ id: string }>(
+        `UPDATE send_ledger
+         SET status = 'accepted_by_gmail', gmail_message_id = $3,
+             error_message = 'Manually confirmed from Gmail Sent (not API-verified)',
+             updated_at = now()
+         WHERE identity_id = $1 AND id = $2 AND status = 'uncertain'
+         RETURNING id`,
+        [identityId, ledgerId, gmailMessageId],
+      );
+      if (!updated.rows[0]) throw new Error("send_reconciliation_unavailable");
+      if (target.rows[0].draft_id) {
+        await client.query(
+          `UPDATE outreach_drafts SET status = 'sent', updated_at = now()
+           WHERE identity_id = $1 AND id = $2`,
+          [identityId, target.rows[0].draft_id],
+        );
+      }
+      await client.query(
+        `INSERT INTO audit_logs
+          (id, action, actor_identity_id, target_type, target_id, metadata)
+         VALUES ($1, 'outreach.manual_gmail_confirmation', $2, 'send_ledger',
+                 $3, $4)`,
+        [crypto.randomUUID(), identityId, ledgerId,
+          JSON.stringify({ method: "explicit_user_attestation" })],
+      );
+      await client.query("COMMIT");
+      return { id: ledgerId, status: "accepted_by_gmail" };
+    } catch (error) {
+      await client.query("ROLLBACK");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+
   async listSendLedger(identityId: string, limit = 50) {
     const database = getDatabase();
     return database.sendLedger.findMany({

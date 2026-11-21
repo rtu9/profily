@@ -1,4 +1,5 @@
 import { getDatabase, OutreachRepository } from "@app/db";
+import { z } from "zod";
 import {
   computeContentHash,
   decryptSecret,
@@ -270,12 +271,61 @@ export async function quotaHandler(request: HttpRequest) {
   }
 }
 
+const ConfirmSendBody = z.object({
+  confirmed: z.literal(true),
+  gmailMessageId: z.string().regex(/^[A-Za-z0-9_-]{6,128}$/),
+});
+
+/**
+ * POST /api/me/outreach/ledger/{id}/confirm
+ * User attests a specific Gmail Sent receipt for their own uncertain attempt.
+ * Never turns a rejection into a retry, or reads Gmail with forbidden scopes.
+ */
+export async function confirmUncertainSendHandler(request: HttpRequest) {
+  try {
+    const session = await requireSession(request);
+    const id = request.params.id;
+    if (typeof id !== "string" || !/^[0-9a-f-]{36}$/i.test(id)) {
+      return json(400, fail("invalid_ledger_id", "A valid ledger entry is required."));
+    }
+    const data = await parseBody(request, ConfirmSendBody);
+    const repo = new OutreachRepository();
+    try {
+      const entry = await repo.confirmUncertainGmailSend(
+        session.identityId, id, data.gmailMessageId,
+      );
+      return success({
+        ledgerId: entry.id, status: entry.status, evidence: "manual_user_attestation",
+      });
+    } catch (error) {
+      if (error instanceof Error && (
+        error.message === "send_reconciliation_unavailable" ||
+        error.message === "gmail_message_id_already_attested"
+      )) {
+        return json(409, fail(
+          error.message, "This attempt cannot be confirmed; check your own send history.",
+        ));
+      }
+      throw error;
+    }
+  } catch (error) {
+    return toError(error);
+  }
+}
+
 // Route registrations in Azure Functions
 app.http("sendDraft", {
   methods: ["POST"],
   authLevel: "anonymous",
   route: "me/outreach/drafts/{id}/send",
   handler: sendDraftHandler,
+});
+
+app.http("confirmUncertainSend", {
+  methods: ["POST"],
+  authLevel: "anonymous",
+  route: "me/outreach/ledger/{id}/confirm",
+  handler: confirmUncertainSendHandler,
 });
 
 app.http("sendLedger", {

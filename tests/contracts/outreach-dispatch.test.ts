@@ -31,6 +31,7 @@ import {
   quotaHandler,
   sendDraftHandler,
   sendLedgerHandler,
+  confirmUncertainSendHandler,
 } from "../../apps/api/src/functions/outreach-dispatch.js";
 import { createTestSessionCookie } from "../support/auth-fixture.js";
 
@@ -894,4 +895,60 @@ describe("Outreach transactional quota, durable send ledger & Gmail send contrac
     assert.equal(resALedger.jsonBody?.data?.ledger?.length, 1);
     assert.equal(resALedger.jsonBody?.data?.ledger?.[0]?.recipientEmail, "tenant@isolated.com");
   });
+  it("manual Gmail Sent receipt confirmation is tenant-bound, auditable, and never resends", async () => {
+    const owner = await createTestUser();
+    const anotherUser = await createTestUser();
+    const database = getDatabase();
+    const ledgerId = randomUUID();
+    await database.sendLedger.create({
+      data: {
+        id: ledgerId,
+        identityId: owner.identityId,
+        draftId: null,
+        recipientEmail: "contact@example.test",
+        subjectHash: "f".repeat(64),
+        status: "uncertain",
+        idempotencyKey: randomUUID(),
+        attemptCount: 1,
+      },
+    });
+    const body = { confirmed: true, gmailMessageId: "testGmailMessage123" };
+    const someoneElse = makeRequest({
+      method: "POST",
+      url: `http://test.local/api/me/outreach/ledger/${ledgerId}/confirm`,
+      params: { id: ledgerId }, sessionToken: anotherUser.sessionToken, body,
+    });
+    const unauthorized = await confirmUncertainSendHandler(someoneElse) as TestResponse;
+    assert.equal(unauthorized.status, 409);
+    const ownerReq = makeRequest({
+      method: "POST",
+      url: `http://test.local/api/me/outreach/ledger/${ledgerId}/confirm`,
+      params: { id: ledgerId }, sessionToken: owner.sessionToken, body,
+    });
+    const ok = await confirmUncertainSendHandler(ownerReq) as TestResponse;
+    assert.equal(ok.status, 200);
+    assert.equal(ok.jsonBody?.data?.status, "accepted_by_gmail");
+    const row = await database.sendLedger.findFirst({
+      where: { id: ledgerId, identityId: owner.identityId },
+    });
+    assert.equal(row?.gmailMessageId, "testGmailMessage123");
+    assert.equal(row?.status, "accepted_by_gmail");
+    assert.match(row?.errorMessage || "", /Manually confirmed/);
+    const audit = await database.auditLog.findMany({
+      where: { actorIdentityId: owner.identityId, targetId: ledgerId },
+    });
+    assert.equal(audit.length, 1);
+    assert.equal(audit[0].action, "outreach.manual_gmail_confirmation");
+    const repeat = await confirmUncertainSendHandler(ownerReq) as TestResponse;
+    assert.equal(repeat.status, 409);
+    const invalid = makeRequest({
+      method: "POST", url: `http://test.local/api/me/outreach/ledger/${ledgerId}/confirm`,
+      params: { id: ledgerId }, sessionToken: owner.sessionToken,
+      body: { confirmed: false, gmailMessageId: "abc123" },
+    });
+    const noConfirmation = await confirmUncertainSendHandler(invalid) as TestResponse;
+    assert.equal(noConfirmation.status, 400);
+  });
+
+
 });
