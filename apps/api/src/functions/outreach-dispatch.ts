@@ -11,7 +11,7 @@ import { validatePreDispatch } from "@app/domain";
 import { fail, getEnv } from "@app/shared";
 import { requireSession } from "../auth.js";
 import { app, type HttpRequest } from "../floci-app.js";
-import { json, success, toError } from "../http.js";
+import { json, parseBody, success, toError } from "../http.js";
 import { gmailSender } from "../runtime.js";
 
 async function getOwnerSendLimit(database: ReturnType<typeof getDatabase>): Promise<number> {

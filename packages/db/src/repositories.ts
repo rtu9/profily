@@ -784,6 +784,13 @@ export class OutreachRepository {
     const client = await getDatabase().pool.connect();
     try {
       await client.query("BEGIN");
+      // Serialize attestations for a tenant before checking reused Gmail
+      // message IDs. Concurrent confirmations of different entries must
+      // not independently accept the same remote message.
+      await client.query(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+        ["gmail-reconciliation:" + identityId],
+      );
       const target = await client.query<{ id: string; draft_id: string | null }>(
         `SELECT id, draft_id FROM send_ledger
          WHERE identity_id = $1 AND id = $2 AND status = 'uncertain'
