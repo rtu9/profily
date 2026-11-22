@@ -12,7 +12,8 @@
     "db:seed": "tsx src/seed.ts",
     "typecheck": "tsc -p tsconfig.json --noEmit",
     "build": "tsc -p tsconfig.build.json",
-    "db:migrate:neon": "tsx src/migrate-neon.ts"
+    "db:migrate:neon": "tsx src/migrate-neon.ts",
+    "outreach:bootstrap-settings": "tsx src/bootstrap-outreach-settings.ts"
   },
   "dependencies": {
     "dotenv": "17.2.2",
