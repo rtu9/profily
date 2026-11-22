@@ -106,3 +106,15 @@ Only automated CI may receive dummy accounts, dummy databases, synthetic fixture
 ## Outreach internal HTTP authentication
 
 Set `OUTREACH_SCHEDULER_SECRET` through secure runtime configuration for the API and the authorized caller. Dispatcher and worker HTTP requests must send `Authorization: Bearer <configured secret>`. Missing configuration, absent credentials, and invalid credentials fail closed with 401 before queue access. Do not expose this value in the static frontend, browser storage, job payloads, or logs. Rotate caller and API bindings together. This secures the HTTP entry points; it does not provision a timer trigger or a queue service.
+
+## Stable owner identity
+
+`OWNER_GOOGLE_SUBJECT` is the independently verified Google OAuth stable
+provider subject (`sub`), not an email address. The first authenticated
+account earns system-owner authority only if its verified Google account
+subject matches the configured subject; `OWNER_GOOGLE_EMAIL` may provide
+an additional expected-email check but **cannot confer privileges alone**.
+An existing deployment's owner memberships require independent audit and
+migration review; do not revoke all owners automatically. Production
+deployment requires both settings until an approved owner-enrollment
+migration supersedes the bootstrap.

@@ -43,8 +43,15 @@ async function syncApplicationIdentity(account: Account): Promise<void> {
     avatarUrl: user.image ?? null,
   });
 
+  // Root authority is pinned to a verified, stable Google provider subject.
+  // Email is display metadata and must never grant Owner by itself.
+  const ownerGoogleSubject = getEnv("OWNER_GOOGLE_SUBJECT", false).trim();
   const ownerEmail = getEnv("OWNER_GOOGLE_EMAIL", false).toLowerCase();
-  if (ownerEmail && ownerEmail === identity.normalizedEmail) {
+  if (
+    ownerGoogleSubject &&
+    ownerGoogleSubject === account.accountId &&
+    (!ownerEmail || ownerEmail === identity.normalizedEmail)
+  ) {
     const database = getDatabase();
     const ownerRole = await database.adminRole.upsert({
       where: { name: "system-owner" },
