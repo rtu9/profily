@@ -249,11 +249,12 @@ export async function operationsOverviewHandler(request: HttpRequest) {
  */
 export async function emergencyStopToggleHandler(request: HttpRequest) {
   try {
-    await requireAdminPermission(request, "outreach:admin");
+    const admin = await requireAdminPermission(request, "outreach:admin");
+    if (!admin.systemOwner) throw new Error("forbidden");
     const outreachRepo = new OutreachRepository();
     const body = await parseBody(request, EmergencyStopSchema);
 
-    await outreachRepo.setEmergencyStop(body.enabled);
+    await outreachRepo.setEmergencyStop(body.enabled, admin.identityId);
     return success({ emergencyStop: body.enabled });
   } catch (err) {
     return toError(err);

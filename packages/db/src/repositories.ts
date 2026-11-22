@@ -905,7 +905,44 @@ export class OutreachRepository {
     return row?.valueText === "true";
   }
 
-  async setEmergencyStop(enabled: boolean): Promise<void> {
+  async setEmergencyStop(enabled: boolean, actorIdentityId?: string): Promise<void> {
+    // The public administration API always supplies the verified system
+    // owner's identity. Legacy test/seed calls with no actor retain their
+    // existing behavior; they are not exposed as HTTP operations.
+    if (actorIdentityId) {
+      const client = await getDatabase().pool.connect();
+      let active = false;
+      try {
+        await client.query("BEGIN");
+        active = true;
+        await client.query(
+          `INSERT INTO app_settings
+             (id,key,value_text,value_type,is_secret,created_at,updated_at)
+           VALUES($1,'outreach.emergency_stop',$2,'boolean',false,now(),now())
+           ON CONFLICT(key) DO UPDATE
+             SET value_text=EXCLUDED.value_text,updated_at=now()`,
+          [crypto.randomUUID(), enabled ? "true" : "false"],
+        );
+        await client.query(
+          `INSERT INTO audit_logs
+             (id,action,actor_identity_id,target_type,target_id,metadata)
+           VALUES($1,'outreach.emergency_stop_changed',$2,
+                  'app_settings',NULL,$3)`,
+          [crypto.randomUUID(),actorIdentityId,JSON.stringify({ enabled })],
+        );
+        await client.query("COMMIT");
+        active = false;
+      } catch (error) {
+        if (active) {
+          try { await client.query("ROLLBACK"); }
+          catch { /* preserve original failure */ }
+        }
+        throw error;
+      } finally {
+        client.release();
+      }
+      return;
+    }
     const database = getDatabase();
     const existing = await database.appSetting.findUnique({
       where: { key: "outreach.emergency_stop" },

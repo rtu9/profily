@@ -461,6 +461,38 @@ describe("Milestone M6 Contract Tests: Multi-Tenant Dispatcher, Worker Leases, a
     assert.equal(resDisable.status, 200);
     assert.equal(resDisable.jsonBody?.data?.emergencyStop, false);
     assert.equal(await outreachRepo.getEmergencyStop(), false);
+    const audit = await database.auditLog.findMany({
+      where: {
+        actorIdentityId: adminUser.id,
+        action: "outreach.emergency_stop_changed",
+      },
+    });
+    assert.ok(audit.length >= 2, "Owner changes must be audited");
+  });
+
+  it("delegated outreach admins cannot change the owner global stop", async()=>{
+    const delegated=await identityRepo.upsertGoogleIdentity({
+      googleSubject:"test-delegated-"+randomUUID(),
+      email:"delegated-"+randomUUID()+"@example.test",
+      displayName:"Delegated Outreach Admin",
+    });
+    const role=await database.adminRole.upsert({
+      where:{name:"outreach-operations-delegated"},
+      update:{systemOwner:false,permissionsText:JSON.stringify(["outreach:admin"])},
+      create:{name:"outreach-operations-delegated",
+        systemOwner:false,permissionsText:JSON.stringify(["outreach:admin"])},
+    });
+    await database.adminMembership.upsert({
+      where:{identityId_roleId:{identityId:delegated.id,roleId:role.id}},
+      update:{},
+      create:{identityId:delegated.id,roleId:role.id},
+    });
+    const sessionToken=await createTestSessionCookie({identityId:delegated.id});
+    const response=await emergencyStopToggleHandler(makeRequest({
+      method:"POST",sessionToken,body:{enabled:true},
+    })) as TestResponse;
+    assert.equal(response.status,403);
+    assert.equal(await outreachRepo.getEmergencyStop(),false);
   });
 
   it("10. Admin Tenant Pause: pauses and resumes a specific tenant's automation", async () => {
