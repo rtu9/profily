@@ -142,6 +142,18 @@ describe("Milestone M6 Contract Tests: Multi-Tenant Dispatcher, Worker Leases, a
   });
 
   beforeEach(async () => {
+    for(const [key,valueText] of [
+      ["outreach.dispatcher.batch_size","10"],
+      ["outreach.dispatcher.interval_seconds","60"],
+      ["outreach.worker.lease_seconds","300"],
+      ["outreach.worker.max_attempts","3"],
+    ] as const) {
+      await database.appSetting.upsert({
+        where:{key},
+        update:{valueText},
+        create:{key,valueText,valueType:"number"},
+      });
+    }
     // Reset emergency stop to false
     await outreachRepo.setEmergencyStop(false);
 

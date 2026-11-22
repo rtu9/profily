@@ -51,6 +51,20 @@ async function main(): Promise<void> {
     update: { valueText: "false", valueType: "boolean" },
     create: { key: "verification.settlement.enabled", valueText: "false", valueType: "boolean" },
   });
+  // Non-production development/test seed only. Owner-approved production
+  // policy settings are applied by a separate, explicit bootstrap command.
+  for (const [key,valueText] of [
+    ["outreach.dispatcher.batch_size","10"],
+    ["outreach.dispatcher.interval_seconds","60"],
+    ["outreach.worker.lease_seconds","300"],
+    ["outreach.worker.max_attempts","3"],
+  ] as const) {
+    await database.appSetting.upsert({
+      where: { key },
+      update: {},
+      create: { key, valueText, valueType:"number" },
+    });
+  }
   await database.appSetting.upsert({
     where: { key: "outreach.free_tier.daily_research_sessions_limit" },
     update: {},

@@ -977,17 +977,22 @@ export class OutreachRepository {
 
     const emergencyStop =
       stopRow?.valueText === "true" || process.env.OUTREACH_EMERGENCY_STOP === "true";
-    const batchSize = batchRow ? Number.parseInt(batchRow.valueText, 10) : 10;
-    const intervalSeconds = intervalRow ? Number.parseInt(intervalRow.valueText, 10) : 60;
-    const leaseSeconds = leaseRow ? Number.parseInt(leaseRow.valueText, 10) : 300;
-    const maxAttempts = attemptsRow ? Number.parseInt(attemptsRow.valueText, 10) : 3;
+    const strictCount = (key: string, row: { valueText: string } | null) => {
+      const value = row?.valueText;
+      if (typeof value !== "string" || !/^[1-9][0-9]*$/.test(value))
+        throw new Error("outreach_owner_settings_not_configured");
+      const parsed = Number(value);
+      if (!Number.isSafeInteger(parsed))
+        throw new Error("outreach_owner_settings_not_configured");
+      return parsed;
+    };
+    const batchSize = strictCount("outreach.dispatcher.batch_size", batchRow);
+    const intervalSeconds = strictCount("outreach.dispatcher.interval_seconds", intervalRow);
+    const leaseSeconds = strictCount("outreach.worker.lease_seconds", leaseRow);
+    const maxAttempts = strictCount("outreach.worker.max_attempts", attemptsRow);
 
     return {
-      emergencyStop,
-      batchSize: Number.isNaN(batchSize) || batchSize <= 0 ? 10 : batchSize,
-      intervalSeconds: Number.isNaN(intervalSeconds) || intervalSeconds <= 0 ? 60 : intervalSeconds,
-      leaseSeconds: Number.isNaN(leaseSeconds) || leaseSeconds <= 0 ? 300 : leaseSeconds,
-      maxAttempts: Number.isNaN(maxAttempts) || maxAttempts <= 0 ? 3 : maxAttempts,
+      emergencyStop, batchSize, intervalSeconds, leaseSeconds, maxAttempts,
     };
   }
 
