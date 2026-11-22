@@ -951,4 +951,46 @@ describe("Outreach transactional quota, durable send ledger & Gmail send contrac
   });
 
 
+  it("ledger terminal updates cannot cross tenants or downgrade Gmail acceptance",async()=>{
+    const owner=await createTestUser();
+    const other=await createTestUser();
+    const database=getDatabase();
+    const repo=new OutreachRepository();
+    const ledgerId=randomUUID();
+    await database.sendLedger.create({
+      data:{
+        id:ledgerId,identityId:owner.identityId,
+        draftId:null,recipientEmail:"unique-"+ledgerId+"@example.test",
+        subjectHash:"a".repeat(64),status:"sending",
+        idempotencyKey:randomUUID(),attemptCount:1,
+      },
+    });
+    await assert.rejects(
+      repo.updateSendLedgerStatus(
+        ledgerId,other.identityId,"accepted_by_gmail",
+        {gmailMessageId:"gmail_cross_tenant_123"},
+      ),/send_ledger_transition_conflict/,
+    );
+    const before=await database.sendLedger.findFirst({
+      where:{id:ledgerId,identityId:owner.identityId},
+    });
+    assert.equal(before?.status,"sending");
+    await repo.updateSendLedgerStatus(
+      ledgerId,owner.identityId,"accepted_by_gmail",
+      {gmailMessageId:"gmail_single_accepted_123"},
+    );
+    await assert.rejects(
+      repo.updateSendLedgerStatus(
+        ledgerId,owner.identityId,"uncertain",
+        {errorMessage:"Network uncertain after database acceptance"},
+      ),/send_ledger_transition_conflict/,
+    );
+    const after=await database.sendLedger.findFirst({
+      where:{id:ledgerId,identityId:owner.identityId},
+    });
+    assert.equal(after?.status,"accepted_by_gmail");
+    assert.equal(after?.gmailMessageId,"gmail_single_accepted_123");
+  });
+
+
 });
