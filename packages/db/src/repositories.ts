@@ -744,31 +744,60 @@ export class OutreachRepository {
     status: string,
     details?: { gmailMessageId?: string | undefined; errorMessage?: string | undefined },
   ) {
-    const database = getDatabase();
-    const updated = await database.sendLedger.update({
-      where: { id },
-      data: {
-        status,
-        ...(details?.gmailMessageId ? { gmailMessageId: details.gmailMessageId } : {}),
-        ...(details?.errorMessage !== undefined ? { errorMessage: details.errorMessage } : {}),
-        updatedAt: new Date(),
-      },
-    });
-
-    if (updated?.draftId) {
-      if (status === "accepted_by_gmail") {
-        await database.outreachDraft.update({
-          where: { id: updated.draftId },
-          data: { status: "sent", updatedAt: new Date() },
-        });
-      } else if (status === "rejected") {
-        await database.outreachDraft.update({
-          where: { id: updated.draftId },
-          data: { status: "failed", updatedAt: new Date() },
-        });
+    // This is a monotonic terminal transition. A Gmail response can arrive
+    // before a database ACK fails; do not downgrade an already accepted send
+    // to uncertain or mutate another tenant's entry.
+    if (!["accepted_by_gmail", "uncertain", "rejected"].includes(status))
+      throw new Error("invalid_send_ledger_transition");
+    if (details?.gmailMessageId &&
+        !/^[A-Za-z0-9_-]{6,128}$/.test(details.gmailMessageId))
+      throw new Error("invalid_gmail_message_id");
+    const client = await getDatabase().pool.connect();
+    let active = false;
+    try {
+      await client.query("BEGIN");
+      active = true;
+      const changed = await client.query<{
+        id: string; draft_id: string | null; status: string;
+      }>(
+        `UPDATE send_ledger
+         SET status = $3,
+             gmail_message_id = COALESCE($4::text, gmail_message_id),
+             error_message = CASE WHEN $5::boolean THEN $6::text
+                                  ELSE error_message END,
+             updated_at = now()
+         WHERE id = $1 AND identity_id = $2 AND status = 'sending'
+         RETURNING id,draft_id,status`,
+        [
+          id, identityId, status, details?.gmailMessageId ?? null,
+          details?.errorMessage !== undefined,
+          details?.errorMessage ?? null,
+        ],
+      );
+      const updated = changed.rows[0];
+      if (!updated) throw new Error("send_ledger_transition_conflict");
+      if (updated.draft_id && (status === "accepted_by_gmail" || status === "rejected")) {
+        await client.query(
+          `UPDATE outreach_drafts SET status = $3, updated_at = now()
+           WHERE identity_id = $1 AND id = $2`,
+          [identityId, updated.draft_id,
+           status === "accepted_by_gmail" ? "sent" : "failed"],
+        );
       }
+      await client.query("COMMIT");
+      active = false;
+      return {
+        id: updated.id, draftId: updated.draft_id, status: updated.status,
+      };
+    } catch (error) {
+      if (active) {
+        try { await client.query("ROLLBACK"); }
+        catch { /* preserve original error */ }
+      }
+      throw error;
+    } finally {
+      client.release();
     }
-    return updated;
   }
 
   /**

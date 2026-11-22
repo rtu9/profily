@@ -186,9 +186,15 @@ export async function sendDraftHandler(request: HttpRequest) {
     } catch {
       // A transport failure or malformed provider response can occur after Gmail
       // accepted the message. Preserve the reservation and block blind retries.
-      await outreachRepo.updateSendLedgerStatus(ledgerEntry.id, session.identityId, "uncertain", {
-        errorMessage: "Gmail dispatch status is uncertain.",
-      });
+      try {
+        await outreachRepo.updateSendLedgerStatus(ledgerEntry.id, session.identityId, "uncertain", {
+          errorMessage: "Gmail dispatch status is uncertain.",
+        });
+      } catch {
+        // If Gmail was accepted but its database ACK became ambiguous,
+        // do not downgrade that accepted ledger row, resend or release quota.
+        // The reserved row remains a barrier until operator reconciliation.
+      }
       return json(
         502,
         fail(
