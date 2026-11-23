@@ -160,28 +160,9 @@ export async function sendDraftHandler(request: HttpRequest) {
       throw error;
     }
 
-    // 8. Execute send through Gmail API port
+    let messageId: string;
     try {
-      const { messageId } = await gmailSender().send({ accessToken, rawMessage });
-
-      // Accepted by Gmail! Update ledger & draft status
-      await outreachRepo.updateSendLedgerStatus(
-        ledgerEntry.id,
-        session.identityId,
-        "accepted_by_gmail",
-        {
-          gmailMessageId: messageId,
-        },
-      );
-
-      return success({
-        ledgerId: ledgerEntry.id,
-        status: "accepted_by_gmail",
-        gmailMessageId: messageId,
-        recipientEmail: draft.contact!.email,
-        subject: draft.subject,
-        acceptedAt: new Date().toISOString(),
-      });
+      ({ messageId } = await gmailSender().send({ accessToken, rawMessage }));
     } catch {
       // A transport failure or malformed provider response can occur after Gmail
       // accepted the message. Preserve the reservation and block blind retries.
@@ -196,6 +177,24 @@ export async function sendDraftHandler(request: HttpRequest) {
         ),
       );
     }
+    // Accepted by Gmail! Update ledger & draft status
+    await outreachRepo.updateSendLedgerStatus(
+      ledgerEntry.id,
+      session.identityId,
+      "accepted_by_gmail",
+      {
+        gmailMessageId: messageId,
+      },
+    );
+
+    return success({
+      ledgerId: ledgerEntry.id,
+      status: "accepted_by_gmail",
+      gmailMessageId: messageId,
+      recipientEmail: draft.contact!.email,
+      subject: draft.subject,
+      acceptedAt: new Date().toISOString(),
+    });
   } catch (err) {
     return toError(err);
   }

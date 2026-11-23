@@ -772,30 +772,32 @@ export class OutreachRepository {
     details?: { gmailMessageId?: string | undefined; errorMessage?: string | undefined },
   ) {
     const database = getDatabase();
-    const updated = await database.sendLedger.update({
-      where: { id },
-      data: {
-        status,
-        ...(details?.gmailMessageId ? { gmailMessageId: details.gmailMessageId } : {}),
-        ...(details?.errorMessage !== undefined ? { errorMessage: details.errorMessage } : {}),
-        updatedAt: new Date(),
-      },
-    });
+    return database.$transaction(async (tx) => {
+      const updated = await tx.sendLedger.update({
+        where: { id, identityId },
+        data: {
+          status,
+          ...(details?.gmailMessageId ? { gmailMessageId: details.gmailMessageId } : {}),
+          ...(details?.errorMessage !== undefined ? { errorMessage: details.errorMessage } : {}),
+          updatedAt: new Date(),
+        },
+      });
 
-    if (updated?.draftId) {
-      if (status === "accepted_by_gmail") {
-        await database.outreachDraft.update({
-          where: { id: updated.draftId },
-          data: { status: "sent", updatedAt: new Date() },
-        });
-      } else if (status === "rejected") {
-        await database.outreachDraft.update({
-          where: { id: updated.draftId },
-          data: { status: "failed", updatedAt: new Date() },
-        });
+      if (updated?.draftId) {
+        if (status === "accepted_by_gmail") {
+          await tx.outreachDraft.update({
+            where: { id: updated.draftId, identityId },
+            data: { status: "sent", updatedAt: new Date() },
+          });
+        } else if (status === "rejected") {
+          await tx.outreachDraft.update({
+            where: { id: updated.draftId, identityId },
+            data: { status: "failed", updatedAt: new Date() },
+          });
+        }
       }
-    }
-    return updated;
+      return updated;
+    });
   }
 
   async listSendLedger(identityId: string, limit = 50) {
