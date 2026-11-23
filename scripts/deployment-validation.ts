@@ -1,5 +1,15 @@
 import { devNull } from "node:os";
 
+export function requireLocalQueueConnection(connectionString: string): void {
+  const queueEndpoint = connectionString.match(/(?:^|;)QueueEndpoint=([^;]+)/i)?.[1];
+  if (
+    !queueEndpoint ||
+    !["localhost", "127.0.0.1", "[::1]", "floci-az"].includes(new URL(queueEndpoint).hostname)
+  ) {
+    throw new Error("validation_storage_must_be_local");
+  }
+}
+
 /** Keep automated validation away from the deployment database and provider credentials. */
 export function deploymentValidationEnvironment(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const databaseUrl = source.LOCAL_VALIDATION_DATABASE_URL;
@@ -14,15 +24,7 @@ export function deploymentValidationEnvironment(source: NodeJS.ProcessEnv): Node
   if (!source.LOCAL_VALIDATION_STORAGE_CONNECTION_STRING) {
     throw new Error("LOCAL_VALIDATION_STORAGE_CONNECTION_STRING_required");
   }
-  const queueEndpoint = source.LOCAL_VALIDATION_STORAGE_CONNECTION_STRING.match(
-    /(?:^|;)QueueEndpoint=([^;]+)/i,
-  )?.[1];
-  if (
-    !queueEndpoint ||
-    !["localhost", "127.0.0.1", "[::1]", "floci-az"].includes(new URL(queueEndpoint).hostname)
-  ) {
-    throw new Error("validation_storage_must_be_local");
-  }
+  requireLocalQueueConnection(source.LOCAL_VALIDATION_STORAGE_CONNECTION_STRING);
   const allowed = new Set([
     "PATH",
     "HOME",

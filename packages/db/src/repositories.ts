@@ -271,6 +271,7 @@ export class OutreachRepository {
     timezone: string,
     dailyLimit: number,
     initialStage: "planning" | "queued",
+    schedule?: { dueAt: Date; nextRunAt: Date },
   ): Promise<{ id: string } | null> {
     if (!Number.isSafeInteger(dailyLimit) || dailyLimit < 1) {
       throw new Error("invalid_daily_research_sessions_limit_setting");
@@ -290,13 +291,33 @@ export class OutreachRepository {
       // quota. The lock is released by COMMIT or ROLLBACK, even on errors.
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [identityId]);
       const now = new Date();
+      if (schedule) {
+        // Recheck the stale dispatcher selection under the same lock used to
+        // admit runs. Commit the schedule advance and outbox row together.
+        const scheduled = await client.query(
+          `UPDATE user_prompt_contexts AS prompt
+           SET next_eligible_run_at = $3, last_run_at = $2, updated_at = $2
+           WHERE identity_id = $1 AND automation_enabled
+             AND (next_eligible_run_at IS NULL OR next_eligible_run_at <= $2)
+             AND EXISTS (SELECT 1 FROM gmail_connections
+                         WHERE identity_id = $1 AND status = 'connected')
+             AND NOT EXISTS (SELECT 1 FROM outreach_runs WHERE identity_id = $1
+                             AND status IN ('queued', 'claimed', 'running'))
+           RETURNING identity_id`,
+          [identityId, schedule.dueAt, schedule.nextRunAt],
+        );
+        if (scheduled.rowCount !== 1) {
+          await client.query("COMMIT");
+          return null;
+        }
+      }
       const today = formatter.format(now);
       const runs = await client.query<{ started_at: Date | null; created_at: Date }>(
         "SELECT started_at, created_at FROM outreach_runs WHERE identity_id = $1",
         [identityId],
       );
-      const used = runs.rows.filter((row) =>
-        formatter.format(new Date(row.created_at ?? row.started_at)) === today,
+      const used = runs.rows.filter(
+        (row) => formatter.format(new Date(row.created_at ?? row.started_at)) === today,
       ).length;
       if (used >= dailyLimit) {
         await client.query("COMMIT");
@@ -309,8 +330,14 @@ export class OutreachRepository {
         `INSERT INTO outreach_runs
            (id, identity_id, status, stage, started_at, created_at, updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, $6)`,
-        [id, identityId, queued ? "queued" : "running", queued ? "init" : initialStage,
-          queued ? null : now, now],
+        [
+          id,
+          identityId,
+          queued ? "queued" : "running",
+          queued ? "init" : initialStage,
+          queued ? null : now,
+          now,
+        ],
       );
       await client.query("COMMIT");
       return { id };

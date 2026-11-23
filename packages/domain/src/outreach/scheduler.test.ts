@@ -74,8 +74,11 @@ function createMockOutreachRepo(overrides: Partial<any> = {}): OutreachRepositor
       timezone: string,
       dailyLimit: number,
       stage: "planning" | "queued",
+      schedule?: { dueAt: Date; nextRunAt: Date },
     ) => {
       if (overrides.onReserve) overrides.onReserve(identityId, timezone, dailyLimit, stage);
+      if (schedule && overrides.onUpdateSchedule)
+        overrides.onUpdateSchedule(identityId, schedule.nextRunAt, schedule.dueAt);
       if ((overrides.todaySessions ?? 0) >= dailyLimit) return null;
       return { id: `run-${identityId}` };
     },
@@ -83,7 +86,13 @@ function createMockOutreachRepo(overrides: Partial<any> = {}): OutreachRepositor
       if (overrides.onUpdateSchedule) overrides.onUpdateSchedule(identityId, nextRun, lastRun);
       return {};
     },
-    claimRunLease: async (runId: string, token: string, expires: Date, now: Date, identityId: string) => {
+    claimRunLease: async (
+      runId: string,
+      token: string,
+      expires: Date,
+      now: Date,
+      identityId: string,
+    ) => {
       if (overrides.claimLeaseResult !== undefined) return overrides.claimLeaseResult;
       return { id: runId, identityId, leaseToken: token, attemptCount: 1 };
     },
@@ -355,7 +364,9 @@ test("OutreachWorker: acknowledges completed duplicate without rerunning pipelin
   });
   const worker = new OutreachWorker(repo, queue);
   const result = await worker.processNextMessage({
-    pipelineRunner: async () => { throw new Error("must not run"); },
+    pipelineRunner: async () => {
+      throw new Error("must not run");
+    },
   });
   assert.equal(result.skipped, true);
   assert.equal(queue.deletedMessages.length, 1);
@@ -367,7 +378,10 @@ test("OutreachWorker: never completes if the database lease was lost", async () 
   await queue.send({ jobId: "job-expired", identityId: "tenant-1" });
   let completed = 0;
   const repo = createMockOutreachRepo({
-    completeRun: async () => { completed++; return null; },
+    completeRun: async () => {
+      completed++;
+      return null;
+    },
   });
   const worker = new OutreachWorker(repo, queue);
   const result = await worker.processNextMessage({ pipelineRunner: async () => {} });
@@ -380,11 +394,16 @@ test("OutreachWorker: never completes if the database lease was lost", async () 
 test("OutreachWorker: rejects a lease belonging to another tenant", async () => {
   const queue = new InMemoryTestQueue<OutreachJobMessage>();
   await queue.send({ jobId: "job-1", identityId: "tenant-forged" });
-  const worker = new OutreachWorker(createMockOutreachRepo({
-    claimLeaseResult: { id: "job-1", identityId: "other-tenant", attemptCount: 1 },
-  }), queue);
+  const worker = new OutreachWorker(
+    createMockOutreachRepo({
+      claimLeaseResult: { id: "job-1", identityId: "other-tenant", attemptCount: 1 },
+    }),
+    queue,
+  );
   const result = await worker.processNextMessage({
-    pipelineRunner: async () => { throw new Error("must not run"); },
+    pipelineRunner: async () => {
+      throw new Error("must not run");
+    },
   });
   assert.equal(result.error, "tenant_mismatch");
   assert.equal(queue.deletedMessages.length, 1);

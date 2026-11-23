@@ -500,4 +500,35 @@ describe("Milestone M6 Contract Tests: Multi-Tenant Dispatcher, Worker Leases, a
     });
     assert.equal(ctxResumed?.automationEnabled, true);
   });
+  it("admits one scheduled run for concurrent dispatchers and recovers its unsent outbox row", async () => {
+    await outreachRepo.toggleTenantAutomation(tenantB.id, true);
+    const dueAt = new Date();
+    const nextRunAt = new Date(dueAt.getTime() + 86_400_000);
+    const schedule = { dueAt, nextRunAt };
+    const results = await Promise.all([
+      outreachRepo.tryCreateResearchRun(tenantB.id, "UTC", 10, "queued", schedule),
+      outreachRepo.tryCreateResearchRun(tenantB.id, "UTC", 10, "queued", schedule),
+    ]);
+    const runs = results.filter((run) => run !== null);
+    assert.equal(runs.length, 1);
+    const prompt = await outreachRepo.getPromptContext(tenantB.id);
+    assert.equal(prompt?.nextEligibleRunAt?.getTime(), nextRunAt.getTime());
+
+    const jobId = runs[0]!.id;
+    await database.outreachRun.update({
+      where: { id: jobId, identityId: tenantB.id },
+      data: { updatedAt: new Date(dueAt.getTime() - 60_000) },
+    });
+    const recovered = await outreachRepo.claimStaleOutreachRuns(100, 30);
+    assert.deepEqual(
+      recovered.find((job) => job.jobId === jobId),
+      {
+        jobId,
+        identityId: tenantB.id,
+      },
+    );
+    assert.ok(
+      !(await outreachRepo.claimStaleOutreachRuns(100, 30)).some((job) => job.jobId === jobId),
+    );
+  });
 });

@@ -1,9 +1,13 @@
 import "dotenv/config";
 import { spawnSync } from "node:child_process";
+import assert from "node:assert/strict";
+import { JsonQueue } from "@app/integrations";
 import { QueueClient } from "@azure/storage-queue";
+import { requireLocalQueueConnection } from "./deployment-validation.js";
 
 const FLOCI_CONNECTION_STRING = process.env.AZURE_STORAGE_CONNECTION_STRING ?? "";
 if (!FLOCI_CONNECTION_STRING) throw new Error("AZURE_STORAGE_CONNECTION_STRING_required");
+requireLocalQueueConnection(FLOCI_CONNECTION_STRING);
 
 async function verifyFlociQueue(): Promise<void> {
   console.log("[floci-test] Verifying Floci-AZ Queue service compatibility...");
@@ -13,28 +17,27 @@ async function verifyFlociQueue(): Promise<void> {
   await client.createIfNotExists();
   console.log(`[floci-test] Successfully created queue '${queueName}' in Floci-AZ.`);
 
-  const messageText = Buffer.from(
-    JSON.stringify({ test: true, timestamp: new Date().toISOString() }),
-  ).toString("base64");
-  await client.sendMessage(messageText);
-  console.log("[floci-test] Successfully sent message to Floci-AZ queue.");
-
-  const response = await client.receiveMessages({ numberOfMessages: 1 });
-  const item = response.receivedMessageItems[0];
-  if (!item) {
-    throw new Error("Failed to receive message from Floci-AZ queue");
+  const queue = new JsonQueue<{ test: boolean }>(FLOCI_CONNECTION_STRING, queueName);
+  try {
+    await queue.send({ test: true });
+    const item = await queue.receiveOne(30);
+    assert.ok(item, "Expected newly queued message");
+    await queue.release(item, 0);
+    const retried = await queue.receiveOne(30);
+    assert.ok(retried, "Expected released message to be available");
+    assert.equal(retried.messageId, item.messageId);
+    assert.deepEqual(retried.value, { test: true });
+    await queue.delete(retried);
+    assert.equal(await queue.receiveOne(30), null);
+  } finally {
+    await client.delete();
   }
-  console.log(`[floci-test] Received message ${item.messageId} from Floci-AZ queue.`);
-
-  await client.deleteMessage(item.messageId, item.popReceipt);
-  console.log("[floci-test] Successfully deleted message from Floci-AZ queue.");
-
-  await client.delete();
-  console.log(`[floci-test] Deleted queue '${queueName}'. Floci-AZ Queue integration verified!`);
+  console.log("[floci-test] Queue send, receive, release, redelivery and delete verified.");
 }
 
 async function runE2E(): Promise<void> {
   await verifyFlociQueue();
+  if (process.argv.includes("--queue-only")) return;
 
   console.log("[floci-test] Running Production HTTP E2E suite against Floci-AZ...");
   const result = spawnSync("npx", ["tsx", "scripts/test-e2e.ts", "playwright.prod.config.ts"], {
