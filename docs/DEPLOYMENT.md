@@ -33,6 +33,17 @@ Before deploying a new release candidate:
 
 Track implementation and acceptance in [#23](https://github.com/imxade/profily/issues/23). Until the IaC/runtime mismatch is closed, do not call the current-main deployment production-ready.
 
+## Project-controlled outreach scheduling
+
+Use `npm run outreach:tick` from an external scheduler that can wake the API when
+the worker is idle. Configure `OUTREACH_SCHEDULER_ORIGIN`,
+`OUTREACH_SCHEDULER_SECRET` and `OUTREACH_SCHEDULER_TIMEOUT_MS` in the
+scheduler's environment. The wake-up cadence controls how soon due work is
+picked up. PostgreSQL stores each tenant's next eligible run and the dispatcher
+applies `OUTREACH_RUN_INTERVAL_HOURS` from the API environment. The wake-up only dispatches work. A
+separate queue consumer must process it. Keep the Azure timer disabled when an
+external scheduler owns wake-ups.
+
 ## Docker and Floci-AZ local/CI boundary
 
 Docker Compose currently defines the PostgreSQL and Floci-AZ dependency services. It does **not** define the Next.js web app or Azure Functions application process. Do not describe `docker compose up` alone as starting the complete application.

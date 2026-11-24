@@ -896,10 +896,19 @@ export class OutreachRepository {
     const batchSize = batchRow ? Number.parseInt(batchRow.valueText, 10) : 10;
     const intervalSeconds = intervalRow ? Number.parseInt(intervalRow.valueText, 10) : 60;
     const leaseSeconds = leaseRow ? Number.parseInt(leaseRow.valueText, 10) : 300;
+    const runIntervalHours = Number(process.env.OUTREACH_RUN_INTERVAL_HOURS ?? "24");
+    if (
+      !Number.isSafeInteger(runIntervalHours) ||
+      runIntervalHours < 1 ||
+      runIntervalHours > 8760
+    ) {
+      throw new Error("invalid_outreach_run_interval_hours");
+    }
     const maxAttempts = attemptsRow ? Number.parseInt(attemptsRow.valueText, 10) : 3;
 
     return {
       emergencyStop,
+      runIntervalHours,
       batchSize: Number.isNaN(batchSize) || batchSize <= 0 ? 10 : batchSize,
       intervalSeconds: Number.isNaN(intervalSeconds) || intervalSeconds <= 0 ? 60 : intervalSeconds,
       leaseSeconds: Number.isNaN(leaseSeconds) || leaseSeconds <= 0 ? 300 : leaseSeconds,

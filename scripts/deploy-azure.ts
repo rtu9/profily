@@ -233,6 +233,13 @@ function configureTerraformSettings(enableWorker: boolean): void {
     OUTREACH_SCHEDULER_SECRET: required("OUTREACH_SCHEDULER_SECRET"),
   };
 
+  if (process.env.OUTREACH_RUN_INTERVAL_HOURS !== undefined) {
+    const hours = Number(process.env.OUTREACH_RUN_INTERVAL_HOURS);
+    if (!Number.isSafeInteger(hours) || hours < 1 || hours > 8760) {
+      throw new Error("OUTREACH_RUN_INTERVAL_HOURS must be a whole number between 1 and 8760");
+    }
+    settings.OUTREACH_RUN_INTERVAL_HOURS = String(hours);
+  }
   if (process.env.CORS_ALLOWED_ORIGINS?.trim())
     settings.CORS_ALLOWED_ORIGINS = process.env.CORS_ALLOWED_ORIGINS.trim();
   process.env.TF_VAR_enable_outreach = String(requiredBoolean("OUTREACH_SUPPORT_ENABLED"));

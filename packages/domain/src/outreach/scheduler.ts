@@ -80,7 +80,7 @@ export class OutreachDispatcher {
         timezone,
         limits.dailyResearchSessions,
         "queued",
-        { dueAt: now, nextRunAt: calculateNextRun(now, timezone, 24) },
+        { dueAt: now, nextRunAt: calculateNextRun(now, timezone, settings.runIntervalHours) },
       );
       if (!run) {
         skippedCount++;
