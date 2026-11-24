@@ -28,6 +28,7 @@ import {
 import { cookieName, getEnv } from "@app/shared";
 import azFuncPkg, { type HttpRequest as AzHttpRequest } from "@azure/functions";
 import {
+  confirmSendHandler,
   quotaHandler,
   sendDraftHandler,
   sendLedgerHandler,
@@ -664,6 +665,21 @@ describe("Outreach transactional quota, durable send ledger & Gmail send contrac
       const res2 = (await sendDraftHandler(req2)) as TestResponse;
       assert.equal(res2.status, 400);
       assert.equal(res2.jsonBody?.error?.code, "uncertain_dispatch_blocked");
+      const confirm = (sessionToken: string) =>
+        confirmSendHandler(
+          makeRequest({
+            method: "POST",
+            url: "http://test.local/api/me/outreach/ledger/confirm",
+            params: { id: ledger[0].id },
+            body: { verifiedInGmailSent: true, gmailMessageId: "verified-test-receipt" },
+            sessionToken,
+          }),
+        );
+      const other = await createTestUser();
+      assert.equal((await confirm(other.sessionToken)).status, 409);
+      assert.equal((await confirm(user.sessionToken)).status, 200);
+      assert.equal((await confirm(user.sessionToken)).status, 409);
+      assert.equal((await outreachRepo.getDraft(user.identityId, draftId))?.status, "sent");
     });
   }
 

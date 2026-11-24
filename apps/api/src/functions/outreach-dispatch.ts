@@ -10,8 +10,40 @@ import { validatePreDispatch } from "@app/domain";
 import { fail, getEnv } from "@app/shared";
 import { requireSession } from "../auth.js";
 import { app, type HttpRequest } from "../floci-app.js";
-import { json, success, toError } from "../http.js";
+import { json, parseBody, success, toError } from "../http.js";
+import { z } from "zod";
 import { gmailSender } from "../runtime.js";
+
+const confirmSendBody = z.object({
+  verifiedInGmailSent: z.literal(true),
+  gmailMessageId: z.string().regex(/^[A-Za-z0-9_-]{1,128}$/),
+});
+
+export async function confirmSendHandler(request: HttpRequest) {
+  try {
+    const session = await requireSession(request);
+    const id = request.params.id;
+    if (!id) return json(400, fail("missing_ledger_id", "Send ledger ID is required"));
+    const { gmailMessageId } = await parseBody(request, confirmSendBody);
+    const confirmed = await new OutreachRepository().confirmUncertainGmailSend(
+      id,
+      session.identityId,
+      gmailMessageId,
+    );
+    if (!confirmed)
+      return json(409, fail("send_not_reconcilable", "No uncertain send can be confirmed"));
+    return success({ status: "accepted_by_gmail", confirmation: "manual" });
+  } catch (error) {
+    return toError(error);
+  }
+}
+
+app.http("confirmUncertainOutreachSend", {
+  methods: ["POST"],
+  authLevel: "anonymous",
+  route: "me/outreach/ledger/{id}/confirm",
+  handler: confirmSendHandler,
+});
 
 async function getOwnerSendLimit(database: ReturnType<typeof getDatabase>): Promise<number> {
   const row = await database.appSetting.findUnique({

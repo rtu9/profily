@@ -75,6 +75,8 @@ export default function DraftsPage() {
   const [lastRunId, setLastRunId] = useState<string | null>(null);
   const [sendingDraftId, setSendingDraftId] = useState<string | null>(null);
   const [sendErrors, setSendErrors] = useState<Record<string, string>>({});
+  const [confirmingSend, setConfirmingSend] = useState<string | null>(null);
+  const [confirmationError, setConfirmationError] = useState<string | null>(null);
 
   // Suppression form
   const [suppressInput, setSuppressInput] = useState("");
@@ -120,6 +122,22 @@ export default function DraftsPage() {
       await loadData();
     } finally {
       setSendingDraftId(null);
+    }
+  }
+
+  async function confirmSend(ledgerId: string, gmailMessageId: string) {
+    setConfirmingSend(ledgerId);
+    setConfirmationError(null);
+    try {
+      await api(`me/outreach/ledger/${encodeURIComponent(ledgerId)}/confirm`, {
+        method: "POST",
+        body: JSON.stringify({ verifiedInGmailSent: true, gmailMessageId }),
+      });
+      await loadData();
+    } catch {
+      setConfirmationError("Could not record the confirmation. The send was not retried.");
+    } finally {
+      setConfirmingSend(null);
     }
   }
 
@@ -660,6 +678,28 @@ export default function DraftsPage() {
                       </td>
                       <td className="font-mono text-xs text-base-content/70">
                         {entry.gmailMessageId || "—"}
+                        {entry.status === "uncertain" && (
+                          <form
+                            onSubmit={(event) => {
+                              event.preventDefault();
+                              const id = new FormData(event.currentTarget).get("gmailMessageId");
+                              if (typeof id === "string") void confirmSend(entry.id, id.trim());
+                            }}
+                          >
+                            <label className="flex flex-col gap-1">
+                              Message ID verified in Gmail Sent
+                              <input
+                                className="input input-xs"
+                                name="gmailMessageId"
+                                required
+                                maxLength={128}
+                              />
+                            </label>
+                            <button className="btn btn-xs mt-1" disabled={confirmingSend !== null}>
+                              Confirm send
+                            </button>
+                          </form>
+                        )}
                       </td>
                       <td>{entry.attemptCount}</td>
                       <td className="text-xs text-base-content/60">
@@ -673,6 +713,11 @@ export default function DraftsPage() {
                   ))}
                 </tbody>
               </table>
+              {confirmationError && (
+                <p role="alert" className="text-error">
+                  {confirmationError}
+                </p>
+              )}
             </div>
           )}
         </div>

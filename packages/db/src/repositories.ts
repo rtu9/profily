@@ -800,6 +800,27 @@ export class OutreachRepository {
     });
   }
 
+  async confirmUncertainGmailSend(id: string, identityId: string, gmailMessageId: string) {
+    return getDatabase().$transaction(async (tx) => {
+      const result = await tx.raw.execute(sql`
+        UPDATE send_ledger SET status = 'accepted_by_gmail',
+          gmail_message_id = ${gmailMessageId}, updated_at = CURRENT_TIMESTAMP,
+          error_message = 'Manually confirmed in Gmail Sent'
+        WHERE id = ${id} AND identity_id = ${identityId} AND status = 'uncertain'
+        RETURNING draft_id
+      `);
+      const row = result.rows[0];
+      if (!row) return false;
+      if (typeof row.draft_id === "string") {
+        await tx.outreachDraft.update({
+          where: { id: row.draft_id, identityId },
+          data: { status: "sent", updatedAt: new Date() },
+        });
+      }
+      return true;
+    });
+  }
+
   async listSendLedger(identityId: string, limit = 50) {
     const database = getDatabase();
     return database.sendLedger.findMany({
