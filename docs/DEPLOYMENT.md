@@ -33,6 +33,17 @@ Before deploying a new release candidate:
 
 Track implementation and acceptance in [#23](https://github.com/imxade/profily/issues/23). Until the IaC/runtime mismatch is closed, do not call the current-main deployment production-ready.
 
+## Project-controlled outreach scheduling
+
+Use `npm run outreach:tick` from an external scheduler that can wake the API when
+the worker is idle. Configure `OUTREACH_SCHEDULER_ORIGIN`,
+`OUTREACH_SCHEDULER_SECRET` and `OUTREACH_SCHEDULER_TIMEOUT_MS` in the
+scheduler's environment. The wake-up cadence controls how soon due work is
+picked up. PostgreSQL stores each tenant's next eligible run and the dispatcher
+applies the explicit owner-managed database setting `outreach.dispatcher.run_interval_hours`. `OUTREACH_RUN_INTERVAL_HOURS` is an input only to the separately authorized create-only bootstrap command; it is not a runtime fallback. The wake-up only dispatches work. A
+separate queue consumer must process it. Keep the Azure timer disabled when an
+external scheduler owns wake-ups.
+
 ## Docker and Floci-AZ local/CI boundary
 
 Docker Compose currently defines the PostgreSQL and Floci-AZ dependency services. It does **not** define the Next.js web app or Azure Functions application process. Do not describe `docker compose up` alone as starting the complete application.
@@ -59,3 +70,5 @@ Google OAuth consent/approval, Gmail authorization and controlled-recipient test
 ## Current payment boundary
 
 The current source implements Razorpay collection and RazorpayX verifier payouts. Dodo is not implemented in the current API/UI runtime. See [PAYMENTS.md](PAYMENTS.md) and [#22](https://github.com/imxade/profily/issues/22) before acting on any Dodo assumptions. Dodo's future India manual test must not use ₹0.01; the documented UPI Collect and RuPay minimum is ₹1.00, subject to confirmation in the approved merchant's TEST checkout.
+
+Existing deployment scripts preserve stable Google owner subject verification. Before enabling a scheduler, apply all explicit owner settings; a missing cadence fails closed. No CI or deployment is authorized by this documentation.

@@ -52,6 +52,10 @@ export async function sendDraftHandler(request: HttpRequest) {
     const database = getDatabase();
     const outreachRepo = new OutreachRepository();
 
+    if (await outreachRepo.getEmergencyStop()) {
+      return json(409, fail("emergency_stop_active", "Outreach is paused by the owner."));
+    }
+
     // 1. Fetch draft with tenant isolation
     const draft = await outreachRepo.getDraft(session.identityId, draftId);
     if (!draft) {
@@ -137,6 +141,9 @@ export async function sendDraftHandler(request: HttpRequest) {
         dailyLimit: sendLimit,
       });
     } catch (error) {
+      if (error instanceof Error && error.message === "emergency_stop_active") {
+        return json(409, fail("emergency_stop_active", "Outreach is paused by the owner."));
+      }
       if (error instanceof Error && error.message === "daily_send_quota_exceeded") {
         return json(
           429,

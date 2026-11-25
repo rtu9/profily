@@ -18,12 +18,13 @@ export interface QueuePort<T> {
 }
 
 /**
- * Calculates next eligible run timestamp for a tenant given their timezone.
- * Defaults to 24 hours from current reference time, or next scheduled daily slot.
+ * Advances by the explicit owner-managed elapsed-hour cadence.
+ * This is not a local-calendar appointment or an implicit daily default.
  */
-export function calculateNextRun(now = new Date(), timezone = "UTC", advanceHours = 24): Date {
-  const next = new Date(now.getTime() + advanceHours * 3600 * 1000);
-  return next;
+export function calculateNextRun(now: Date, _timezone: string, advanceHours: number): Date {
+  if (!Number.isFinite(now.getTime()) || !Number.isSafeInteger(advanceHours) || advanceHours < 1 || advanceHours > 8760)
+    throw new Error("invalid_outreach_run_interval_hours");
+  return new Date(now.getTime() + advanceHours * 3600 * 1000);
 }
 
 export interface DispatcherResult {
@@ -80,7 +81,7 @@ export class OutreachDispatcher {
         timezone,
         limits.dailyResearchSessions,
         "queued",
-        { dueAt: now, nextRunAt: calculateNextRun(now, timezone, 24) },
+        { dueAt: now, nextRunAt: calculateNextRun(now, timezone, settings.runIntervalHours) },
       );
       if (!run) {
         skippedCount++;

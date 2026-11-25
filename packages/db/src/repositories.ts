@@ -706,6 +706,14 @@ export class OutreachRepository {
     const client = await getDatabase().pool.connect();
     try {
       await client.query("BEGIN");
+      // Shared admission lock is fenced by the owner's exclusive global stop
+      // change. Already committed reservations remain in-flight.
+      await client.query("SELECT pg_advisory_xact_lock_shared(hashtextextended($1,0))",["outreach-global-stop"]);
+      const stop = await client.query<{value_text:string}>(
+        "SELECT value_text FROM app_settings WHERE key='outreach.emergency_stop'",
+      );
+      if (process.env.OUTREACH_EMERGENCY_STOP === "true" || stop.rows[0]?.value_text === "true")
+        throw new Error("emergency_stop_active");
       await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1, 0))", [
         `outreach-send:${identityId}`,
       ]);
@@ -929,7 +937,7 @@ export class OutreachRepository {
     const row = await database.appSetting.findUnique({
       where: { key: "outreach.emergency_stop" },
     });
-    return row?.valueText === "true";
+    return row?.valueText === "true" || process.env.OUTREACH_EMERGENCY_STOP === "true";
   }
 
   async setEmergencyStop(enabled: boolean, actorIdentityId?: string): Promise<void> {
@@ -942,6 +950,7 @@ export class OutreachRepository {
       try {
         await client.query("BEGIN");
         active = true;
+        await client.query("SELECT pg_advisory_xact_lock(hashtextextended($1,0))",["outreach-global-stop"]);
         await client.query(
           `INSERT INTO app_settings
              (id,key,value_text,value_type,is_secret,created_at,updated_at)
@@ -994,10 +1003,11 @@ export class OutreachRepository {
 
   async getDispatcherSettings() {
     const database = getDatabase();
-    const [stopRow, batchRow, intervalRow, leaseRow, attemptsRow] = await Promise.all([
+    const [stopRow, batchRow, intervalRow, cadenceRow, leaseRow, attemptsRow] = await Promise.all([
       database.appSetting.findUnique({ where: { key: "outreach.emergency_stop" } }),
       database.appSetting.findUnique({ where: { key: "outreach.dispatcher.batch_size" } }),
       database.appSetting.findUnique({ where: { key: "outreach.dispatcher.interval_seconds" } }),
+      database.appSetting.findUnique({ where: { key: "outreach.dispatcher.run_interval_hours" } }),
       database.appSetting.findUnique({ where: { key: "outreach.worker.lease_seconds" } }),
       database.appSetting.findUnique({ where: { key: "outreach.worker.max_attempts" } }),
     ]);
@@ -1015,11 +1025,13 @@ export class OutreachRepository {
     };
     const batchSize = strictCount("outreach.dispatcher.batch_size", batchRow);
     const intervalSeconds = strictCount("outreach.dispatcher.interval_seconds", intervalRow);
+    const runIntervalHours = strictCount("outreach.dispatcher.run_interval_hours", cadenceRow);
+    if (runIntervalHours > 8760) throw new Error("invalid_outreach_run_interval_hours");
     const leaseSeconds = strictCount("outreach.worker.lease_seconds", leaseRow);
     const maxAttempts = strictCount("outreach.worker.max_attempts", attemptsRow);
 
     return {
-      emergencyStop, batchSize, intervalSeconds, leaseSeconds, maxAttempts,
+      emergencyStop, batchSize, intervalSeconds, runIntervalHours, leaseSeconds, maxAttempts,
     };
   }
 

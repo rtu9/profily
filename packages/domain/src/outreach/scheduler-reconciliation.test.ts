@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { OutreachDispatcher, OutreachWorker, type OutreachJobMessage, type QueuePort } from "./scheduler.js";
+import { calculateNextRun, OutreachDispatcher, OutreachWorker, type OutreachJobMessage, type QueuePort } from "./scheduler.js";
 import type { OutreachRepository } from "@app/db";
 
 const now = new Date("2026-11-25T00:00:00Z");
@@ -14,7 +14,7 @@ function fixture() {
   let reserved = 0;
   let admission: { dueAt: Date; nextRunAt: Date } | undefined;
   const repo = {
-    getDispatcherSettings: async () => ({ emergencyStop: false, batchSize: 5, leaseSeconds: 300, maxAttempts: 3 }),
+    getDispatcherSettings: async () => ({ emergencyStop: false, batchSize: 5, runIntervalHours: 6, leaseSeconds: 300, maxAttempts: 3 }),
     claimStaleOutreachRuns: async () => [],
     findDueTenants: async () => [tenant],
     getOwnerLimits: async () => ({ dailyResearchSessions: 2 }),
@@ -40,7 +40,7 @@ function fixture() {
 test("dispatch passes schedule admission in same repository operation, with no independent advance", async () => {
   const f = fixture();
   await new OutreachDispatcher(f.repo, f.queue).tick({ now });
-  assert.deepEqual(f.stats().admission, { dueAt: now, nextRunAt: new Date("2026-11-26T00:00:00Z") });
+  assert.deepEqual(f.stats().admission, { dueAt: now, nextRunAt: new Date("2026-11-25T06:00:00Z") });
   assert.equal(f.stats().separateUpdates, 0);
 });
 
@@ -62,3 +62,9 @@ for (const payload of [null, {jobId: 12, identityId: "tenant"}, {jobId: "job", i
     assert.equal(f.stats().deleted, 1);
   });
 }
+
+test("invalid or absent owner cadence fails closed, never uses 24 hours implicitly", () => {
+  for (const hours of [NaN, 0, -1, 1.5, 8761, undefined as unknown as number]) {
+    assert.throws(() => calculateNextRun(now, "UTC", hours), /invalid_outreach_run_interval_hours/);
+  }
+});

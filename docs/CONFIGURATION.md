@@ -118,3 +118,7 @@ An existing deployment's owner memberships require independent audit and
 migration review; do not revoke all owners automatically. Production
 deployment requires both settings until an approved owner-enrollment
 migration supersedes the bootstrap.
+
+## Owner-managed outreach cadence
+
+`outreach.dispatcher.run_interval_hours` is required, positive, and at most 8760 elapsed hours. Runtime reads the database setting, never a default or API environment override. Set `OUTREACH_RUN_INTERVAL_HOURS` alongside the other four required policy inputs only for the separately approved `npm run outreach:bootstrap-settings` create-only command. Existing settings are preserved; an owner must review any subsequent change. `OUTREACH_SCHEDULER_ORIGIN` and `OUTREACH_SCHEDULER_TIMEOUT_MS` configure the separate `npm run outreach:tick` caller. The global emergency stop blocks new manual send admission as well as dispatcher work; already reserved in-flight sends cannot be undone.

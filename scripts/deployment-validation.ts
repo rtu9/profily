@@ -1,28 +1,34 @@
 import { devNull } from "node:os";
 
+export function requireLocalQueueConnection(connectionString: string): void {
+  const endpoints = connectionString.split(";").filter(part => /^\s*QueueEndpoint\s*=/i.test(part));
+  try {
+    if (endpoints.length !== 1) throw new Error();
+    const endpoint = new URL(endpoints[0]!.slice(endpoints[0]!.indexOf("=") + 1).trim());
+    if (!["http:", "https:"].includes(endpoint.protocol) || endpoint.username || endpoint.password ||
+        endpoint.search || endpoint.hash ||
+        !["localhost", "127.0.0.1", "[::1]", "floci-az"].includes(endpoint.hostname)) throw new Error();
+  } catch { throw new Error("validation_storage_must_be_local"); }
+}
+
+export function requireLocalPostgresConnection(databaseUrl: string): void {
+  try {
+    const parsed = new URL(databaseUrl);
+    if (!["postgres:", "postgresql:"].includes(parsed.protocol) ||
+        !["localhost", "127.0.0.1", "[::1]", "postgres"].includes(parsed.hostname) ||
+        parsed.search || parsed.hash || !parsed.pathname || parsed.pathname === "/") throw new Error();
+  } catch { throw new Error("validation_database_must_be_local"); }
+}
+
 /** Keep automated validation away from the deployment database and provider credentials. */
 export function deploymentValidationEnvironment(source: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
   const databaseUrl = source.LOCAL_VALIDATION_DATABASE_URL;
   if (!databaseUrl) throw new Error("LOCAL_VALIDATION_DATABASE_URL_required");
-  const parsed = new URL(databaseUrl);
-  if (
-    !["postgres:", "postgresql:"].includes(parsed.protocol) ||
-    !["localhost", "127.0.0.1", "[::1]", "postgres"].includes(parsed.hostname)
-  ) {
-    throw new Error("validation_database_must_be_local");
-  }
+  requireLocalPostgresConnection(databaseUrl);
   if (!source.LOCAL_VALIDATION_STORAGE_CONNECTION_STRING) {
     throw new Error("LOCAL_VALIDATION_STORAGE_CONNECTION_STRING_required");
   }
-  const queueEndpoint = source.LOCAL_VALIDATION_STORAGE_CONNECTION_STRING.match(
-    /(?:^|;)QueueEndpoint=([^;]+)/i,
-  )?.[1];
-  if (
-    !queueEndpoint ||
-    !["localhost", "127.0.0.1", "[::1]", "floci-az"].includes(new URL(queueEndpoint).hostname)
-  ) {
-    throw new Error("validation_storage_must_be_local");
-  }
+  requireLocalQueueConnection(source.LOCAL_VALIDATION_STORAGE_CONNECTION_STRING);
   const allowed = new Set([
     "PATH",
     "HOME",

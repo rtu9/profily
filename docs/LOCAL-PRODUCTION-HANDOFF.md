@@ -124,3 +124,17 @@ Use test/sandbox capabilities where available before any real-money action. Keep
 ## Evidence rules
 
 A checkbox is evidence, not intent. Record commands/run IDs and sanitized outcomes. Never paste secret values. Do not mark a live gate complete because a mock, Floci, unit test, Terraform plan, or provider documentation suggests it should work. Conversely, keep deterministic CI evidence distinct from live-provider/Azure evidence so future maintainers can reproduce each layer.
+
+## 2026-11-24 outreach scheduling validation
+
+Historical main-branch evidence: the application then computed the next eligible run from
+`OUTREACH_RUN_INTERVAL_HOURS`. The reconciled feature branch instead reads the owner-managed database policy; prior tests do not establish acceptance of the merged tree. A host scheduler can call
+`npm run outreach:tick` to wake the authenticated dispatcher. PostgreSQL
+remains the source of truth for scheduled admission and recovery. A separate
+queue consumer is required.
+
+The scheduler contracts passed against disposable PostgreSQL and Azurite
+Queue. Floci AZ responded to its health probe, and its queue endpoint in
+this environment returned HTTP 501 for queue creation. Hosted scheduler
+invocation, live provider behavior and production cutover remain separate
+acceptance gates.

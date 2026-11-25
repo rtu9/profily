@@ -16,7 +16,7 @@
     "test": "npm run test:domain && npm run test:integrations && npm run test:contracts && npm run test:deployment",
     "test:domain": "tsx --test packages/domain/src/*.test.ts packages/domain/src/**/*.test.ts",
     "test:integrations": "tsx --test packages/integrations/src/*.test.ts packages/integrations/src/**/*.test.ts",
-    "test:contracts": "tsx --test tests/contracts/**/*.test.ts",
+    "test:contracts": "tsx --test --test-concurrency=1 tests/contracts/**/*.test.ts",
     "test:e2e": "tsx scripts/test-e2e.ts",
     "verify": "npm run contract && npm run verify:docker && npm run lint && npm run typecheck && npm run test",
     "validate:completion": "npm run verify && npm run build && npm run verify:static && npm run test:e2e && npm run test:e2e:floci",
@@ -35,9 +35,10 @@
     "test:e2e:floci": "tsx scripts/test-e2e-floci.ts",
     "infra:floci": "tsx scripts/provision-floci-terraform.ts",
     "deploy:floci-functions": "tsx scripts/deploy-floci-functions.ts",
-    "test:deployment": "tsx --test scripts/deployment-validation.test.ts scripts/outreach-scheduler-security.test.ts",
+    "test:deployment": "tsx --test scripts/deployment-validation.test.ts scripts/deployment-isolation.test.ts scripts/outreach-scheduler-security.test.ts",
     "db:migrate:neon": "npm run db:migrate:neon -w @app/db",
-    "outreach:bootstrap-settings": "npm run outreach:bootstrap-settings -w @app/db"
+    "outreach:bootstrap-settings": "npm run outreach:bootstrap-settings -w @app/db",
+    "outreach:tick": "tsx scripts/outreach-tick.ts"
   },
   "devDependencies": {
     "@azure/static-web-apps-cli": "2.0.10",

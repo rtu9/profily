@@ -149,6 +149,23 @@ describe("Outreach transactional quota, durable send ledger & Gmail send contrac
     assert.equal(quotaRes.jsonBody?.error?.code, "unauthorized");
   });
 
+  it("global emergency environment stop blocks manual dispatch before draft or provider access", async()=>{
+    const user=await createTestUser();
+    const previous=process.env.OUTREACH_EMERGENCY_STOP;
+    process.env.OUTREACH_EMERGENCY_STOP="true";
+    try{
+      const result=await sendDraftHandler(makeRequest({
+        method:"POST",url:"http://test.local/api/me/outreach/drafts/blocked/send",
+        params:{id:"blocked"},sessionToken:user.sessionToken,
+      })) as TestResponse;
+      assert.equal(result.status,409);
+      assert.equal(result.jsonBody?.error?.code,"emergency_stop_active");
+    }finally{
+      if(previous===undefined)delete process.env.OUTREACH_EMERGENCY_STOP;
+      else process.env.OUTREACH_EMERGENCY_STOP=previous;
+    }
+  });
+
   it("pre-dispatch validation: fails closed when Gmail account is not connected", async () => {
     const user = await createTestUser();
     const db = getDatabase();
@@ -665,6 +682,16 @@ describe("Outreach transactional quota, durable send ledger & Gmail send contrac
       const res2 = (await sendDraftHandler(req2)) as TestResponse;
       assert.equal(res2.status, 400);
       assert.equal(res2.jsonBody?.error?.code, "uncertain_dispatch_blocked");
+      const confirm = (sessionToken:string) => confirmUncertainSendHandler(makeRequest({
+        method:"POST",url:"http://test.local/api/me/outreach/ledger/confirm",
+        params:{id:ledger[0]!.id},sessionToken,
+        body:{confirmed:true,gmailMessageId:"verified-test-receipt"},
+      }));
+      const other = await createTestUser();
+      assert.equal((await confirm(other.sessionToken)).status,409);
+      assert.equal((await confirm(user.sessionToken)).status,200);
+      assert.equal((await confirm(user.sessionToken)).status,409);
+      assert.equal((await outreachRepo.getDraft(user.identityId,draftId))?.status,"sent");
     });
   }
 

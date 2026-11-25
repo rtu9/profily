@@ -7,6 +7,7 @@ import { api } from "@/lib/api";
 interface DispatcherSettings {
   batchSize: number;
   intervalSeconds: number;
+  runIntervalHours: number;
   leaseSeconds: number;
   maxAttempts: number;
   dailyResearchSessions?: number;
@@ -323,6 +324,11 @@ export default function AdminOperationsPage() {
                 <div className="text-xs opacity-60">Tick Interval</div>
                 <div className="text-xl font-bold mt-1">{data.settings.intervalSeconds}s</div>
                 <div className="text-[11px] opacity-50">global cadence</div>
+              </div>
+              <div className="bg-base-100 p-3 rounded-box border border-base-300">
+                <div className="text-xs opacity-60">Tenant Run Interval</div>
+                <div className="text-xl font-bold mt-1">{data.settings.runIntervalHours}h</div>
+                <div className="text-[11px] opacity-50">elapsed hours</div>
               </div>
               <div className="bg-base-100 p-3 rounded-box border border-base-300">
                 <div className="text-xs opacity-60">Lease Duration</div>

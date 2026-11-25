@@ -49,6 +49,7 @@ function createMockOutreachRepo(overrides: Partial<any> = {}): OutreachRepositor
       emergencyStop: false,
       batchSize: 10,
       intervalSeconds: 60,
+      runIntervalHours: 24,
       leaseSeconds: 300,
       maxAttempts: 3,
       ...overrides.dispatcherSettings,
@@ -158,12 +159,16 @@ test("OutreachDispatcher: bounded batch claims up to limit and enqueues minimal 
 
   const repo = createMockOutreachRepo({
     dueTenants,
+    dispatcherSettings: { runIntervalHours: 6 },
     onReserve: (id: string, tz: string, limit: number, stage: string) => {
       assert.equal(limit, 2);
       assert.equal(stage, "queued");
       quotaAdmissions.push(`${id}:${tz}`);
     },
-    onUpdateSchedule: (id: string) => schedulesUpdated.push(id),
+    onUpdateSchedule: (id: string, nextRun: Date, dueAt: Date) => {
+      assert.equal(nextRun.getTime() - dueAt.getTime(), 6 * 60 * 60 * 1000);
+      schedulesUpdated.push(id);
+    },
   });
   const queue = new InMemoryTestQueue<OutreachJobMessage>();
   const dispatcher = new OutreachDispatcher(repo, queue);

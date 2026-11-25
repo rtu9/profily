@@ -218,6 +218,7 @@ export async function operationsOverviewHandler(request: HttpRequest) {
       settings: {
         batchSize: settings.batchSize,
         intervalSeconds: settings.intervalSeconds,
+        runIntervalHours: settings.runIntervalHours,
         leaseSeconds: settings.leaseSeconds,
         maxAttempts: settings.maxAttempts,
         dailyResearchSessions: limits.dailyResearchSessions,

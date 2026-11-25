@@ -17,6 +17,8 @@ process.env.GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || "test-goo
 
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
+import { createServer } from "node:http";
+import { dispatchOutreachTick } from "../../scripts/outreach-tick.js";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { getDatabase, IdentityRepository, OutreachRepository } from "@app/db";
 import { encryptSecret, GMAIL_SEND_SCOPE, JsonQueue } from "@app/integrations";
@@ -145,6 +147,7 @@ describe("Milestone M6 Contract Tests: Multi-Tenant Dispatcher, Worker Leases, a
     for(const [key,valueText] of [
       ["outreach.dispatcher.batch_size","10"],
       ["outreach.dispatcher.interval_seconds","60"],
+      ["outreach.dispatcher.run_interval_hours","24"],
       ["outreach.worker.lease_seconds","300"],
       ["outreach.worker.max_attempts","3"],
     ] as const) {
@@ -289,6 +292,38 @@ describe("Milestone M6 Contract Tests: Multi-Tenant Dispatcher, Worker Leases, a
     assert.equal(res.jsonBody?.data?.emergencyStop, true);
     assert.equal(res.jsonBody?.data?.dispatchedCount, 0);
     assert.equal(res.jsonBody?.data?.reason, "emergency_stop_active");
+  });
+
+  it("project wake-up command reaches the authenticated dispatcher over HTTP", async (t) => {
+    await outreachRepo.setEmergencyStop(true);
+    const server = createServer(async (req, res) => {
+      const chunks: Buffer[] = [];
+      for await (const chunk of req) chunks.push(Buffer.from(chunk));
+      const result = await dispatcherTickHandler(
+        new HttpRequest({
+          method: req.method,
+          url: "http://localhost" + req.url,
+          headers: { authorization: req.headers.authorization ?? "" },
+          body: { string: Buffer.concat(chunks).toString() },
+        }),
+      );
+      res.writeHead(result.status ?? 200, { "content-type": "application/json" });
+      res.end(JSON.stringify(result.jsonBody));
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const env = {
+      OUTREACH_SCHEDULER_ORIGIN: `http://127.0.0.1:${address.port}`,
+      OUTREACH_SCHEDULER_SECRET: process.env.OUTREACH_SCHEDULER_SECRET,
+      OUTREACH_SCHEDULER_TIMEOUT_MS: "5000",
+    };
+    assert.deepEqual(await dispatchOutreachTick(env), { emergencyStop: true, dispatchedCount: 0 });
+    await assert.rejects(
+      dispatchOutreachTick({ ...env, OUTREACH_SCHEDULER_SECRET: "wrong" }),
+      /outreach_dispatch_http_401/,
+    );
   });
 
   it("4. A configured worker respects the global emergency stop", async () => {

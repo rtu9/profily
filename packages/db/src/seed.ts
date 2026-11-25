@@ -56,6 +56,7 @@ async function main(): Promise<void> {
   for (const [key,valueText] of [
     ["outreach.dispatcher.batch_size","10"],
     ["outreach.dispatcher.interval_seconds","60"],
+    ["outreach.dispatcher.run_interval_hours","24"],
     ["outreach.worker.lease_seconds","300"],
     ["outreach.worker.max_attempts","3"],
   ] as const) {

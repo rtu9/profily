@@ -19,6 +19,7 @@ async function main() {
     const settings=[
       ["outreach.dispatcher.batch_size",values.dispatcherBatchSize],
       ["outreach.dispatcher.interval_seconds",values.dispatcherIntervalSeconds],
+      ["outreach.dispatcher.run_interval_hours",values.runIntervalHours],
       ["outreach.worker.lease_seconds",values.workerLeaseSeconds],
       ["outreach.worker.max_attempts",values.workerMaxAttempts],
     ] as const;
