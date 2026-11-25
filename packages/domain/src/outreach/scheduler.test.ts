@@ -74,14 +74,16 @@ function createMockOutreachRepo(overrides: Partial<any> = {}): OutreachRepositor
       timezone: string,
       dailyLimit: number,
       stage: "planning" | "queued",
+      schedule?: { dueAt: Date; nextRunAt: Date },
     ) => {
       if (overrides.onReserve) overrides.onReserve(identityId, timezone, dailyLimit, stage);
+      if (schedule && overrides.onUpdateSchedule)
+        overrides.onUpdateSchedule(identityId, schedule.nextRunAt, schedule.dueAt);
       if ((overrides.todaySessions ?? 0) >= dailyLimit) return null;
       return { id: `run-${identityId}` };
     },
-    updateTenantSchedule: async (identityId: string, nextRun: Date, lastRun: Date) => {
-      if (overrides.onUpdateSchedule) overrides.onUpdateSchedule(identityId, nextRun, lastRun);
-      return {};
+    updateTenantSchedule: async () => {
+      throw new Error("dispatcher must not advance the schedule independently");
     },
     claimRunLease: async (runId: string, token: string, expires: Date, now: Date, identityId: string) => {
       if (overrides.claimLeaseResult !== undefined) return overrides.claimLeaseResult;

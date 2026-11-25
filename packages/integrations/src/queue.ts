@@ -51,13 +51,13 @@ export class JsonQueue<T> {
   }
 
   async release(
-    message: Pick<ReceivedQueueMessage<T>, "messageId" | "popReceipt">,
+    message: Pick<ReceivedQueueMessage<T>, "messageId" | "popReceipt" | "value">,
     visibilityTimeout: number,
   ): Promise<void> {
     await this.client.updateMessage(
       message.messageId,
       message.popReceipt,
-      undefined,
+      encode(message.value),
       visibilityTimeout,
     );
   }

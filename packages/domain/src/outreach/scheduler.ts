@@ -12,7 +12,7 @@ export interface QueuePort<T> {
   receiveOne(visibilityTimeout: number): Promise<ReceivedQueueMessage<T> | null>;
   delete(message: Pick<ReceivedQueueMessage<T>, "messageId" | "popReceipt">): Promise<void>;
   release(
-    message: Pick<ReceivedQueueMessage<T>, "messageId" | "popReceipt">,
+    message: Pick<ReceivedQueueMessage<T>, "messageId" | "popReceipt" | "value">,
     visibilityTimeout: number,
   ): Promise<void>;
 }
@@ -72,26 +72,22 @@ export class OutreachDispatcher {
     const limits = await this.outreachRepo.getOwnerLimits();
 
     for (const tenant of dueTenants) {
-      // 1. Reserve the same tenant-day quota used by the manual endpoint.
-      // This is serialized by PostgreSQL, even across dispatcher instances.
+      const timezone = tenant.timezone || "UTC";
+      // Recheck eligibility and advance schedule inside the same transaction
+      // that reserves quota and creates the durable outbox row.
       const run = await this.outreachRepo.tryCreateResearchRun(
         tenant.identityId,
-        tenant.timezone || "UTC",
+        timezone,
         limits.dailyResearchSessions,
         "queued",
+        { dueAt: now, nextRunAt: calculateNextRun(now, timezone, 24) },
       );
       if (!run) {
-        const tomorrow = calculateNextRun(now, tenant.timezone || "UTC", 24);
-        await this.outreachRepo.updateTenantSchedule(tenant.identityId, tomorrow, now);
         skippedCount++;
         continue;
       }
 
-      // 3. Advance tenant schedule
-      const nextRun = calculateNextRun(now, tenant.timezone || "UTC", 24);
-      await this.outreachRepo.updateTenantSchedule(tenant.identityId, nextRun, now);
-
-      // 4. Enqueue minimal job payload (jobId & identityId ONLY - no tokens or prompts)
+      // Enqueue only stable identifiers; the SQL outbox survives queue failure.
       await this.queue.send({
         jobId: run.id,
         identityId: tenant.identityId,
@@ -157,12 +153,19 @@ export class OutreachWorker {
       return { empty: true };
     }
 
-    const { jobId, identityId } = msg.value;
-    if (!jobId || !identityId) {
-      // Poison message format -> dead letter
+    const payload = msg.value;
+    if (
+      !payload ||
+      typeof payload.jobId !== "string" ||
+      !payload.jobId ||
+      typeof payload.identityId !== "string" ||
+      !payload.identityId
+    ) {
+      // Invalid payloads have no trustworthy tenant or run to dead-letter.
       await this.queue.delete(msg);
       return { terminal: true, error: "invalid_message_payload" };
     }
+    const { jobId, identityId } = payload;
 
     // 1. Atomic SQL Lease Claim
     const leaseToken = crypto.randomUUID();
