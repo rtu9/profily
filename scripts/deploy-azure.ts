@@ -1,4 +1,7 @@
-import { deploymentValidationEnvironment } from "./deployment-validation.js";
+import {
+  assertNonDestructivePlan,
+  deploymentValidationEnvironment,
+} from "./deployment-validation.js";
 import { spawnSync } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -22,13 +25,14 @@ type TerraformOutputs = Record<string, TerraformOutput>;
 function parseArgs(argv: string[]): CliOptions {
   let environment = "production";
   let envFile = ".env";
-  let dryRun = false;
+  let dryRun = true;
   let skipQualityGates = false;
   for (let index = 0; index < argv.length; index += 1) {
     const arg = argv[index];
     if (arg === "--environment") environment = argv[++index] ?? "";
     else if (arg === "--env-file") envFile = argv[++index] ?? "";
     else if (arg === "--dry-run") dryRun = true;
+    else if (arg === "--apply") dryRun = false;
     else if (arg === "--skip-quality-gates") skipQualityGates = true;
     else throw new Error(`Unknown argument: ${arg}`);
   }
@@ -236,7 +240,13 @@ function configureTerraformSettings(enableWorker: boolean): void {
 
   if (process.env.CORS_ALLOWED_ORIGINS?.trim())
     settings.CORS_ALLOWED_ORIGINS = process.env.CORS_ALLOWED_ORIGINS.trim();
-  process.env.TF_VAR_enable_outreach = String(requiredBoolean("OUTREACH_SUPPORT_ENABLED"));
+  const enableOutreach = requiredBoolean("OUTREACH_SUPPORT_ENABLED");
+  if (enableOutreach) {
+    settings.TAVILY_API_KEY = required("TAVILY_API_KEY");
+    if (process.env.TAVILY_BASE_URL?.trim())
+      settings.TAVILY_BASE_URL = process.env.TAVILY_BASE_URL.trim();
+  }
+  process.env.TF_VAR_enable_outreach = String(enableOutreach);
   process.env.TF_VAR_database_url = required("DATABASE_URL");
   process.env.TF_VAR_application_settings = JSON.stringify(settings);
   process.env.TF_VAR_retain_legacy_sql =
@@ -384,6 +394,23 @@ async function main(): Promise<void> {
   const migrationTransport = required("DATABASE_MIGRATION_TRANSPORT");
   if (!["tcp", "neon-http"].includes(migrationTransport))
     throw new Error("DATABASE_MIGRATION_TRANSPORT_invalid");
+  const migrationUrl = options.dryRun ? undefined : required("DATABASE_MIGRATION_URL");
+  if (migrationUrl) {
+    const runtime = new URL(required("DATABASE_URL"));
+    const migration = new URL(migrationUrl);
+    const databaseHost = (host: string) =>
+      host.endsWith(".neon.tech") ? host.replace(/-pooler\./, ".") : host;
+    if (
+      !["postgres:", "postgresql:"].includes(migration.protocol) ||
+      databaseHost(runtime.hostname) !== databaseHost(migration.hostname) ||
+      runtime.pathname !== migration.pathname ||
+      !migration.username ||
+      !migration.password ||
+      decodeURIComponent(runtime.username) === decodeURIComponent(migration.username) ||
+      migration.searchParams.get("sslmode") !== "verify-full"
+    )
+      throw new Error("DATABASE_MIGRATION_URL_must_use_a_separate_role_for_the_same_database");
+  }
 
   if (!options.skipQualityGates) {
     run("npm", ["run", "contract"]);
@@ -420,6 +447,8 @@ async function main(): Promise<void> {
   const planPath = join(planDirectory, "deploy.tfplan");
   try {
     run("terraform", [...planArgs, `-out=${planPath}`]);
+    const plan = capture("terraform", ["-chdir=infra/terraform", "show", "-json", planPath]);
+    assertNonDestructivePlan(JSON.parse(plan));
     if (enableWorker) buildAndPushWorker();
     run("terraform", ["-chdir=infra/terraform", "apply", "-input=false", planPath]);
   } finally {
@@ -427,8 +456,9 @@ async function main(): Promise<void> {
   }
   const outputs = terraformOutputs();
 
-  process.env.DATABASE_URL = output(outputs, "database_url");
-  run("npm", ["run", migrationTransport === "neon-http" ? "db:migrate:neon" : "db:migrate"]);
+  run("npm", ["run", migrationTransport === "neon-http" ? "db:migrate:neon" : "db:migrate"], {
+    env: { ...process.env, DATABASE_URL: migrationUrl },
+  });
 
   const apiDirectory = packageFunctionsForStaticWebApps();
 

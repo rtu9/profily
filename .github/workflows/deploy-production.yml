@@ -2,6 +2,12 @@ name: Deploy production
 
 on:
   workflow_dispatch:
+    inputs:
+      apply_changes:
+        description: "Apply after reviewing an Azure plan for this commit and environment"
+        type: boolean
+        required: true
+        default: false
 
 permissions:
   contents: read
@@ -31,23 +37,30 @@ env:
   AGENTORBIT_BASE_URL: ${{ vars.AGENTORBIT_BASE_URL }}
   AGENTORBIT_API_KEY: ${{ secrets.AGENTORBIT_API_KEY }}
   AGENTORBIT_MODEL: ${{ vars.AGENTORBIT_MODEL }}
+  TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
+  TAVILY_BASE_URL: ${{ vars.TAVILY_BASE_URL }}
   AUTO_APPLY_SUPPORT_ENABLED: ${{ vars.AUTO_APPLY_SUPPORT_ENABLED }}
   CORS_SUPPORT_CREDENTIALS: ${{ vars.CORS_SUPPORT_CREDENTIALS }}
   CAPTCHA_SUPPORT_ENABLED: ${{ vars.CAPTCHA_SUPPORT_ENABLED }}
   AZURE_LOCATION: ${{ vars.AZURE_LOCATION }}
   DATABASE_URL: ${{ secrets.DATABASE_URL }}
+  DATABASE_MIGRATION_URL: ${{ secrets.DATABASE_MIGRATION_URL }}
+  DATABASE_MIGRATION_TRANSPORT: ${{ vars.DATABASE_MIGRATION_TRANSPORT }}
   OUTREACH_SCHEDULER_SECRET: ${{ secrets.OUTREACH_SCHEDULER_SECRET }}
   OUTREACH_SUPPORT_ENABLED: ${{ vars.OUTREACH_SUPPORT_ENABLED }}
   RETAIN_LEGACY_SQL: ${{ vars.RETAIN_LEGACY_SQL }}
   AZURE_SQL_ADMIN_LOGIN: ${{ secrets.AZURE_SQL_ADMIN_LOGIN }}
   AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN: ${{ vars.AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN }}
   WORKER_IMAGE: ${{ vars.WORKER_IMAGE }}
+  APPLICATION_PORTAL_ORIGIN: ${{ vars.APPLICATION_PORTAL_ORIGIN }}
   TF_STATE_AUTH_MODE: ${{ vars.TF_STATE_AUTH_MODE }}
   TF_STATE_RESOURCE_GROUP: ${{ vars.TF_STATE_RESOURCE_GROUP }}
   TF_STATE_STORAGE_ACCOUNT: ${{ vars.TF_STATE_STORAGE_ACCOUNT }}
   TF_STATE_CONTAINER: ${{ vars.TF_STATE_CONTAINER }}
   TF_STATE_KEY: ${{ vars.TF_STATE_KEY }}
   ARM_ACCESS_KEY: ${{ secrets.ARM_ACCESS_KEY }}
+  LOCAL_VALIDATION_DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/app
+  LOCAL_VALIDATION_STORAGE_CONNECTION_STRING: "DefaultEndpointsProtocol=http;AccountName=devstoreaccount1;AccountKey=Eby8vdM02xNOcqFlqUwJPLlmEtlCDXJ1OUzFT50uSRZ6IFsuFq2UVErCz4I6tq/K1SZFPTOtr/KBHBeksoGMGw==;QueueEndpoint=http://127.0.0.1:4578/devstoreaccount1-queue;"
 
 jobs:
   deploy:
@@ -74,15 +87,18 @@ jobs:
 
       - name: Verify protected deployment configuration
         shell: bash
+        env:
+          APPLY_CHANGES: ${{ inputs.apply_changes }}
         run: |
           set -euo pipefail
           required=(
-            APP_NAME APP_TAGLINE APP_SLUG OWNER_GOOGLE_EMAIL BETTER_AUTH_SECRET
+            APP_NAME APP_TAGLINE APP_SLUG OWNER_GOOGLE_EMAIL OWNER_GOOGLE_SUBJECT BETTER_AUTH_SECRET
             DATA_ENCRYPTION_KEY GOOGLE_CLIENT_ID GOOGLE_CLIENT_SECRET
             AGENTORBIT_BASE_URL AGENTORBIT_API_KEY AGENTORBIT_MODEL
             AUTO_APPLY_SUPPORT_ENABLED
             CORS_SUPPORT_CREDENTIALS CAPTCHA_SUPPORT_ENABLED
-            AZURE_LOCATION DATABASE_URL OUTREACH_SCHEDULER_SECRET OUTREACH_SUPPORT_ENABLED
+            AZURE_LOCATION DATABASE_URL DATABASE_MIGRATION_TRANSPORT
+            OUTREACH_SCHEDULER_SECRET OUTREACH_SUPPORT_ENABLED
             AZURE_STATIC_WEB_APP_CUSTOM_DOMAIN
             TF_STATE_AUTH_MODE TF_STATE_RESOURCE_GROUP TF_STATE_STORAGE_ACCOUNT
             TF_STATE_CONTAINER TF_STATE_KEY
@@ -99,6 +115,9 @@ jobs:
             true|false) ;;
             *) echo "OUTREACH_SUPPORT_ENABLED must be true or false."; exit 1 ;;
           esac
+          if [[ "$OUTREACH_SUPPORT_ENABLED" == "true" ]]; then
+            test -n "${TAVILY_API_KEY:-}" || { echo "TAVILY_API_KEY is required for outreach."; exit 1; }
+          fi
           if [[ "${RETAIN_LEGACY_SQL:-false}" == "true" ]]; then
             test -n "${AZURE_SQL_ADMIN_LOGIN:-}" || {
               echo "AZURE_SQL_ADMIN_LOGIN is required only for explicitly retained SQL Server state."
@@ -107,10 +126,38 @@ jobs:
           fi
           if [[ "$AUTO_APPLY_SUPPORT_ENABLED" == "true" ]]; then
             test -n "${WORKER_IMAGE:-}" || { echo "WORKER_IMAGE is required when auto-apply support is enabled."; exit 1; }
+            test -n "${APPLICATION_PORTAL_ORIGIN:-}" || { echo "APPLICATION_PORTAL_ORIGIN is required when auto-apply support is enabled."; exit 1; }
+          fi
+          if [[ "$APPLY_CHANGES" == "true" ]]; then
+            test -n "${DATABASE_MIGRATION_URL:-}" || { echo "DATABASE_MIGRATION_URL is required for apply."; exit 1; }
           fi
 
       - name: Install dependencies
-        run: npm ci
+        run: npm ci --legacy-peer-deps
 
-      - name: Apply Terraform-managed production deployment
-        run: npm run deploy:azure -- --environment production
+      - name: Start isolated PostgreSQL and Floci services
+        run: docker compose up -d --wait
+
+      - name: Prepare isolated validation fixtures
+        env:
+          APP_MODE: test
+          DATABASE_URL: postgresql://postgres:postgres@127.0.0.1:5432/app
+        run: |
+          npm run db:migrate
+          npm run db:seed
+          npx playwright install --with-deps chromium
+
+      - name: Plan or apply Terraform-managed Azure deployment
+        env:
+          APPLY_CHANGES: ${{ inputs.apply_changes }}
+        shell: bash
+        run: |
+          if [[ "$APPLY_CHANGES" == "true" ]]; then
+            npm run deploy:azure -- --environment production --apply
+          else
+            npm run deploy:azure -- --environment production --dry-run
+          fi
+
+      - name: Stop isolated services
+        if: always()
+        run: docker compose down -v

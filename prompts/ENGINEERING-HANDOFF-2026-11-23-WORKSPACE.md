@@ -43,3 +43,7 @@ The optional worker requires a configured approved portal origin and a matching,
 A local Chromium fixture exercised account registration, a test-only email confirmation code, profile field submission, verified receipt, missing receipt and no replay, backed by PostgreSQL. The fixture supplies its code directly; real mailbox confirmation, reviewed third-party portals, automated discovery, approved queue admission and production-scale recovery remain separate work. The worker remains optional. Terraform continues to use a Container Apps job with zero idle executions.
 
 The resulting candidate passed 185 domain, integration, contract and deployment tests, repository contract, lint and typecheck. Terraform validated and passed four mocked plan cases, including the optional worker and its approved origin. No live provider or Azure resources were used.
+
+### 2026-12-04 protected Azure deployment preparation
+
+The CLI and manual production workflow default to a plan. Apply requires an explicit flag, a separate verified-TLS migration role for the runtime database, and a saved plan that contains no deletions or replacements. The workflow prepares isolated PostgreSQL/Floci and Chromium for the local quality gates. Runtime settings now include the configured search key when outreach is enabled. Review the real plan before authorizing an apply and verify the application role independently. The workflow and production deployment were not run in this session.
