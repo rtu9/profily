@@ -99,8 +99,7 @@ function materializeSymlinks(directory: string): void {
   }
 }
 
-function createPackage(): string {
-  const directory = mkdtempSync(join(tmpdir(), `${appSlug}-floci-functions-`));
+function createPackage(directory: string): void {
   mkdirSync(join(directory, "src"), { recursive: true });
 
   cpSync(join(root, "apps/api/dist/src"), join(directory, "src"), { recursive: true });
@@ -186,8 +185,6 @@ function createPackage(): string {
     writeFileSync(join(target, "package.json"), JSON.stringify(packageJson));
     rewriteRelativeJsImports(join(target, "dist"));
   }
-
-  return directory;
 }
 
 function createStaticWebAppsManagedFunctionLayout(directory: string): void {
@@ -271,10 +268,11 @@ async function putJson(url: string, body: unknown): Promise<void> {
 }
 
 async function main(): Promise<void> {
-  const directory = createPackage();
+  const directory = mkdtempSync(join(tmpdir(), `${appSlug}-floci-functions-`));
   const zipPath = join(tmpdir(), `${appSlug}-floci-functions-${Date.now()}.zip`);
   const packageOutputDirectory = process.env.FUNCTION_PACKAGE_OUTPUT_DIR?.trim();
   try {
+    createPackage(directory);
     if (packageOnly && !packageOutputDirectory) {
       throw new Error("FUNCTION_PACKAGE_OUTPUT_DIR_required_for_package_only");
     }
