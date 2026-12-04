@@ -19,7 +19,8 @@ function configuredGoogleProvider() {
   return {
     clientId,
     clientSecret,
-    accessType: "offline" as const,
+    accessType: "online" as const,
+    disableDefaultScope: true,
     scope: ["openid", "email", "profile"],
     redirectURI:
       getEnv("GOOGLE_REDIRECT_URI", false) ||

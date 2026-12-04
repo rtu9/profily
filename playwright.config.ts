@@ -7,7 +7,7 @@ if (!Number.isInteger(testPort) || testPort < 1 || testPort > 65_535) {
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  testIgnore: ["**/production-http.spec.ts"],
+  testIgnore: ["**/production-http.spec.ts", "**/outreach-production-http.spec.ts"],
   fullyParallel: true,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
@@ -22,7 +22,7 @@ export default defineConfig({
   },
   webServer: {
     command: "npx tsx scripts/serve-swa-static.ts",
-    port: testPort,
+    url: `http://127.0.0.1:${testPort}/health`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },

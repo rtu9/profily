@@ -22,7 +22,7 @@ export function buildGmailAuthorizeUrl(config: {
   url.searchParams.set("client_id", config.clientId);
   url.searchParams.set("redirect_uri", config.redirectUri);
   url.searchParams.set("response_type", "code");
-  url.searchParams.set("scope", `${GMAIL_SEND_SCOPE} openid email profile`);
+  url.searchParams.set("scope", `${GMAIL_SEND_SCOPE} openid email`);
   url.searchParams.set("access_type", "offline");
   url.searchParams.set("prompt", "consent");
   url.searchParams.set("state", config.state);

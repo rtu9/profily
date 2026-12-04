@@ -7,7 +7,7 @@ if (!Number.isInteger(testPort) || testPort < 1 || testPort > 65_535) {
 
 export default defineConfig({
   testDir: "./tests/e2e",
-  testMatch: "**/production-http.spec.ts",
+  testMatch: ["**/production-http.spec.ts", "**/outreach-production-http.spec.ts"],
   fullyParallel: false,
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 1 : 0,
@@ -23,9 +23,16 @@ export default defineConfig({
   },
   webServer: {
     command: "npx tsx scripts/serve-swa-static.ts",
-    port: testPort,
+    url: `http://127.0.0.1:${testPort}/health`,
     reuseExistingServer: !process.env.CI,
     timeout: 120_000,
   },
-  projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
+  projects: [
+    { name: "chromium", use: { ...devices["Desktop Chrome"] } },
+    {
+      name: "mobile-chromium",
+      testMatch: "**/outreach-production-http.spec.ts",
+      use: { ...devices["Pixel 7"] },
+    },
+  ],
 });
