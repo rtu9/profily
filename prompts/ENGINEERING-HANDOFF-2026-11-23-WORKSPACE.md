@@ -71,3 +71,7 @@ The contract, lint, typecheck, static build and static export verification passe
 ### 2026-12-04 Floci Functions browser retry
 
 The fresh PostgreSQL migration and Floci Queue lifecycle passed again. Moving test storage to a temporary memory-backed directory allowed the Functions app and package upload. The Docker layer store filled during the pull of `mcr.microsoft.com/azure-functions/node:4-node22`; the Functions health wait timed out before browser execution. Contract, typecheck and discovery of the six Playwright HTTP cases passed with the same optional system Chromium executable setting used by the static suite. Retry on a Docker runner with enough layer space for the Functions image and package. Use the existing isolated test configuration and exercise outreach-first sign-in, profile instructions, draft review, automation and activity through the packaged Functions path in addition to the legacy persona cases.
+
+### 2026-12-04 drafts availability and retry
+
+The drafts workspace blocks research and send actions while any of its draft, research, suppression, quota or send ledger reads are unavailable. HTTP 401 shows the sign-in action and other load failures show a retry. Recovery re-reads the quota and ledger before making actions visible. Contract, lint, typecheck, build and static validation passed. The six desktop and mobile Chromium cases cover onboarding, the theme set and a simulated activity failure followed by a successful refresh.

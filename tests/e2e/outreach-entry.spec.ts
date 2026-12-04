@@ -36,3 +36,38 @@ test("all supported themes keep the outreach entry controls visible", async ({
   await page.reload();
   await expect(page.locator("html")).toHaveAttribute("data-theme", "dark");
 });
+
+test("unavailable send activity blocks draft actions until a successful refresh", async ({ page }) => {
+  const emptyCollections: Record<string, object> = {
+    drafts: { drafts: [] },
+    runs: { runs: [] },
+    suppressions: { suppressions: [] },
+    ledger: { ledger: [] },
+    quota: {
+      sends: { used: 0, limit: 3, remaining: 3 },
+      research: { used: 0, limit: 2, remaining: 2 },
+    },
+  };
+  let ledgerAvailable = false;
+  await page.route("**/api/me/outreach/*", async (route) => {
+    const resource = new URL(route.request().url()).pathname.split("/").at(-1) ?? "";
+    const data = emptyCollections[resource];
+    if (resource === "ledger" && !ledgerAvailable) {
+      await route.fulfill({ status: 503, json: { error: { message: "Temporarily unavailable" } } });
+    } else if (data) {
+      await route.fulfill({ json: { data } });
+    } else {
+      await route.abort();
+    }
+  });
+  await page.goto("/drafts/");
+  await expect(
+    page.getByRole("alert").filter({ hasText: "Could not load your outreach workspace" }),
+  ).toBeVisible();
+  await expect(page.getByRole("button", { name: "Run Research" })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: "Sign in on Onboarding" })).toHaveCount(0);
+  ledgerAvailable = true;
+  await page.getByRole("button", { name: "Refresh outreach" }).click();
+  await expect(page.getByRole("button", { name: "Run Research" })).toBeEnabled();
+  await expect(page.getByText("Daily Sends: 0 / 3")).toBeVisible();
+});

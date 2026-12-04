@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { SafeMarkdown } from "@/components/safe-markdown";
-import { api } from "@/lib/api";
+import { ApiError, api } from "@/lib/api";
 
 interface Contact {
   id: string;
@@ -64,7 +64,7 @@ interface QuotaInfo {
 
 export default function DraftsPage() {
   const [loading, setLoading] = useState(true);
-  const [unauthenticated, setUnauthenticated] = useState(false);
+  const [loadFailure, setLoadFailure] = useState<"unauthenticated" | "unavailable" | null>(null);
   const [drafts, setDrafts] = useState<Draft[]>([]);
   const [runs, setRuns] = useState<OutreachRun[]>([]);
   const [suppressions, setSuppressions] = useState<Suppression[]>([]);
@@ -91,17 +91,19 @@ export default function DraftsPage() {
         api<{ drafts: Draft[] }>("me/outreach/drafts"),
         api<{ runs: OutreachRun[] }>("me/outreach/runs"),
         api<{ suppressions: Suppression[] }>("me/outreach/suppressions"),
-        api<QuotaInfo>("me/outreach/quota").catch(() => null),
-        api<{ ledger: SendLedgerEntry[] }>("me/outreach/ledger").catch(() => null),
+        api<QuotaInfo>("me/outreach/quota"),
+        api<{ ledger: SendLedgerEntry[] }>("me/outreach/ledger"),
       ]);
-      setDrafts(draftsData?.drafts || []);
-      setRuns(runsData?.runs || []);
-      setSuppressions(suppData?.suppressions || []);
-      if (quotaData) setQuota(quotaData);
-      if (ledgerData?.ledger) setLedger(ledgerData.ledger);
-      setUnauthenticated(false);
-    } catch {
-      setUnauthenticated(true);
+      setDrafts(draftsData.drafts);
+      setRuns(runsData.runs);
+      setSuppressions(suppData.suppressions);
+      setQuota(quotaData);
+      setLedger(ledgerData.ledger);
+      setLoadFailure(null);
+    } catch (error) {
+      setLoadFailure(
+        error instanceof ApiError && error.status === 401 ? "unauthenticated" : "unavailable",
+      );
     } finally {
       setLoading(false);
     }
@@ -225,7 +227,7 @@ export default function DraftsPage() {
     );
   }
 
-  if (unauthenticated) {
+  if (loadFailure === "unauthenticated") {
     return (
       <div className="max-w-xl mx-auto p-4 sm:p-8 text-center my-12">
         <div className="card bg-base-200 border border-base-300">
@@ -242,6 +244,20 @@ export default function DraftsPage() {
           </div>
         </div>
       </div>
+    );
+  }
+
+  if (loadFailure === "unavailable") {
+    return (
+      <main className="container mx-auto px-4 py-8 max-w-5xl">
+        <h1 className="text-3xl font-bold mb-4">Outreach Drafts & Research</h1>
+        <p role="alert" className="alert alert-error mb-4">
+          Could not load your outreach workspace. Refresh to check your drafts, quota, and activity.
+        </p>
+        <button type="button" className="btn btn-primary" onClick={loadData}>
+          Refresh outreach
+        </button>
+      </main>
     );
   }
 
