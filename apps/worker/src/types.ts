@@ -20,6 +20,8 @@ export const BlueprintStepSchema = z.discriminatedUnion("kind", [
     selector: z.string().min(1),
     contains: z.string().min(1),
   }),
+  z.object({ kind: z.literal("register"), selector: z.string().min(1) }),
+  z.object({ kind: z.literal("confirm"), selector: z.string().min(1) }),
   z.object({ kind: z.literal("submit"), selector: z.string().min(1) }),
 ]);
 export type BlueprintStep = z.infer<typeof BlueprintStepSchema>;

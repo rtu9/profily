@@ -395,6 +395,7 @@ async function main(): Promise<void> {
   ensureDatabaseMigrationExists();
   if (enableWorker) {
     const image = required("WORKER_IMAGE");
+    process.env.TF_VAR_application_portal_origin = required("APPLICATION_PORTAL_ORIGIN");
     configureWorkerTerraformVariables({ image, registry: dockerRegistryAuth(image) });
   }
 

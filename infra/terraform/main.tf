@@ -165,6 +165,13 @@ resource "azurerm_container_app_job" "worker" {
   replica_retry_limit          = 0
   tags                         = local.common_tags
 
+  lifecycle {
+    precondition {
+      condition     = var.application_portal_origin != null
+      error_message = "An approved HTTPS portal origin is required when enabling the application worker."
+    }
+  }
+
   secret {
     name  = "storage-connection"
     value = azurerm_storage_account.main[0].primary_connection_string
@@ -276,6 +283,10 @@ resource "azurerm_container_app_job" "worker" {
       env {
         name  = "CAPTCHA_SUPPORT_ENABLED"
         value = "false"
+      }
+      env {
+        name  = "APPLICATION_PORTAL_ORIGIN"
+        value = var.application_portal_origin
       }
     }
   }

@@ -40,7 +40,8 @@ run "reject_sqlserver_connection" {
 run "worker_queue_settings_are_wired" {
   command = apply
   variables {
-    enable_worker = true
+    enable_worker             = true
+    application_portal_origin = "https://portal.example.test"
     worker_image  = "registry.example.test/worker:test"
   }
   override_resource {

@@ -43,45 +43,115 @@ async function executeStep(page: Page, step: BlueprintStep, values: Record<strin
       throw new Error("portal_blueprint_assertion_failed");
     return;
   }
-  if (step.kind === "submit") return void (await page.locator(step.selector).click());
+  if (step.kind === "register" || step.kind === "confirm" || step.kind === "submit")
+    return void (await page.locator(step.selector).click());
 }
 
-export async function executeApplication(payload: ApplicationPayload) {
-  const browser = await chromium.launch({ headless: true });
-  const context = await browser.newContext();
-  const page = await context.newPage();
-  const started = Date.now();
+type WriteStep = Extract<BlueprintStep, { kind: "register" | "confirm" | "submit" }>;
+
+type PortalExecutionOptions = {
+  approvedOrigin: string;
+  beforeWrite: (step: WriteStep["kind"], first: boolean) => Promise<boolean>;
+  executablePath?: string;
+};
+
+export async function executeApplication(
+  payload: ApplicationPayload,
+  options: PortalExecutionOptions,
+) {
+  const origin = new URL(options.approvedOrigin);
+  const allowed = (raw: string) => {
+    const url = new URL(raw);
+    return url.origin === origin.origin && !url.username && !url.password;
+  };
+  const submissions = payload.steps.filter((step) => step.kind === "submit");
+  if (
+    submissions.length !== 1 ||
+    payload.steps.at(-1)?.kind !== "assertText" ||
+    payload.steps.at(-2)?.kind !== "submit" ||
+    !allowed(payload.startUrl) ||
+    payload.steps.some((step) => step.kind === "goto" && !allowed(step.url))
+  )
+    return { status: "portal_changed" as const, code: "invalid_portal_write_plan" };
+
+  const browser = await chromium.launch({
+    headless: true,
+    ...(options.executablePath ? { executablePath: options.executablePath } : {}),
+  });
+  let writeStarted = false;
+  let allowWrite = false;
+  const uncertain = () => ({
+    status: "uncertain" as const,
+    code: "portal_write_requires_reconciliation",
+  });
   try {
+    const context = await browser.newContext({ serviceWorkers: "block" });
+    await context.routeWebSocket("**/*", (socket) => socket.close());
+    await context.route("**/*", async (route) => {
+      const request = route.request();
+      if (!allowed(request.url()) || (!["GET", "HEAD"].includes(request.method()) && !allowWrite)) {
+        await route.abort();
+      } else {
+        try {
+          const response = await route.fetch({ maxRedirects: 0, maxRetries: 0 });
+          try {
+            // Playwright's route handler is only guaranteed for the first URL
+            // in a redirect chain. Controlled blueprints must avoid redirects.
+            if (response.status() >= 300 && response.status() < 400) await route.abort();
+            else await route.fulfill({ response });
+          } finally {
+            await response.dispose();
+          }
+        } catch {
+          await route.abort().catch(() => {});
+        }
+      }
+    });
+    const page = await context.newPage();
+    const started = Date.now();
     await page.goto(payload.startUrl, {
       waitUntil: "domcontentloaded",
       timeout: Math.min(20_000, payload.deadlineMs),
     });
     for (const step of payload.steps) {
-      if (Date.now() - started > payload.deadlineMs)
-        return { status: "failed_transient" as const, code: "deadline_exceeded" };
+      const remaining = payload.deadlineMs - (Date.now() - started);
+      if (remaining <= 0)
+        return writeStarted
+          ? uncertain()
+          : { status: "failed_transient" as const, code: "deadline_exceeded" };
+      page.setDefaultTimeout(remaining);
+      page.setDefaultNavigationTimeout(remaining);
       if (await detectCaptcha(page))
-        return {
-          status: "blocked_captcha" as const,
-          code: payload.captchaEnabled ? "captcha_roadmap_not_implemented" : "captcha_disabled",
-        };
-      await executeStep(page, step, payload.values);
+        return writeStarted
+          ? uncertain()
+          : {
+              status: "blocked_captcha" as const,
+              code: payload.captchaEnabled ? "captcha_roadmap_not_implemented" : "captcha_disabled",
+            };
+      const isWrite = step.kind === "register" || step.kind === "confirm" || step.kind === "submit";
+      if (isWrite) {
+        if (!(await options.beforeWrite(step.kind, !writeStarted))) return uncertain();
+        writeStarted = true;
+        allowWrite = true;
+      }
+      try {
+        await executeStep(page, step, payload.values);
+      } finally {
+        allowWrite = false;
+      }
     }
-    if (await detectCaptcha(page))
-      return { status: "blocked_captcha" as const, code: "captcha_disabled" };
-    return { status: "submitted" as const, finalUrl: page.url() };
+    if (await detectCaptcha(page)) return uncertain();
+    return { status: "submitted" as const };
   } catch (error) {
+    if (writeStarted) return uncertain();
     const message = error instanceof Error ? error.message : "unknown";
-    if (/Timeout|timed out/i.test(message))
-      return { status: "failed_transient" as const, code: "browser_timeout" };
     if (/blueprint_assertion/.test(message))
       return { status: "portal_changed" as const, code: "blueprint_assertion" };
     return {
       status: "failed_transient" as const,
-      code: "browser_error",
-      detail: message.slice(0, 500),
+      code: /Timeout|timed out/i.test(message) ? "browser_timeout" : "browser_error",
     };
   } finally {
-    await context.close().catch(() => undefined);
     await browser.close().catch(() => undefined);
   }
 }

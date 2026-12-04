@@ -210,3 +210,14 @@ variable "static_web_app_name" {
   default     = null
   description = "Optional existing SWA name for an imported deployment."
 }
+variable "application_portal_origin" {
+  description = "Approved HTTPS origin for the optional application worker."
+  type        = string
+  default     = null
+  validation {
+    condition = var.application_portal_origin == null ? true : can(
+      regex("^https://[a-zA-Z0-9.-]+/?$", var.application_portal_origin)
+    )
+    error_message = "Set the approved portal's HTTPS origin without path, credentials, or query."
+  }
+}
