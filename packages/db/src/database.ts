@@ -20,6 +20,7 @@ import {
 import { drizzle, type NodePgDatabase } from "drizzle-orm/node-postgres";
 import pg from "pg";
 import * as schema from "./schema";
+import { assertApplicationDatabaseRole, verifiedPostgresConnection } from "./runtime-role";
 
 const { Pool } = pg;
 
@@ -903,12 +904,26 @@ export function getDatabase(): AppDatabase {
     throw new Error("Missing required environment variable: DATABASE_URL");
   }
 
-  activePool = new Pool({
-    connectionString,
+  const production = (process.env.APP_MODE || process.env.NODE_ENV) === "production";
+  const poolOptions = {
+    ...(production ? verifiedPostgresConnection(connectionString) : { connectionString }),
     max: 10,
     idleTimeoutMillis: 30000,
     connectionTimeoutMillis: 5000,
-  });
+    ...(production
+      ? {
+          verify: (client: pg.PoolClient, done: (error?: Error) => void) => {
+            void assertApplicationDatabaseRole(client).then(
+              () => done(),
+              () => {
+                done(new Error("application_database_role_verification_failed"));
+              },
+            );
+          },
+        }
+      : {}),
+  };
+  activePool = new Pool(poolOptions);
 
   activeDatabase = new AppDatabase(activePool);
   return activeDatabase;
