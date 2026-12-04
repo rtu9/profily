@@ -308,11 +308,10 @@ function dockerRegistryAuth(image: string): WorkerImageInfo["registry"] {
   return undefined;
 }
 
-function buildAndPushWorker(): WorkerImageInfo {
+function buildAndPushWorker(): void {
   const image = required("WORKER_IMAGE");
   run("docker", ["build", "--file", "apps/worker/Dockerfile", "--tag", image, "."]);
   run("docker", ["push", image]);
-  return { image, registry: dockerRegistryAuth(image) };
 }
 
 function configureWorkerTerraformVariables(imageInfo: WorkerImageInfo): void {
@@ -359,7 +358,7 @@ async function main(): Promise<void> {
   const customDomain = configuredCustomDomain || undefined;
 
   const requiredCommands = ["node", "npm", "git", "az", "terraform"];
-  if (enableWorker) requiredCommands.push("docker");
+  if (enableWorker && !options.dryRun) requiredCommands.push("docker");
   for (const command of requiredCommands) {
     if (!commandExists(command))
       throw new Error(`Required command is not installed or not on PATH: ${command}`);
@@ -399,35 +398,37 @@ async function main(): Promise<void> {
   }
   run("npm", ["run", "build"]);
   ensureDatabaseMigrationExists();
-  const imageInfo = enableWorker ? buildAndPushWorker() : undefined;
-  if (imageInfo) configureWorkerTerraformVariables(imageInfo);
+  if (enableWorker) {
+    const image = required("WORKER_IMAGE");
+    configureWorkerTerraformVariables({ image, registry: dockerRegistryAuth(image) });
+  }
 
   configureTerraformSettings(enableWorker);
   const backendArgs = terraformBackendArgs();
   run("az", ["account", "show", "--output", "none"], { quiet: true });
-  ensureAzureProviders(enableWorker);
+  if (!options.dryRun) ensureAzureProviders(enableWorker);
   run("terraform", ["-chdir=infra/terraform", "init", "-input=false", ...backendArgs]);
   run("terraform", ["-chdir=infra/terraform", "validate"]);
-  run("terraform", [
+  const planArgs = [
     "-chdir=infra/terraform",
     "plan",
     "-input=false",
     ...tfArgs(options, enableWorker, customDomain),
-    ...(options.dryRun ? [] : ["-out=.deploy.tfplan"]),
-  ]);
+  ];
   if (options.dryRun) {
-    console.log(
-      "\nDry run complete: quality gates, builds, Terraform validation and Terraform plan succeeded. No Azure resources were changed.",
-    );
+    run("terraform", [...planArgs, "-lock=false"]);
+    console.log("\nDry run complete: Terraform validated and produced a read-only plan.");
     return;
   }
-  run("terraform", [
-    "-chdir=infra/terraform",
-    "apply",
-    "-input=false",
-    "-auto-approve",
-    ".deploy.tfplan",
-  ]);
+  const planDirectory = mkdtempSync(join(tmpdir(), "azure-terraform-"));
+  const planPath = join(planDirectory, "deploy.tfplan");
+  try {
+    run("terraform", [...planArgs, `-out=${planPath}`]);
+    if (enableWorker) buildAndPushWorker();
+    run("terraform", ["-chdir=infra/terraform", "apply", "-input=false", planPath]);
+  } finally {
+    rmSync(planDirectory, { recursive: true, force: true });
+  }
   const outputs = terraformOutputs();
 
   process.env.DATABASE_URL = output(outputs, "database_url");
