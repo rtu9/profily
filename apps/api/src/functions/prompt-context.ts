@@ -1,4 +1,4 @@
-import { getDatabase, OutreachRepository } from "@app/db";
+import { type AppDatabase, getDatabase, OutreachRepository } from "@app/db";
 import {
   AutomationToggleSchema,
   PromptContextInputSchema,
@@ -21,6 +21,21 @@ const PreviewPayloadSchema = z.object({
   instructionsMarkdown: z.string().default(""),
   contextText: z.string().default(""),
 });
+
+type PromptRow = NonNullable<Awaited<ReturnType<AppDatabase["userPromptContext"]["findUnique"]>>>;
+
+async function preserveVersion(database: AppDatabase, prompt: PromptRow) {
+  const where = { identityId: prompt.identityId, version: prompt.version };
+  if (await database.userPromptContextVersion.findFirst({ where })) return;
+  await database.userPromptContextVersion.create({
+    data: {
+      ...where,
+      userPromptContextId: prompt.id,
+      instructionsMarkdown: prompt.instructionsMarkdown,
+      contextText: prompt.contextText,
+    },
+  });
+}
 
 // 1. GET /api/me/prompt-context and PUT /api/me/prompt-context
 export async function promptContextHandler(request: HttpRequest) {
@@ -67,64 +82,28 @@ export async function promptContextHandler(request: HttpRequest) {
       });
       const placeholders = preview.placeholders;
 
-      const existing = await database.userPromptContext.findUnique({
-        where: { identityId: session.identityId },
-      });
-
-      let updatedRow: any;
-      if (existing) {
-        // Archive existing version
-        await database.userPromptContextVersion.create({
-          data: {
-            userPromptContextId: existing.id,
-            identityId: session.identityId,
-            instructionsMarkdown: existing.instructionsMarkdown,
-            contextText: existing.contextText,
-            version: existing.version,
-          },
-        });
-
-        const nextVersion = existing.version + 1;
-        // Pause/disable policy: if automation was enabled but newly saved content contains unresolved placeholders, disable it
-        const shouldDisable = existing.automationEnabled && placeholders.length > 0;
-        const automationEnabled = shouldDisable ? false : existing.automationEnabled;
-
-        updatedRow = await database.userPromptContext.update({
-          where: { id: existing.id },
-          data: {
-            instructionsMarkdown: body.instructionsMarkdown,
-            contextText: body.contextText,
-            timezone: body.timezone,
-            version: nextVersion,
-            automationEnabled,
-            updatedAt: new Date(),
-          },
-        });
-      } else {
-        // Create initial record
-        updatedRow = await database.userPromptContext.create({
-          data: {
-            identityId: session.identityId,
-            instructionsMarkdown: body.instructionsMarkdown,
-            contextText: body.contextText,
-            timezone: body.timezone,
-            version: 1,
-            automationEnabled: false,
-          },
-        });
-
-        await database.userPromptContextVersion.create({
-          data: {
-            userPromptContextId: updatedRow.id,
-            identityId: session.identityId,
-            instructionsMarkdown: body.instructionsMarkdown,
-            contextText: body.contextText,
-            version: 1,
-          },
-        });
-      }
-
       const limits = await outreachRepo.getOwnerLimits();
+      const updatedRow = await outreachRepo.withPromptContextLock(session.identityId, async (tx) => {
+        const existing = await tx.userPromptContext.findUnique({
+          where: { identityId: session.identityId },
+        });
+        if (existing) await preserveVersion(tx, existing);
+        const data = {
+          instructionsMarkdown: body.instructionsMarkdown,
+          contextText: body.contextText,
+          timezone: body.timezone,
+          version: (existing?.version ?? 0) + 1,
+          automationEnabled: existing?.automationEnabled === true && placeholders.length === 0,
+        };
+        const updated = existing
+          ? await tx.userPromptContext.update({
+              where: { id: existing.id },
+              data: { ...data, updatedAt: new Date() },
+            })
+          : await tx.userPromptContext.create({ data: { ...data, identityId: session.identityId } });
+        await preserveVersion(tx, updated);
+        return updated;
+      });
       return success({
         instructionsMarkdown: updatedRow.instructionsMarkdown,
         contextText: updatedRow.contextText,
@@ -174,61 +153,41 @@ export async function promptContextRestoreHandler(request: HttpRequest) {
   try {
     const session = await requireSession(request);
     const body = await parseBody(request, RestoreVersionSchema);
-    const database = getDatabase();
-
-    const targetVersion = await database.userPromptContextVersion.findFirst({
-      where: {
-        identityId: session.identityId,
-        version: body.version,
-      },
-    });
-
-    if (!targetVersion) {
-      throw new Error("version_not_found");
-    }
-
-    const current = await database.userPromptContext.findUnique({
-      where: { identityId: session.identityId },
-    });
-
-    if (!current) {
-      throw new Error("prompt_context_not_found");
-    }
-
-    // Archive current before restore
-    await database.userPromptContextVersion.create({
-      data: {
-        userPromptContextId: current.id,
-        identityId: session.identityId,
-        instructionsMarkdown: current.instructionsMarkdown,
-        contextText: current.contextText,
-        version: current.version,
-      },
-    });
-
-    const nextVersion = current.version + 1;
-    const preview = renderPreviewDraft({
-      instructionsMarkdown: targetVersion.instructionsMarkdown,
-      contextText: targetVersion.contextText,
-    });
-    const placeholders = preview.placeholders;
-    const automationEnabled = placeholders.length > 0 ? false : current.automationEnabled;
-
-    const restored = await database.userPromptContext.update({
-      where: { id: current.id },
-      data: {
-        instructionsMarkdown: targetVersion.instructionsMarkdown,
-        contextText: targetVersion.contextText,
-        version: nextVersion,
-        automationEnabled,
-        updatedAt: new Date(),
-      },
-    });
-
     const limits = await outreachRepo.getOwnerLimits();
+    const { restored, placeholders } = await outreachRepo.withPromptContextLock(
+      session.identityId,
+      async (tx) => {
+        const target = await tx.userPromptContextVersion.findFirst({
+          where: { identityId: session.identityId, version: body.version },
+          orderBy: [{ createdAt: "desc" }, { id: "desc" }],
+        });
+        if (!target) throw new Error("version_not_found");
+        const current = await tx.userPromptContext.findUnique({
+          where: { identityId: session.identityId },
+        });
+        if (!current) throw new Error("prompt_context_not_found");
+        const { placeholders } = renderPreviewDraft({
+          instructionsMarkdown: target.instructionsMarkdown,
+          contextText: target.contextText,
+        });
+        await preserveVersion(tx, current);
+        const restored = await tx.userPromptContext.update({
+          where: { id: current.id },
+          data: {
+            instructionsMarkdown: target.instructionsMarkdown,
+            contextText: target.contextText,
+            version: current.version + 1,
+            automationEnabled: current.automationEnabled && placeholders.length === 0,
+            updatedAt: new Date(),
+          },
+        });
+        await preserveVersion(tx, restored);
+        return { restored, placeholders };
+      },
+    );
 
     return success({
-      restoredFromVersion: targetVersion.version,
+      restoredFromVersion: body.version,
       instructionsMarkdown: restored.instructionsMarkdown,
       contextText: restored.contextText,
       timezone: restored.timezone,
@@ -270,59 +229,32 @@ export async function automationToggleHandler(request: HttpRequest) {
   try {
     const session = await requireSession(request);
     const body = await parseBody(request, AutomationToggleSchema);
-    const database = getDatabase();
-
-    const current = await database.userPromptContext.findUnique({
-      where: { identityId: session.identityId },
-    });
-
-    if (!current) {
-      throw new Error("prompt_context_required");
-    }
-
-    if (body.enabled) {
-      // Must have connected Gmail
-      const gmail = await database.gmailConnection.findFirst({
+    await outreachRepo.withPromptContextLock(session.identityId, async (database) => {
+      const current = await database.userPromptContext.findUnique({
         where: { identityId: session.identityId },
       });
-      if (!gmail || gmail.status !== "connected") {
-        throw new Error("gmail_not_connected");
-      }
+      if (!current) throw new Error("prompt_context_required");
 
-      // Validate timezone
-      if (!validateIanaTimezone(current.timezone)) {
-        throw new Error("invalid_timezone");
+      if (body.enabled) {
+        const gmail = await database.gmailConnection.findFirst({
+          where: { identityId: session.identityId },
+        });
+        if (gmail?.status !== "connected") throw new Error("gmail_not_connected");
+        if (!validateIanaTimezone(current.timezone)) throw new Error("invalid_timezone");
+        const { placeholders } = renderPreviewDraft({
+          instructionsMarkdown: current.instructionsMarkdown,
+          contextText: current.contextText,
+        });
+        if (placeholders.length > 0) {
+          throw new Error("unresolved_placeholders");
+        }
       }
-
-      // Validate unresolved placeholders
-      const preview = renderPreviewDraft({
-        instructionsMarkdown: current.instructionsMarkdown,
-        contextText: current.contextText,
-      });
-      if (preview.placeholders.length > 0) {
-        throw new Error("unresolved_placeholders");
-      }
-
-      // Validate minimum instructions length
-      if (current.instructionsMarkdown.trim().length < 10) {
-        throw new Error("instructions_too_short");
-      }
-
       await database.userPromptContext.update({
         where: { id: current.id },
-        data: { automationEnabled: true, updatedAt: new Date() },
+        data: { automationEnabled: body.enabled, updatedAt: new Date() },
       });
-
-      return success({ automationEnabled: true });
-    }
-
-    // Disabling / pausing automation
-    await database.userPromptContext.update({
-      where: { id: current.id },
-      data: { automationEnabled: false, updatedAt: new Date() },
     });
-
-    return success({ automationEnabled: false });
+    return success({ automationEnabled: body.enabled });
   } catch (err) {
     return toError(err);
   }

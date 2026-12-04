@@ -197,8 +197,7 @@ describe("Outreach generic Markdown prompt, context workspace, and tenant isolat
     const versionsRes = (await promptContextVersionsHandler(versionsReq)) as TestResponse;
     assert.equal(versionsRes.status, 200);
     const versions = versionsRes.jsonBody?.data?.versions as Array<any>;
-    assert.ok(versions.length >= 2);
-    assert.ok(versions.some((v) => v.version === 1));
+    assert.deepEqual(versions.map((version) => version.version), [2, 1]);
 
     // 4. Restore version 1
     const restoreReq = makeRequest({
@@ -212,6 +211,32 @@ describe("Outreach generic Markdown prompt, context workspace, and tenant isolat
     assert.equal(restoreRes.jsonBody?.data?.version, 3);
     assert.equal(restoreRes.jsonBody?.data?.instructionsMarkdown, v1Input.instructionsMarkdown);
     assert.equal(restoreRes.jsonBody?.data?.contextText, v1Input.contextText);
+  });
+
+  it("serializes initial and subsequent workspace writes without losing versions", async () => {
+    const user = await createTestUser();
+    const values = Array.from({ length: 4 }, (_, index) => `Synthetic instruction ${index}`);
+    const saves = await Promise.all(values.map(async (instructionsMarkdown) => {
+      const response = await promptContextHandler(makeRequest({
+        method: "PUT",
+        url: "http://127.0.0.1:3000/api/me/prompt-context",
+        sessionToken: user.sessionToken,
+        body: { instructionsMarkdown, contextText: "Fixture context", timezone: "UTC" },
+      })) as TestResponse;
+      assert.equal(response.status, 200);
+      return response.jsonBody?.data?.version;
+    }));
+    assert.deepEqual(saves.sort(), [1, 2, 3, 4]);
+    const response = await promptContextVersionsHandler(makeRequest({
+      method: "GET",
+      url: "http://127.0.0.1:3000/api/me/prompt-context/versions",
+      sessionToken: user.sessionToken,
+    })) as TestResponse;
+    const versions = response.jsonBody?.data?.versions as Array<{
+      version: number; instructionsMarkdown: string;
+    }>;
+    assert.deepEqual(versions.map((version) => version.version), [4, 3, 2, 1]);
+    assert.deepEqual(versions.map((version) => version.instructionsMarkdown).sort(), values);
   });
 
   it("detects unresolved placeholders and prevents automation enablement according to policy", async () => {

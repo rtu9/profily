@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import { sql } from "drizzle-orm";
 import { normalizeEmail, normalizePhone } from "@app/domain";
-import { getDatabase } from "./connection";
+import { type AppDatabase, getDatabase } from "./connection";
 
 function mapRunRow(row: any): any {
   if (!row) return null;
@@ -221,6 +221,16 @@ export class SchemaRepository {
 }
 
 export class OutreachRepository {
+  async withPromptContextLock<T>(
+    identityId: string,
+    change: (database: AppDatabase) => Promise<T>,
+  ): Promise<T> {
+    return getDatabase().$transaction(async (database) => {
+      await database.raw.execute(sql`SELECT pg_advisory_xact_lock(hashtextextended(${identityId}, 0))`);
+      return change(database);
+    });
+  }
+
   async getOwnerLimits() {
     const database = getDatabase();
     const [sessionsRow, sendsRow] = await Promise.all([
