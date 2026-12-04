@@ -11,12 +11,13 @@
     "typecheck": "tsc -p tsconfig.json --noEmit"
   },
   "dependencies": {
-    "@ai-sdk/openai": "3.0.121",
+    "@ai-sdk/openai": "3.0.147",
     "@app/domain": "0.1.0",
     "@app/shared": "0.1.0",
-    "@azure/storage-queue": "12.27.0",
-    "ai": "6.0.34",
+    "@azure/storage-queue": "12.32.0",
+    "@stablelib/ed25519": "2.1.1",
+    "ai": "6.0.342",
     "dodopayments": "2.63.1",
-    "zod": "4.1.8"
+    "zod": "4.6.7"
   }
 }

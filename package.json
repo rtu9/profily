@@ -42,7 +42,7 @@
   },
   "devDependencies": {
     "@azure/static-web-apps-cli": "2.0.10",
-    "@playwright/test": "1.55.0",
+    "@playwright/test": "1.55.1",
     "@types/archiver": "^8.0.0",
     "@types/node": "22.15.29",
     "@types/pg": "^8.15.5",
@@ -56,5 +56,10 @@
   "engines": {
     "node": ">=22.12 <25",
     "npm": ">=10"
+  },
+  "overrides": {
+    "standardwebhooks": {
+      "@stablelib/ed25519": "2.1.1"
+    }
   }
 }

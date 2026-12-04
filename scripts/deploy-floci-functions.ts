@@ -148,6 +148,7 @@ function createPackage(directory: string): void {
       private: true,
       type: "module",
       dependencies: runtimeDependencies(),
+      overrides: JSON.parse(readFileSync(join(root, "package.json"), "utf8")).overrides,
     }),
   );
   execFileSync(

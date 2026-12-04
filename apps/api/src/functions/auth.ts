@@ -14,15 +14,15 @@ function headerRecord(request: HttpRequest): Record<string, string> {
   return headers;
 }
 
-function responseHeaders(response: Response): Record<string, string | string[]> {
-  const headers: Record<string, string | string[]> = {};
+function responseHeaders(response: Response): [string, string][] {
+  const headers: [string, string][] = [];
   response.headers.forEach((value, key) => {
-    if (key.toLowerCase() !== "set-cookie") headers[key] = value;
+    if (key.toLowerCase() !== "set-cookie") headers.push([key, value]);
   });
   const getSetCookie = (response.headers as Headers & { getSetCookie?: () => string[] })
     .getSetCookie;
   const cookies = getSetCookie?.call(response.headers) ?? [];
-  if (cookies.length) headers["set-cookie"] = cookies;
+  for (const cookie of cookies) headers.push(["set-cookie", cookie]);
   return headers;
 }
 

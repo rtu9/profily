@@ -6,7 +6,7 @@ COPY apps/worker ./apps/worker
 RUN npm ci --workspaces --include-workspace-root
 RUN npm run build -w @app/worker
 
-FROM mcr.microsoft.com/playwright:v1.55.0-noble AS runner
+FROM mcr.microsoft.com/playwright:v1.55.1-noble AS runner
 WORKDIR /workspace
 ENV NODE_ENV=production
 COPY --from=builder --chown=pwuser:pwuser /workspace/package.json /workspace/package-lock.json /workspace/tsconfig.base.json ./

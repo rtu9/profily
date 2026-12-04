@@ -83,12 +83,24 @@ function requestPath(request: FlociRequest): string {
   return normalizeRequestPath(new URL(request.url ?? "http://floci.invalid/").pathname);
 }
 
+export function responseHeadersForFunctionsHost(headers: HttpResponseInit["headers"]) {
+  if (!headers || (!Array.isArray(headers) && !(headers instanceof Headers))) return headers;
+  const pairs = Array.isArray(headers) ? headers : Array.from(headers.entries());
+  const normalized: Record<string, string | string[]> = Object.create(null);
+  for (const [key, value] of pairs) {
+    const name = key.toLowerCase();
+    const existing = normalized[name];
+    normalized[name] = existing === undefined ? value : [existing, value].flat();
+  }
+  return normalized;
+}
+
 function responseForFunctionsHost(response: HttpResponseInit | null | undefined) {
   return {
     status: response?.status ?? 200,
     // CORS is emitted once by the Floci-AZ gateway. Re-emitting it here would
     // make the gateway join duplicate values into an invalid browser header.
-    headers: response?.headers,
+    headers: responseHeadersForFunctionsHost(response?.headers),
     body: response?.jsonBody === undefined ? response?.body : JSON.stringify(response.jsonBody),
   };
 }

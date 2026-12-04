@@ -4,6 +4,21 @@ import { toError } from "../../apps/api/src/http.js";
 import { getCorsHeaders, isOriginAllowed } from "../../apps/api/src/security.js";
 
 describe("Managed Functions boundary security contracts", () => {
+  it("keeps separate authentication cookies when serializing a Functions response", async () => {
+    const { responseHeadersForFunctionsHost } = await import("../../apps/api/src/floci-handler.js");
+    const session = "session=fixture; Expires=Wed, 01 Jan 2027 00:00:00 GMT; HttpOnly";
+    const state = "state=; Max-Age=0; HttpOnly";
+    const headers = responseHeadersForFunctionsHost([
+      ["Set-Cookie", session],
+      ["set-cookie", state],
+      ["Content-Type", "application/json"],
+    ]);
+    assert.deepEqual(headers && Object.fromEntries(Object.entries(headers)), {
+      "set-cookie": [session, state],
+      "content-type": "application/json",
+    });
+  });
+
   it("keeps unexpected exception contents out of logs and responses in development", () => {
     const originalMode = process.env.APP_MODE;
     const originalLog = console.error;

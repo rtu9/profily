@@ -14,8 +14,8 @@
     "@app/domain": "0.1.0",
     "@app/integrations": "0.1.0",
     "@app/shared": "0.1.0",
-    "playwright": "1.55.0",
+    "playwright": "1.55.1",
     "tsx": "4.20.5",
-    "zod": "4.1.8"
+    "zod": "4.6.7"
   }
 }
