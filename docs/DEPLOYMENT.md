@@ -22,27 +22,31 @@ The application database target is PostgreSQL + Drizzle, as selected in [#23](ht
 - `packages/db/drizzle.config.ts` sets the PostgreSQL dialect.
 - Local `docker-compose.yml` defines PostgreSQL.
 
-However, `infra/terraform/main.tf` still provisions Azure SQL (`azurerm_mssql_server` and a Microsoft.Sql database), and Terraform outputs a SQL Server-style `DATABASE_URL`. This is not compatible with the current PostgreSQL driver and is a release blocker. The accepted managed target is Supabase PostgreSQL; do not point the PostgreSQL application at a SQL Server connection string.
+Terraform passes an externally managed PostgreSQL URL to the API. Prefer Neon, with Azure PostgreSQL as the alternative. Legacy Azure SQL resources can be retained with `RETAIN_LEGACY_SQL=true` and have destruction protection. Review the existing state before selecting that setting or applying a plan.
 
 Before deploying a new release candidate:
 
 1. Inventory whether the existing SQL Server target contains authoritative data. Preserve it until an Owner-approved migration/cutover plan exists.
 2. Align Terraform, deployment environment variables, secrets, runtime connection pooling and Drizzle migrations with the approved managed PostgreSQL service.
 3. Verify the actual Azure Functions-to-PostgreSQL network connection, migrations, transaction behavior and backup/restore path against a non-production managed database.
-4. Record the exact API deployment revision and database/migration identity. A local PostgreSQL or Floci pass does not prove a real Supabase connection.
+4. Record the exact API deployment revision and database/migration identity. Verify connectivity and recovery on the chosen managed PostgreSQL service.
 
 Track implementation and acceptance in [#23](https://github.com/imxade/profily/issues/23). Until the IaC/runtime mismatch is closed, do not call the current-main deployment production-ready.
 
 ## Project-controlled outreach scheduling
 
-Use `npm run outreach:tick` from an external scheduler that can wake the API when
-the worker is idle. Configure `OUTREACH_SCHEDULER_ORIGIN`,
-`OUTREACH_SCHEDULER_SECRET` and `OUTREACH_SCHEDULER_TIMEOUT_MS` in the
-scheduler's environment. The wake-up cadence controls how soon due work is
-picked up. PostgreSQL stores each tenant's next eligible run and the dispatcher
-applies `OUTREACH_RUN_INTERVAL_HOURS` from the API environment. The wake-up only dispatches work. A
-separate queue consumer must process it. Keep the Azure timer disabled when an
-external scheduler owns wake-ups.
+Run `npm run outreach:tick -- --consume` in a scheduler that can start the command on demand.
+Set `OUTREACH_SCHEDULER_ORIGIN`, `OUTREACH_SCHEDULER_SECRET`,
+`OUTREACH_SCHEDULER_TIMEOUT_MS` (total invocation timeout) and
+`OUTREACH_SCHEDULER_MAX_MESSAGES` (1–100 worker calls). The command wakes the
+dispatcher, then processes queued work until the queue is empty, the emergency
+stop is on, or the batch limit is reached. The output reports how many messages
+were handled and how many worker responses reported a failure. Monitor both
+that counter and the job activity. An HTTP or response error fails the command.
+Queued research and retries remain in PostgreSQL and the queue for a later wake-up.
+The cadence controls pickup latency. PostgreSQL stores the per-tenant schedule
+using `OUTREACH_RUN_INTERVAL_HOURS`. Existing dispatcher-only callers can continue
+to run `npm run outreach:tick` with their separate consumer.
 
 ## Docker and Floci-AZ local/CI boundary
 
