@@ -17,6 +17,7 @@ concurrency:
 env:
   CI: "true"
   APP_MODE: test
+  OUTREACH_SEND_RECOVERY_SECONDS: "300"
   NEXT_PUBLIC_APP_MODE: production
   APP_NAME: Application
   APP_TAGLINE: Verified professional profiles

@@ -243,6 +243,10 @@ function configureTerraformSettings(enableWorker: boolean): void {
   const enableOutreach = requiredBoolean("OUTREACH_SUPPORT_ENABLED");
   if (enableOutreach) {
     settings.TAVILY_API_KEY = required("TAVILY_API_KEY");
+    const recoverAfter = Number(required("OUTREACH_SEND_RECOVERY_SECONDS"));
+    if (!Number.isInteger(recoverAfter) || recoverAfter < 120 || recoverAfter > 86400)
+      throw new Error("OUTREACH_SEND_RECOVERY_SECONDS must be an integer between 120 and 86400");
+    settings.OUTREACH_SEND_RECOVERY_SECONDS = String(recoverAfter);
     if (process.env.TAVILY_BASE_URL?.trim())
       settings.TAVILY_BASE_URL = process.env.TAVILY_BASE_URL.trim();
   }

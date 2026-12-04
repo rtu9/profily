@@ -773,6 +773,28 @@ export class OutreachRepository {
     }
   }
 
+  async recoverInterruptedGmailSends(ageSeconds: number, batchSize: number): Promise<number> {
+    if (!Number.isInteger(ageSeconds) || ageSeconds < 120 || ageSeconds > 86400 ||
+        !Number.isInteger(batchSize) || batchSize < 1 || batchSize > 100)
+      throw new Error("invalid_send_recovery_settings");
+    const updated = await getDatabase().pool.query(
+      `WITH stale AS (
+         SELECT id FROM send_ledger
+         WHERE status='sending'
+           AND COALESCE(last_attempt_at,created_at) <=
+               (now() AT TIME ZONE 'UTC') - ($1::int * interval '1 second')
+         ORDER BY COALESCE(last_attempt_at,created_at),id
+         FOR UPDATE SKIP LOCKED LIMIT $2
+       )
+       UPDATE send_ledger AS s
+       SET status='uncertain', error_message='Gmail dispatch was interrupted. Review Gmail Sent.',
+           updated_at=now() AT TIME ZONE 'UTC'
+       FROM stale WHERE s.id=stale.id AND s.status='sending'`,
+      [ageSeconds, batchSize],
+    );
+    return updated.rowCount ?? 0;
+  }
+
   async updateSendLedgerStatus(
     id: string,
     identityId: string,
@@ -801,7 +823,11 @@ export class OutreachRepository {
              error_message = CASE WHEN $5::boolean THEN $6::text
                                   ELSE error_message END,
              updated_at = now()
-         WHERE id = $1 AND identity_id = $2 AND status = 'sending'
+         WHERE id = $1 AND identity_id = $2
+           AND (status='sending' OR (
+             status='uncertain' AND $3='accepted_by_gmail' AND $4::text IS NOT NULL
+             AND error_message='Gmail dispatch was interrupted. Review Gmail Sent.'
+           ))
          RETURNING id,draft_id,status`,
         [
           id, identityId, status, details?.gmailMessageId ?? null,

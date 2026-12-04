@@ -38,6 +38,7 @@ const { HttpRequest } = azFuncPkg as unknown as {
 };
 
 process.env.OUTREACH_SCHEDULER_SECRET = "test-only-scheduler-credential";
+process.env.OUTREACH_SEND_RECOVERY_SECONDS = "300";
 
 interface TestResponse {
   status?: number;

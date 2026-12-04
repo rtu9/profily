@@ -94,6 +94,7 @@ export function deploymentValidationEnvironment(source: NodeJS.ProcessEnv): Node
   return {
     ...Object.fromEntries(Object.entries(source).filter(([key]) => allowed.has(key))),
     APP_MODE: "test",
+    OUTREACH_SEND_RECOVERY_SECONDS: "300",
     CI: "true",
     APP_NAME: "Application",
     APP_TAGLINE: "Isolated validation",

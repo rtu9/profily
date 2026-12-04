@@ -922,6 +922,43 @@ describe("Outreach transactional quota, durable send ledger & Gmail send contrac
     assert.equal(resALedger.jsonBody?.data?.ledger?.length, 1);
     assert.equal(resALedger.jsonBody?.data?.ledger?.[0]?.recipientEmail, "tenant@isolated.com");
   });
+  it("recovers interrupted sends without releasing quota or discarding a late genuine receipt", async () => {
+    const user = await createTestUser();
+    const repo = new OutreachRepository();
+    const pool = getDatabase().pool;
+    const stale = randomUUID();
+    const recent = randomUUID();
+    const accepted = randomUUID();
+    for (const [id, status, age] of [
+      [stale, "sending", 3600],
+      [recent, "sending", 30],
+      [accepted, "accepted_by_gmail", 3600],
+    ]) {
+      await pool.query(
+        `INSERT INTO send_ledger
+           (id,identity_id,recipient_email,subject_hash,status,idempotency_key,last_attempt_at)
+         VALUES ($1,$2,$1 || '@example.test','fixture',$3,$1,
+                 (now() AT TIME ZONE 'UTC')-($4::int * interval '1 second'))`,
+        [id, user.identityId, status, age],
+      );
+    }
+    const recovered = await Promise.all([
+      repo.recoverInterruptedGmailSends(300, 100),
+      repo.recoverInterruptedGmailSends(300, 100),
+    ]);
+    assert.equal(recovered[0]! + recovered[1]!, 1);
+    const ledger = await repo.listSendLedger(user.identityId);
+    assert.equal(ledger.find(row => row.id === stale)?.status, "uncertain");
+    assert.equal(ledger.find(row => row.id === recent)?.status, "sending");
+    assert.equal(ledger.find(row => row.id === accepted)?.status, "accepted_by_gmail");
+    const late = await repo.updateSendLedgerStatus(stale, user.identityId, "accepted_by_gmail", {
+      gmailMessageId: "lateProviderReceipt",
+    });
+    assert.equal(late.status, "accepted_by_gmail");
+    await assert.rejects(repo.updateSendLedgerStatus(stale, user.identityId, "uncertain"),
+      /send_ledger_transition_conflict/);
+  });
+
   it("manual Gmail Sent receipt confirmation is tenant-bound, auditable, and never resends", async () => {
     const owner = await createTestUser();
     const anotherUser = await createTestUser();

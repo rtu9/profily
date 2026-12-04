@@ -62,6 +62,17 @@ export async function dispatcherTickHandler(request: HttpRequest) {
     requireSchedulerAccess(request);
     const body = await parseBody(request, DispatcherTickSchema);
     const outreachRepo = new OutreachRepository();
+    const recoverAfter = z.coerce
+      .number()
+      .int()
+      .min(120)
+      .max(86400)
+      .parse(process.env.OUTREACH_SEND_RECOVERY_SECONDS);
+    const settings = await outreachRepo.getDispatcherSettings();
+    const recoveredSends = await outreachRepo.recoverInterruptedGmailSends(
+      recoverAfter,
+      Math.min(settings.batchSize, 100),
+    );
     const queue = getOutreachQueue();
     await queue.ensure();
 
@@ -70,7 +81,7 @@ export async function dispatcherTickHandler(request: HttpRequest) {
       body.batchSize !== undefined ? { batchSize: body.batchSize } : undefined,
     );
 
-    return success(result);
+    return success({ ...result, recoveredSends });
   } catch (err) {
     return toError(err);
   }
