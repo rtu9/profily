@@ -16,6 +16,7 @@
     "@app/shared": "0.1.0",
     "@azure/storage-queue": "12.27.0",
     "ai": "6.0.34",
+    "dodopayments": "2.63.1",
     "zod": "4.1.8"
   }
 }

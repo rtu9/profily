@@ -938,3 +938,30 @@ export const integrationCredentials = pgTable("integration_credentials", {
   encryptedData: text("encrypted_data").notNull(),
   updatedAt: timestamp("updated_at").defaultNow().notNull(),
 });
+
+export const dodoTestOrders = pgTable("dodo_test_orders", {
+  id: text("id").primaryKey(),
+  identityId: text("identity_id").notNull().references(() => identities.id),
+  idempotencyKey: text("idempotency_key").notNull(),
+  customerId: text("customer_id").notNull(),
+  productId: text("product_id").notNull(),
+  amountMinor: integer("amount_minor").notNull(),
+  currency: text("currency").notNull(),
+  status: text("status", {
+    enum: ["starting", "checkout_created", "uncertain", "paid"],
+  }).notNull(),
+  checkoutSessionId: text("checkout_session_id").unique(),
+  checkoutUrl: text("checkout_url"),
+  paymentId: text("payment_id").unique(),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+  updatedAt: timestamp("updated_at").defaultNow().notNull(),
+}, table => [uniqueIndex("dodo_test_orders_identity_key").on(table.identityId, table.idempotencyKey)]);
+
+export const dodoTestWebhookLedger = pgTable("dodo_test_webhook_ledger", {
+  id: text("id").primaryKey(),
+  bodyHash: text("body_hash").notNull(),
+  eventType: text("event_type").notNull(),
+  outcome: text("outcome", { enum: ["review", "matched"] }).notNull(),
+  orderId: text("order_id").references(() => dodoTestOrders.id),
+  receivedAt: timestamp("received_at").defaultNow().notNull(),
+});

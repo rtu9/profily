@@ -7,3 +7,5 @@ export * from "./razorpay";
 export * from "./gmail";
 export * from "./url-safety";
 export * from "./search";
+
+export * from "./dodo-intake";

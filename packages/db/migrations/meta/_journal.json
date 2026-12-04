@@ -43,6 +43,13 @@
       "when": 1793721844250,
       "tag": "0005_hard_shotgun",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796348309001,
+      "tag": "0006_nostalgic_warstar",
+      "breakpoints": true
     }
   ]
 }
