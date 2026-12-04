@@ -1014,8 +1014,7 @@ export class OutreachRepository {
 
     const emergencyStop =
       stopRow?.valueText === "true" || process.env.OUTREACH_EMERGENCY_STOP === "true";
-    const strictCount = (key: string, row: { valueText: string } | null) => {
-      const value = row?.valueText;
+    const strictCount = (value: unknown) => {
       if (typeof value !== "string" || !/^[1-9][0-9]*$/.test(value))
         throw new Error("outreach_owner_settings_not_configured");
       const parsed = Number(value);
@@ -1023,12 +1022,12 @@ export class OutreachRepository {
         throw new Error("outreach_owner_settings_not_configured");
       return parsed;
     };
-    const batchSize = strictCount("outreach.dispatcher.batch_size", batchRow);
-    const intervalSeconds = strictCount("outreach.dispatcher.interval_seconds", intervalRow);
-    const runIntervalHours = strictCount("outreach.dispatcher.run_interval_hours", cadenceRow);
+    const batchSize = strictCount(batchRow?.valueText);
+    const intervalSeconds = strictCount(intervalRow?.valueText);
+    const runIntervalHours = strictCount(cadenceRow?.valueText);
     if (runIntervalHours > 8760) throw new Error("invalid_outreach_run_interval_hours");
-    const leaseSeconds = strictCount("outreach.worker.lease_seconds", leaseRow);
-    const maxAttempts = strictCount("outreach.worker.max_attempts", attemptsRow);
+    const leaseSeconds = strictCount(leaseRow?.valueText);
+    const maxAttempts = strictCount(attemptsRow?.valueText);
 
     return {
       emergencyStop, batchSize, intervalSeconds, runIntervalHours, leaseSeconds, maxAttempts,

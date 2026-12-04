@@ -18,7 +18,7 @@ process.env.GOOGLE_CLIENT_SECRET = process.env.GOOGLE_CLIENT_SECRET || "test-goo
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { createServer } from "node:http";
-import { dispatchOutreachTick } from "../../scripts/outreach-tick.js";
+import { dispatchOutreachTick, runOutreachCycle } from "../../scripts/outreach-tick.js";
 import { after, before, beforeEach, describe, it } from "node:test";
 import { getDatabase, IdentityRepository, OutreachRepository } from "@app/db";
 import { encryptSecret, GMAIL_SEND_SCOPE, JsonQueue } from "@app/integrations";
@@ -225,6 +225,72 @@ describe("Milestone M6 Contract Tests: Multi-Tenant Dispatcher, Worker Leases, a
     });
   });
 
+  it("dispatches due work and consumes it through PostgreSQL and the queue", async (t) => {
+    const env = await serveScheduler(t);
+    const previousQueue = process.env.OUTREACH_QUEUE_NAME;
+    process.env.OUTREACH_QUEUE_NAME = "outreach-test-" + randomUUID();
+    const fixture = globalThis as typeof globalThis & {
+      __TEST_SEARCH_PORT__?: unknown;
+      __TEST_AI_PORT__?: unknown;
+    };
+    t.after(() => {
+      if (previousQueue === undefined) delete process.env.OUTREACH_QUEUE_NAME;
+      else process.env.OUTREACH_QUEUE_NAME = previousQueue;
+      delete fixture.__TEST_SEARCH_PORT__;
+      delete fixture.__TEST_AI_PORT__;
+    });
+
+    fixture.__TEST_SEARCH_PORT__ = {
+      search: async () => [
+        {
+          id: "R001",
+          url: "https://example.com/team",
+          title: "Example team",
+          content: "Contact Ada at ada@example.com for engineering partnerships.",
+        },
+      ],
+    };
+    fixture.__TEST_AI_PORT__ = {
+      complete: async () => ({
+        finishReason: "stop",
+        content: JSON.stringify({
+          emails: [
+            {
+              company: "Example",
+              recipient_name: "Ada",
+              recipient_email: "ada@example.com",
+              role_or_signal: "Engineering partnerships",
+              fit_reason: "Infrastructure partnerships",
+              role_source_id: "R001",
+              contact_source_id: "R001",
+              subject: "Engineering partnerships",
+              body_text: "Hi Ada, I'd like to discuss infrastructure partnerships with your team.",
+              verbatim_evidence_excerpt:
+                "Contact Ada at ada@example.com for engineering partnerships.",
+            },
+          ],
+        }),
+      }),
+    };
+
+    const result = await runOutreachCycle({ ...env, OUTREACH_SCHEDULER_MAX_MESSAGES: "2" });
+    assert.deepEqual(result, {
+      emergencyStop: false,
+      dispatchedCount: 1,
+      messagesHandled: 1,
+      workerFailures: 0,
+      stop: "queue_empty",
+    });
+    const runs = await database.outreachRun.findMany({
+      where: { identityId: tenantA.id, status: "completed" },
+    });
+    assert.equal(runs.length, 1);
+    const run = await outreachRepo.getRun(runs[0].id, tenantA.id);
+    assert.equal(run?.drafts.length, 1);
+    assert.equal(await outreachRepo.getRun(runs[0].id, tenantB.id), null);
+    await database.outreachRun.delete({ where: { id: runs[0].id } });
+  });
+
   it("1. Single dispatcher tick claims bounded due work and advances schedule", async () => {
     const req = makeRequest({
       method: "POST",
@@ -294,12 +360,14 @@ describe("Milestone M6 Contract Tests: Multi-Tenant Dispatcher, Worker Leases, a
     assert.equal(res.jsonBody?.data?.reason, "emergency_stop_active");
   });
 
-  it("project wake-up command reaches the authenticated dispatcher over HTTP", async (t) => {
-    await outreachRepo.setEmergencyStop(true);
+  async function serveScheduler(t: import("node:test").TestContext) {
     const server = createServer(async (req, res) => {
       const chunks: Buffer[] = [];
       for await (const chunk of req) chunks.push(Buffer.from(chunk));
-      const result = await dispatcherTickHandler(
+      const handler = req.url?.endsWith("/process-next")
+        ? workerProcessNextHandler
+        : dispatcherTickHandler;
+      const result = await handler(
         new HttpRequest({
           method: req.method,
           url: "http://localhost" + req.url,
@@ -314,11 +382,16 @@ describe("Milestone M6 Contract Tests: Multi-Tenant Dispatcher, Worker Leases, a
     t.after(() => new Promise<void>((resolve) => server.close(() => resolve())));
     const address = server.address();
     assert.ok(address && typeof address !== "string");
-    const env = {
+    return {
       OUTREACH_SCHEDULER_ORIGIN: `http://127.0.0.1:${address.port}`,
       OUTREACH_SCHEDULER_SECRET: process.env.OUTREACH_SCHEDULER_SECRET,
       OUTREACH_SCHEDULER_TIMEOUT_MS: "5000",
     };
+  }
+
+  it("project wake-up command reaches the authenticated dispatcher over HTTP", async (t) => {
+    await outreachRepo.setEmergencyStop(true);
+    const env = await serveScheduler(t);
     assert.deepEqual(await dispatchOutreachTick(env), { emergencyStop: true, dispatchedCount: 0 });
     await assert.rejects(
       dispatchOutreachTick({ ...env, OUTREACH_SCHEDULER_SECRET: "wrong" }),

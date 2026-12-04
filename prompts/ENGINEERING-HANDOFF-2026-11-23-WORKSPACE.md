@@ -7,3 +7,25 @@ This pass prioritized local validation and emulator-backed checks. Live provider
 - **Gatherlane `f73a776` (pushed).** Tightened public intake UUID routing and added a disposable PostgreSQL test through the capability HTTP handler. Verified migrations, forced RLS, one winner for two competing submissions, and invalidation of the old token after rotation. Passed 36 local tests, 8 browser checks with desktop/mobile Chromium, types, Vite+, manifests, build and built-runtime checks. Browser checks cover the isolated demo UI. The SQL handler remains unused by production routes. Official session verification, production route and storage wiring, scanned uploads and durable delivery remain implementation work.
 
 The latest GitHub fetch attempts for Profily and Follower Gainer were rejected after earlier pushes succeeded. Resume from the commits above, fetch fresh remote heads and preserve newer changes before retrying. Keep live credential checks, payment acceptance and production deployment separate from these local results.
+
+## 2026-12-04 Profily continuation
+
+The current repository is public `rtu9/profily`, default `main`, inspected at `e6f8b1e2ebdde691d16652cf8e9a0ae8f7a8b2c7`. The current owner account has push access; older imxade ownership links are historical. Node 24.22.3: repository contract, Vite+ lint, typecheck, build, disposable PostgreSQL 16 migration and CI-only seed passed. With isolated PostgreSQL and the pinned Floci queue emulator configured, `npm test` passed 69 domain, 30 integration, 55 contract and 5 deployment tests. Initial attempts without required configuration and then without seed/queue failed; those are not passing receipts. These tests do not prove real Azure, Google, Dodo, browser or production behavior.
+
+The scheduler exposes authenticated HTTP wake-up and process-next handlers, but the full deployed scheduler/queue-consumer integration remains to be demonstrated, including recovery. Complete the isolated job portal and Dodo intake boundary, concurrency/reconciliation and production-role database tests, new-user browser journeys, and review Terraform and existing state before any cutover. Live Google consent, controlled recipient, model/search, Dodo approval/test account, Azure and database recovery acceptance remain external gates. No production deployment was performed. Do not mark the product complete or close #28 on this evidence.
+
+### 2026-12-04 scheduler integration
+
+`npm run outreach:tick -- --consume` now runs dispatch and bounded queue consumption in one on-demand invocation. The consumption pass includes previously queued messages even if no new work is admitted. Use the configured total timeout and message limit. PostgreSQL continues to control the per-tenant schedule and leases. The prior dispatcher-only command is unchanged.
+
+The isolated HTTP contract used disposable PostgreSQL 16, the pinned Floci queue emulator and test-only research providers. It verified due admission, queue consumption, a completed run, a persisted draft and a cross-tenant denial. Repository contract, lint, typecheck and the complete 160-test suite passed. Continue with hosted scheduler configuration and exact-candidate Azure Functions acceptance, including an interrupted invocation and recovery. The fixture did not contact Gmail or other live providers.
+
+### 2026-12-04 Azure plan safety
+
+The Azure CLI deployment script now skips Azure provider registration, worker image publication, and remote state locking in dry-run mode. It validates the prospective worker configuration with the configured image reference. Apply mode writes the sensitive saved plan under a private temporary directory and removes it on exit. An isolated command fixture with the worker enabled observed only the build, account read, Terraform initialization, validation and plan steps. Repository contract, lint, script types and deployment tests passed. Actual Azure plan review still requires authenticated access to the intended state and subscription.
+
+### 2026-12-04 integrated outreach candidate
+
+The integration branch combines `86d8833` (owner-managed policy, OAuth and send reconciliation work) with current `main`, including the bounded queue consumer and safe Azure plan preview. The owner-managed PostgreSQL cadence on this branch supersedes the environment cadence on `main`. Fixed a policy typing failure and the reconciliation test's reuse of an already consumed HTTP body.
+
+Contract, lint, typecheck, build, static export and 180 tests passed against a freshly migrated and seeded PostgreSQL 16 database and isolated Floci queue. This branch has its own production workflow configuration. The workflow was not dispatched, and production state and live integration remain unverified. Continue with exact-candidate browser and deployed Functions checks, a reviewed Azure plan, and the separate controlled job portal and Dodo intake acceptance work.

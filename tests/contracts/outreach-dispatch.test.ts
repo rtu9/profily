@@ -947,12 +947,12 @@ describe("Outreach transactional quota, durable send ledger & Gmail send contrac
     });
     const unauthorized = await confirmUncertainSendHandler(someoneElse) as TestResponse;
     assert.equal(unauthorized.status, 409);
-    const ownerReq = makeRequest({
+    const ownerReq = () => makeRequest({
       method: "POST",
       url: `http://test.local/api/me/outreach/ledger/${ledgerId}/confirm`,
       params: { id: ledgerId }, sessionToken: owner.sessionToken, body,
     });
-    const ok = await confirmUncertainSendHandler(ownerReq) as TestResponse;
+    const ok = await confirmUncertainSendHandler(ownerReq()) as TestResponse;
     assert.equal(ok.status, 200);
     assert.equal(ok.jsonBody?.data?.status, "accepted_by_gmail");
     const row = await database.sendLedger.findFirst({
@@ -966,7 +966,7 @@ describe("Outreach transactional quota, durable send ledger & Gmail send contrac
     });
     assert.equal(audit.length, 1);
     assert.equal(audit[0].action, "outreach.manual_gmail_confirmation");
-    const repeat = await confirmUncertainSendHandler(ownerReq) as TestResponse;
+    const repeat = await confirmUncertainSendHandler(ownerReq()) as TestResponse;
     assert.equal(repeat.status, 409);
     const invalid = makeRequest({
       method: "POST", url: `http://test.local/api/me/outreach/ledger/${ledgerId}/confirm`,
