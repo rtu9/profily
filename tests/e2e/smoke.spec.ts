@@ -36,9 +36,9 @@ test.describe("Platform smoke tests", () => {
     await expect(page.locator("footer")).toBeVisible();
   });
 
-  test("onboarding role selection exposes the Better Auth Google SSO action", async ({ page }) => {
+  test("outreach onboarding exposes the Better Auth Google SSO action", async ({ page }) => {
     await page.goto("/onboarding");
-    await page.getByRole("button", { name: /^candidate/i }).click();
+    await expect(page.getByRole("button", { name: /^candidate/i })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /continue with google/i })).toBeEnabled();
   });
 

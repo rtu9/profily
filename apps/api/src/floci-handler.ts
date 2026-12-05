@@ -4,7 +4,8 @@ import azFuncPkg, {
   type HttpResponseInit,
 } from "@azure/functions";
 import { routes } from "./floci-app.js";
-import { toError } from "./http.js";
+import { json, toError } from "./http.js";
+import { isOriginAllowed } from "./security.js";
 
 import "./index.js";
 
@@ -110,6 +111,14 @@ export async function handler(
   request: FlociRequest,
 ) {
   const method = String(request?.method ?? "GET").toUpperCase();
+  const origin = new Headers(request?.headers).get("origin");
+  if (origin !== null && !isOriginAllowed(origin)) {
+    context.res = responseForFunctionsHost(json(403, {
+      ok: false,
+      error: { code: "forbidden_origin", message: "Origin not allowed" },
+    }));
+    return context.res;
+  }
   const rawFlociRoute = queryValue(request.query, FLOCI_ROUTE_QUERY);
   const rawParamRoute = request.params?.route;
   const flociRoute = decodeFlociRoute(rawFlociRoute ?? rawParamRoute);

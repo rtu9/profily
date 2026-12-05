@@ -33,7 +33,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
 
     // 1. Onboarding check: Better Auth SSO action
     await page.goto("/onboarding");
-    await page.getByRole("button", { name: /^candidate/i }).click();
+    await expect(page.getByRole("button", { name: /^candidate/i })).toHaveCount(0);
     await expect(page.getByRole("button", { name: /continue with google/i })).toBeEnabled();
 
     // 2. Signup / session setup
@@ -190,7 +190,7 @@ test.describe("True HTTP Production-backed E2E flows", () => {
 
     // 1. Onboarding check
     await page.goto("/onboarding");
-    await page.getByRole("button", { name: /^recruiter/i }).click();
+    await expect(page.getByRole("button", { name: /^recruiter/i })).toHaveCount(0);
     const continueButton = page.getByRole("button", { name: /continue with google/i });
     await expect(continueButton).toBeEnabled();
 
@@ -312,206 +312,13 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     await expect(candidateCard).toBeHidden();
   });
 
-  test("Verifier and Verification flow: verifier approval, ticket creation, consent, and completion", async ({
-    page,
-    context,
-  }) => {
-    const database = getDatabase();
-    const identityRepo = new IdentityRepository();
-    const uid = randomUUID().slice(0, 8);
-
-    // 1. Create candidate
-    const candIdentity = await identityRepo.upsertGoogleIdentity({
-      googleSubject: `google-http-vcand-${uid}`,
-      email: `vcand-${uid}@test.local`,
-      displayName: `Verification Candidate ${uid}`,
-    });
-    await identityRepo.setPersona(candIdentity.id, "candidate");
-    const candProfile = await database.candidateProfile.findUniqueOrThrow({
-      where: { identityId: candIdentity.id },
-    });
-
-    // 2. Create approved recruiter
-    const recIdentity = await identityRepo.upsertGoogleIdentity({
-      googleSubject: `google-http-vrec-${uid}`,
-      email: `vrec-${uid}@test.local`,
-      displayName: `Verification Recruiter ${uid}`,
-    });
-    await identityRepo.setPersona(recIdentity.id, "recruiter");
-    const recProfile = await database.recruiterProfile.findUniqueOrThrow({
-      where: { identityId: recIdentity.id },
-    });
-    await database.recruiterProfile.update({
-      where: { id: recProfile.id },
-      data: { approvalStatus: "approved", organizationName: `Hiring Inc ${uid}` },
-    });
-
-    // 3. Create approved verifier with offering
-    const verIdentity = await identityRepo.upsertGoogleIdentity({
-      googleSubject: `google-http-ver-${uid}`,
-      email: `verifier-${uid}@test.local`,
-      displayName: `Verifier Specialist ${uid}`,
-    });
-    await identityRepo.setPersona(verIdentity.id, "verifier");
-    const verProfile = await database.verifierProfile.create({
-      data: {
-        identityId: verIdentity.id,
-        organizationName: `Global Verify Org ${uid}`,
-        approvalStatus: "approved",
-        payoutProvider: "razorpayx",
-        supportedLocationsText: JSON.stringify(["India", "Global"]),
-        supportedCategoriesText: JSON.stringify(["employment", "education"]),
-      },
-    });
-
-    const offering = await database.verifierOffering.create({
-      data: {
-        verifierId: verProfile.id,
-        key: `emp-ver-${uid}`,
-        displayName: `Global Verify Org Offering ${uid}`,
-        supportedLocationsText: JSON.stringify(["India", "Global"]),
-        supportedCategoriesText: JSON.stringify(["employment"]),
-        unitPriceMinor: 1000,
-        currency: "INR",
-        slaHours: 48,
-        active: true,
-      },
-    });
-
-    // Recruiter requests verification over real HTTP
-    const recToken = await signSession({ identityId: recIdentity.id, persona: "recruiter" });
-    await context.addCookies([
-      {
-        name: cookieName("session"),
-        value: recToken,
-        url: browserOrigin(test.info()),
-      },
-    ]);
-
-    await page.goto(`/verification?candidate=${candProfile.id}`);
-    await expect(page.locator("h1")).toContainText(/background verification/i);
-
-    const offeringSelect = page.locator("select[name='offeringId']");
-    if (await offeringSelect.isVisible()) {
-      await offeringSelect.selectOption(offering.id);
+  test("deferred verification and legacy payment operations remain unavailable", async ({ request }) => {
+    for (const route of ["verifications/offerings", "verifications/me", "billing/plans"]) {
+      expect((await request.get(functionsUrl(route))).status()).toBe(404);
     }
-
-    // Submit ticket request over real HTTP POST
-    const submitBtn = page.getByRole("button", { name: /submit verification request/i });
-    if (await submitBtn.isVisible()) {
-      await submitBtn.click();
-      await expect(page.locator("div.alert-info, div.alert-success, div.alert")).toContainText(
-        /verification quote/i,
-        { timeout: 10_000 },
-      );
+    for (const route of ["verifications/tickets", "billing/checkout", "billing/razorpay/webhook"]) {
+      expect((await request.post(functionsUrl(route), { data: {} })).status()).toBe(404);
     }
-
-    // Directly verify or create paid ticket for workflow completion
-    let ticket = await database.verificationTicket.findFirst({
-      where: { requesterIdentityId: recIdentity.id },
-      include: { candidates: true },
-    });
-    if (!ticket) {
-      ticket = await database.verificationTicket.create({
-        data: {
-          requesterIdentityId: recIdentity.id,
-          verifierId: verProfile.id,
-          offeringId: offering.id,
-          categoriesText: JSON.stringify(["employment"]),
-          quotedCurrency: "INR",
-          totalBeforeTaxMinor: 1000,
-          status: "in_progress",
-          paymentStatus: "paid",
-          candidates: {
-            create: [
-              {
-                candidateId: candProfile.id,
-                consentStatus: "pending",
-                verificationStatus: "pending",
-                financialStatus: "quoted",
-              },
-            ],
-          },
-        },
-        include: { candidates: true },
-      });
-    } else {
-      await database.verificationTicket.update({
-        where: { id: ticket.id },
-        data: { status: "in_progress", paymentStatus: "paid" },
-      });
-    }
-
-    const ticketCandidate = ticket.candidates[0];
-
-    // Candidate consents over real HTTP POST
-    const candToken = await signSession({ identityId: candIdentity.id, persona: "candidate" });
-    await context.addCookies([
-      {
-        name: cookieName("session"),
-        value: candToken,
-        url: browserOrigin(test.info()),
-      },
-    ]);
-
-    await page.goto("/verification");
-    await expect(page.locator("h1")).toContainText(/background verification/i);
-
-    const consentBtn = page.getByRole("button", { name: /^consent$/i });
-    await expect(consentBtn).toBeVisible({ timeout: 10_000 });
-    await consentBtn.click();
-
-    await expect
-      .poll(
-        async () => {
-          const item = await database.verificationTicketCandidate.findUnique({
-            where: { id: ticketCandidate.id },
-          });
-          return item?.consentStatus;
-        },
-        { timeout: 10_000 },
-      )
-      .toBe("accepted");
-
-    // Verifier reviews work queue and completes verification over real HTTP POST
-    const verToken = await signSession({ identityId: verIdentity.id, persona: "verifier" });
-    await context.addCookies([
-      {
-        name: cookieName("session"),
-        value: verToken,
-        url: browserOrigin(test.info()),
-      },
-    ]);
-
-    await page.goto("/verification");
-    await expect(page.getByRole("heading", { name: /verifier work queue/i })).toBeVisible({
-      timeout: 10_000,
-    });
-
-    const approveBtn = page.getByRole("button", { name: /^approve$/i });
-    await expect(approveBtn).toBeVisible({ timeout: 10_000 });
-    await approveBtn.click();
-
-    await expect
-      .poll(
-        async () => {
-          const item = await database.verificationTicketCandidate.findUnique({
-            where: { id: ticketCandidate.id },
-          });
-          return item?.verificationStatus;
-        },
-        { timeout: 10_000 },
-      )
-      .toBe("approved");
-
-    const audit = await database.auditLog.findFirst({
-      where: {
-        entityType: "VerificationTicketCandidate",
-        entityId: ticketCandidate.id,
-        action: "verification.candidate.complete",
-      },
-    });
-    expect(audit).toBeTruthy();
   });
 
   test("Admin flow: moderation, recruiter/verifier approvals, schema administration, and RBAC rejection", async ({
@@ -675,86 +482,11 @@ test.describe("True HTTP Production-backed E2E flows", () => {
 
     await expect(page.locator("table")).toContainText(`Certified Cert ${uid}`);
 
-    // 6. Owner-managed recruiter payment test plan: the amount is persisted
-    // as integer minor units and is the only source used by checkout.
-    await page.goto("/admin/plans");
-    await expect(page.getByRole("heading", { name: /^plans$/i })).toBeVisible();
-
-    const recruiterPlanKey = `recruiter.payment.test.${uid}`;
-    const planForm = page.locator("form").filter({ has: page.locator("input[name='key']") });
-    await planForm.getByLabel("Internal key").fill(recruiterPlanKey);
-    await planForm.getByLabel("Display name").fill(`Recruiter payment test ${uid}`);
-    await planForm.locator("select[name='audience']").selectOption("recruiter");
-    await planForm.locator("select[name='state']").selectOption("enabled");
-    await planForm.locator("select[name='billingMode']").selectOption("one_time");
-    await planForm.locator("input[name='amountMajor']").fill("1");
-    await planForm.locator("input[name='currency']").fill("INR");
-    await planForm.getByRole("button", { name: /create plan/i }).click();
-
-    await expect(page.locator(".alert-success")).toContainText(/plan created/i, {
-      timeout: 10_000,
-    });
-    const recruiterPlan = await database.planDefinition.findUnique({
-      where: { key: recruiterPlanKey },
-      include: { versions: true },
-    });
-    expect(recruiterPlan?.audience).toBe("recruiter");
-    expect(recruiterPlan?.state).toBe("enabled");
-    expect(recruiterPlan?.versions).toHaveLength(1);
-    expect(recruiterPlan?.versions[0]?.amountMinor).toBe(100);
-    expect(recruiterPlan?.versions[0]?.currency).toBe("INR");
-    expect(recruiterPlan?.versions[0]?.providerSyncStatus).toBe("not_required");
-    expect(recruiterPlan?.versions[0]?.purchasableAt).toBeTruthy();
-    if (!recruiterPlan) throw new Error("recruiter_test_plan_not_created");
-
-    await page.goto("/billing");
-    await page.getByRole("button", { name: /^recruiter$/i }).click();
-    const recruiterPlanCard = page.locator("article").filter({
-      hasText: `Recruiter payment test ${uid}`,
-    });
-    await expect(recruiterPlanCard).toContainText(/₹1\.00|INR/);
-    await expect(
-      recruiterPlanCard.getByRole("button", { name: /continue to checkout/i }),
-    ).toBeEnabled();
-
-    // A replacement that needs an unavailable provider must not reactivate the
-    // prior version as a hidden fallback.
-    await page.goto("/admin/plans");
-    const versionForm = page.locator("form").filter({
-      has: page.locator("select[name='planId']"),
-    });
-    await versionForm.locator("select[name='planId']").selectOption(recruiterPlan.id);
-    await versionForm.locator("select[name='billingMode']").selectOption("recurring");
-    await versionForm.locator("input[name='amountMajor']").fill("1");
-    await versionForm.locator("input[name='currency']").fill("INR");
-    await versionForm.locator("select[name='interval']").selectOption("Month");
-    await versionForm.locator("input[name='intervalCount']").fill("1");
-    await versionForm.getByRole("button", { name: /create new version/i }).click();
-    await expect(page.locator(".alert-error")).toBeVisible({ timeout: 10_000 });
-
-    const planAfterFailedSync = await database.planDefinition.findUnique({
-      where: { key: recruiterPlanKey },
-      include: { versions: true },
-    });
-    const latestVersion = [...(planAfterFailedSync?.versions ?? [])].sort(
-      (left, right) => right.version - left.version,
-    )[0];
-    const previousVersion = [...(planAfterFailedSync?.versions ?? [])].sort(
-      (left, right) => right.version - left.version,
-    )[1];
-    expect(latestVersion?.providerSyncStatus).toBe("error");
-    expect(latestVersion?.purchasableAt).toBeNull();
-    expect(previousVersion?.purchasableAt).toBeNull();
-    expect(previousVersion?.retiredAt).toBeTruthy();
-
-    await page.goto("/billing");
-    await page.getByRole("button", { name: /^recruiter$/i }).click();
-    const unavailablePlanCard = page.locator("article").filter({
-      hasText: `Recruiter payment test ${uid}`,
-    });
-    await expect(
-      unavailablePlanCard.getByRole("button", { name: /temporarily unavailable/i }),
-    ).toBeDisabled();
+    const legacyCheckout = await page.request.post(
+      new URL("/api/billing/checkout", browserBaseURL).toString(),
+      { data: {} },
+    );
+    expect(legacyCheckout.status()).toBe(404);
   });
 
   test("Responsive, theme switcher and accessibility across mobile and desktop", async ({
@@ -806,7 +538,8 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     expect(healthRes.headers()["access-control-allow-origin"]).toBe(allowedOrigin);
     expect(healthRes.headers()["access-control-allow-credentials"]).toBe("true");
     if (healthRes.headers().vary) {
-      expect(healthRes.headers().vary).toMatch(/^origin$/i);
+      expect(healthRes.headers().vary.split(",").map((value) => value.trim().toLowerCase()))
+        .toContain("origin");
     }
 
     // 2. CORS: Disallowed origin does not receive credentialed CORS
@@ -817,7 +550,8 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     expect(disallowedRes.headers()["access-control-allow-origin"]).toBeUndefined();
     expect(disallowedRes.headers()["access-control-allow-credentials"]).toBeUndefined();
     if (disallowedRes.headers().vary) {
-      expect(disallowedRes.headers().vary).toMatch(/^origin$/i);
+      expect(disallowedRes.headers().vary.split(",").map((value) => value.trim().toLowerCase()))
+        .toContain("origin");
     }
 
     // 3. Preflight OPTIONS: allowed vs disallowed
@@ -840,8 +574,17 @@ test.describe("True HTTP Production-backed E2E flows", () => {
         "Access-Control-Request-Method": "GET",
       },
     });
-    expect(deniedOpt.status()).toBe(403);
+    // Core Tools can answer a denied preflight with an empty 204 response.
+    expect([204, 403]).toContain(deniedOpt.status());
     expect(deniedOpt.headers()["access-control-allow-origin"]).toBeUndefined();
+    expect(deniedOpt.headers()["access-control-allow-credentials"]).toBeUndefined();
+
+    const deniedMutation = await request.put(functionsUrl("me/prompt-context"), {
+      headers: { Origin: "https://evil-unauthorized-site.attacker.test" },
+      data: {},
+    });
+    expect(deniedMutation.status()).toBe(403);
+    expect(deniedMutation.headers()["access-control-allow-origin"]).toBeUndefined();
 
     // 4. API 404 endpoint over real HTTP
     const notFoundRes = await request.get(functionsUrl("nonexistent-endpoint-xyz"));
