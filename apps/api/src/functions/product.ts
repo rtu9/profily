@@ -1,4 +1,5 @@
 import { getDatabase } from "@app/db";
+import { canRecruiterFilterField, normalizeSearchText } from "@app/domain";
 import { z } from "zod";
 import { requireSession } from "../auth.js";
 import { app, type HttpRequest } from "../floci-app.js";
@@ -97,6 +98,12 @@ app.http("candidate-dashboard", {
   handler: candidateDashboard,
 });
 
+const recruiterFilters = {
+  location: "location.current",
+  skill: "skills.primary",
+  workCountry: "work.authorization_countries",
+} as const;
+
 export async function recruiterSearch(request: HttpRequest) {
   try {
     const session = await requireSession(request);
@@ -106,14 +113,21 @@ export async function recruiterSearch(request: HttpRequest) {
       where: { identityId: session.identityId },
     });
     if (recruiter?.approvalStatus !== "approved") throw new Error("forbidden");
-    const q = (request.query.get("q") ?? "").trim().toLowerCase().slice(0, 200);
+    const q = normalizeSearchText((request.query.get("q") ?? "").slice(0, 200));
     const verifiedOnly = request.query.get("verified") === "true";
+    const filters = Object.entries(recruiterFilters).flatMap(([param, key]) => {
+      const raw = request.query.get(param)?.trim();
+      if (!raw) return [];
+      if (raw.length > 120 || (param === "workCountry" && !/^[a-z]{2}$/i.test(raw)))
+        throw new Error("invalid_recruiter_filter");
+      return [{ key, value: normalizeSearchText(raw), exact: param === "workCountry" }];
+    });
     const candidates = await database.candidateProfile.findMany({
       where: {
         recruiterDiscoverable: true,
         blacklistedBy: { none: { recruiterId: recruiter.id } },
       },
-      orderBy: { createdAt: "desc" },
+      orderBy: [{ createdAt: "desc" }, { id: "asc" }],
       include: {
         identity: { select: { displayName: true } },
         employments: { orderBy: { startDate: "desc" }, take: 1 },
@@ -121,6 +135,7 @@ export async function recruiterSearch(request: HttpRequest) {
           where: {
             fieldDefinition: {
               visibility: { in: ["recruiter_visible", "recruiter_searchable"] },
+              state: { not: "disabled" },
             },
           },
           include: { fieldDefinition: true },
@@ -135,29 +150,45 @@ export async function recruiterSearch(request: HttpRequest) {
         const fieldValues = candidate.fieldValues || [];
         const attestations = candidate.attestations || [];
         const employments = candidate.employments || [];
-        const fields = new Map(
+        const fields = new Map<string, string>(
           fieldValues.map((v: any) => [v.fieldDefinition?.key || "", v.valueText]),
+        );
+        const searchable = new Map<string, string>(
+          fieldValues.filter((v: any) => v.fieldDefinition &&
+            canRecruiterFilterField(v.fieldDefinition) &&
+            !v.fieldDefinition.key.startsWith("demographic."))
+            .map((v: any) => [v.fieldDefinition.key, v.valueText]),
         );
         const verified = attestations.some(
           (a: any) =>
-            a.verifiedAt &&
+            a.verifiedAt && a.outcome === "verified" &&
+            typeof a.verifiedValueHash === "string" &&
+            fieldValues.some((v: any) => v.fieldDefinitionId === a.fieldDefinitionId &&
+              v.valueHash === a.verifiedValueHash) &&
             new Date(a.verifiedAt).getTime() + (a.freshnessDays || 0) * 86_400_000 > now,
         );
         return {
-          id: candidate.id,
-          name: candidate.identity?.displayName || fields.get("identity.full_name") || "Candidate",
-          title: employments[0]?.roleTitle || employments[0]?.title || "",
-          location: fields.get("location.current") || employments[0]?.locationText || "",
-          skills: fields.get("skills.primary") || "",
-          verified,
+          searchable,
+          row: {
+            id: candidate.id,
+            name: candidate.identity?.displayName || fields.get("identity.full_name") || "Candidate",
+            title: employments[0]?.roleTitle || employments[0]?.title || "",
+            location: fields.get("location.current") || employments[0]?.locationText || "",
+            skills: fields.get("skills.primary") || "",
+            verified,
+          },
         };
       })
       .filter(
-        (row) =>
+        ({ row, searchable }) =>
           (!verifiedOnly || row.verified) &&
-          (!q ||
-            `${row.name} ${row.title} ${row.location} ${row.skills}`.toLowerCase().includes(q)),
-      );
+          (!q || normalizeSearchText([row.name, row.title, ...searchable.values()].join(" ")).includes(q)) &&
+          filters.every(({ key, value, exact }) => {
+            const field = normalizeSearchText(searchable.get(key) ?? "");
+            return exact ? field.split(" ").includes(value) : Boolean(value) && field.includes(value);
+          }),
+      )
+      .map(({ row }) => row);
     return success(rows);
   } catch (error) {
     return toError(error);

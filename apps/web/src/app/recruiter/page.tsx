@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Stat } from "@/components/stat";
 import { api } from "@/lib/api";
@@ -17,6 +16,9 @@ type Candidate = {
 export default function Recruiter() {
   const [rows, setRows] = useState<Candidate[]>([]);
   const [q, setQ] = useState("");
+  const [location, setLocation] = useState("");
+  const [skill, setSkill] = useState("");
+  const [workCountry, setWorkCountry] = useState("");
   const [verified, setVerified] = useState(false);
   const [error, setError] = useState("");
   const [loading, setLoading] = useState(true);
@@ -36,6 +38,9 @@ export default function Recruiter() {
       const params = new URLSearchParams();
       if (q) params.set("q", q);
       if (verified) params.set("verified", "true");
+      if (location.trim()) params.set("location", location.trim());
+      if (skill.trim()) params.set("skill", skill.trim());
+      if (workCountry.trim()) params.set("workCountry", workCountry.trim());
       const nextRows = await api<Candidate[]>(`recruiter/candidates?${params}`, {
         signal: controller.signal,
       });
@@ -51,7 +56,7 @@ export default function Recruiter() {
         setLoading(false);
       }
     }
-  }, [q, verified]);
+  }, [q, verified, location, skill, workCountry]);
 
   useEffect(() => {
     if (initialSearchScheduled.current) return;
@@ -91,6 +96,24 @@ export default function Recruiter() {
           value={String(rows.filter((candidate) => candidate.verified).length)}
         />
         <Stat title="Mode" value={verified ? "Verified only" : "All eligible"} />
+      </div>
+
+      <div className="grid gap-3 sm:grid-cols-3 mb-4">
+        <label className="form-control">
+          <span className="label-text">Location</span>
+          <input className="input input-bordered w-full" value={location} maxLength={120}
+            onChange={(event) => setLocation(event.target.value)} />
+        </label>
+        <label className="form-control">
+          <span className="label-text">Skill</span>
+          <input className="input input-bordered w-full" value={skill} maxLength={120}
+            onChange={(event) => setSkill(event.target.value)} />
+        </label>
+        <label className="form-control">
+          <span className="label-text">Work authorization country code</span>
+          <input className="input input-bordered w-full" value={workCountry} maxLength={2}
+            placeholder="IN" onChange={(event) => setWorkCountry(event.target.value)} />
+        </label>
       </div>
 
       <div className="flex flex-col sm:flex-row gap-2 mb-3">
@@ -134,12 +157,6 @@ export default function Recruiter() {
                   <p className="text-sm opacity-70">{candidate.skills}</p>
                 </div>
                 <div className="card-actions">
-                  <Link
-                    className="btn btn-primary btn-sm"
-                    href={`/verification?candidate=${encodeURIComponent(candidate.id)}`}
-                  >
-                    Request verification
-                  </Link>
                   <button
                     type="button"
                     className="btn btn-ghost btn-sm"

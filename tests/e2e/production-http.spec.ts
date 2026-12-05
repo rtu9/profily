@@ -273,15 +273,8 @@ test.describe("True HTTP Production-backed E2E flows", () => {
     await expect(candidateCard).toBeVisible({ timeout: 15_000 });
     await expect(candidateCard).toContainText(`Senior Polyglot Lead ${uid}`);
 
-    // Verify candidate details and request verification action
-    const requestVerificationLink = candidateCard.getByRole("link", {
-      name: /request verification/i,
-    });
-    await expect(requestVerificationLink).toBeVisible();
-    await expect(requestVerificationLink).toHaveAttribute(
-      "href",
-      new RegExp(`^/verification/?\\?candidate=${candProfile.id}`),
-    );
+    // Verification intake is deferred.
+    await expect(candidateCard.getByRole("link", { name: /request verification/i })).toHaveCount(0);
 
     // 6. Hide candidate over real HTTP POST
     const hideButton = candidateCard.getByRole("button", { name: /^hide$/i });

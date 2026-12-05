@@ -217,6 +217,44 @@ test("Production-backed recruiter flow: unapproved restriction, candidate search
   const matching = candidates.find((c) => c.id === candProfile.id);
   assert.ok(matching, "Candidate must appear in recruiter search");
 
+  const data = [
+    ["location.current", "São Paulo"],
+    ["skills.primary", '["Data Engineering"]'],
+    ["work.authorization_countries", '["BR","IN"]'],
+    ["demographic.disability", "protected-" + candUid],
+  ];
+  const definitions = await Promise.all(data.map(async ([key, value]) => {
+    const field = await database.profileFieldDefinition.findUniqueOrThrow({ where: { key } });
+    await database.candidateFieldValue.create({ data: {
+      candidateId: candProfile.id, fieldDefinitionId: field.id, valueText: value,
+      valueHash: "fixture-hash-" + key,
+    } });
+    return field;
+  }));
+  async function filtered(query: Record<string, string>) {
+    const result = (await recruiterSearch(makeRequest({
+      method: "GET", url: "http://localhost:7071/api/recruiter/candidates",
+      sessionToken: recruiterToken, query,
+    }))) as TestResponse;
+    assert.equal(result.status, 200);
+    const rows = result.jsonBody?.data;
+    assert.ok(Array.isArray(rows));
+    return rows.map(({ id }: { id: string }) => id);
+  }
+  assert.ok((await filtered({ location: "Sao Paulo", skill: "data-engineering", workCountry: "in" })).includes(candProfile.id));
+  assert.ok(!(await filtered({ workCountry: "US" })).includes(candProfile.id));
+  assert.ok(!(await filtered({ q: "protected-" + candUid })).includes(candProfile.id));
+  await database.verificationAttestation.create({ data: {
+    candidateId: candProfile.id, fieldDefinitionId: definitions[0]!.id,
+    outcome: "verified", verifiedValueHash: "superseded-value-hash",
+  } });
+  assert.ok(!(await filtered({ verified: "true" })).includes(candProfile.id));
+  await database.verificationAttestation.create({ data: {
+    candidateId: candProfile.id, fieldDefinitionId: definitions[0]!.id,
+    outcome: "verified", verifiedValueHash: "fixture-hash-location.current",
+  } });
+  assert.ok((await filtered({ verified: "true" })).includes(candProfile.id));
+
   const hideReq = makeRequest({
     method: "POST",
     url: `http://localhost:7071/api/recruiter/candidates/${candProfile.id}/hide`,

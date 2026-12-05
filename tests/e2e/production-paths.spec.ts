@@ -165,14 +165,7 @@ test.describe("Production-backed E2E flows", () => {
     const candidateCard = page.locator("article", { hasText: `Dev Target ${uid}` });
     await expect(candidateCard).toBeVisible({ timeout: 10_000 });
 
-    const requestVerificationLink = candidateCard.getByRole("link", {
-      name: /request verification/i,
-    });
-    await expect(requestVerificationLink).toBeVisible();
-    await expect(requestVerificationLink).toHaveAttribute(
-      "href",
-      new RegExp(`^/verification/?\\?candidate=${candProfile.id}`),
-    );
+    await expect(candidateCard.getByRole("link", { name: /request verification/i })).toHaveCount(0);
 
     const hideButton = candidateCard.getByRole("button", { name: /^hide$/i });
     await hideButton.click();
