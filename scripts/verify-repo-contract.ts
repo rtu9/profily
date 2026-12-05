@@ -10,6 +10,7 @@ const ignored = new Set([
   "out",
   ".git",
   ".terraform",
+  ".wrangler",
   "coverage",
   "playwright-report",
   "test-results",

@@ -77,3 +77,13 @@ Google OAuth consent/approval, Gmail authorization and controlled-recipient test
 The current source implements Razorpay collection and RazorpayX verifier payouts. Dodo is not implemented in the current API/UI runtime. See [PAYMENTS.md](PAYMENTS.md) and [#22](https://github.com/imxade/profily/issues/22) before acting on any Dodo assumptions. Dodo's future India manual test must not use ₹0.01; the documented UPI Collect and RuPay minimum is ₹1.00, subject to confirmation in the approved merchant's TEST checkout.
 
 Existing deployment scripts preserve stable Google owner subject verification. Before enabling a scheduler, apply all explicit owner settings; a missing cadence fails closed. No CI or deployment is authorized by this documentation.
+
+## Cloudflare edge candidate
+
+Cloudflare Workers Static Assets can serve the existing Next.js export. The Worker at `infra/cloudflare/worker.ts` forwards same-origin `/api` requests to a configured HTTPS origin and preserves separate authentication cookies. Use the intended application slug as the Wrangler Worker name. The Worker forwards only to `PROFILY_API_ORIGIN`, refuses a self-origin loop and fails with 503 until the API origin is configured. The Azure Functions API, Azure Queue and PostgreSQL still provide application execution, events and durable state. The optional Azure browser job starts on demand.
+
+To validate the edge package, build the static export with the normal public settings and run `npx wrangler deploy --config infra/cloudflare/wrangler.jsonc --name "$APP_SLUG" --dry-run`. Use a Cloudflare account and an approved route before publishing. Configure the canonical Cloudflare origin in Profily, Better Auth, the origin allowlist and both Google OAuth redirect settings before testing a real sign-in. Review DNS and preserve the existing Azure deployment during the cutover.
+
+Cloudflare Cron can call the same bounded outreach cycle as `npm run outreach:tick -- --consume`. Add the chosen Cloudflare Cron schedule after staging. Set the Worker secret `OUTREACH_SCHEDULER_SECRET` and validated settings `OUTREACH_SCHEDULER_TIMEOUT_MS` and `OUTREACH_SCHEDULER_MAX_MESSAGES`. Keep one active scheduler. The Cron cadence controls how soon work is picked up. PostgreSQL controls each profile's run interval and quotas. A wake-up processes research and saves reviewable drafts.
+
+A later Workers-native migration requires request-scoped PostgreSQL connections and role validation over Hyperdrive, a Cloudflare Queue transport that preserves job leases and redelivery, and parity for Better Auth, provider callbacks and dispatch recovery. The Cloudflare edge candidate does not change the existing database schema or queue transport.

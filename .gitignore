@@ -11,6 +11,7 @@ artifacts/
 !.env.example
 !.env.test.example
 .terraform/
+.wrangler/
 *.tfstate*
 crash.log
 .DS_Store
