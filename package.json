@@ -42,6 +42,8 @@
   },
   "devDependencies": {
     "@azure/static-web-apps-cli": "2.0.10",
+    "@emulators/core": "0.15.0",
+    "@emulators/google": "0.15.0",
     "@playwright/test": "1.55.1",
     "@types/archiver": "^8.0.0",
     "@types/node": "22.15.29",

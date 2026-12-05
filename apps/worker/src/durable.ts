@@ -7,9 +7,10 @@ export async function executeDurably(
   payload: ApplicationPayload,
   terminalOnFailure: boolean,
   testBrowserPath?: string,
+  testReadEmailCode?: (signal: AbortSignal) => Promise<string>,
 ) {
-  if (testBrowserPath && process.env.APP_MODE !== "test")
-    throw new Error("test_browser_path_unavailable");
+  if ((testBrowserPath || testReadEmailCode) && process.env.APP_MODE !== "test")
+    throw new Error("test_portal_dependencies_unavailable");
   const approved = new URL(getEnv("APPLICATION_PORTAL_ORIGIN"));
   if (
     approved.href !== approved.origin + "/" ||
@@ -41,6 +42,7 @@ export async function executeDurably(
   const result = await executeApplication(payload, {
     approvedOrigin: approved.origin,
     ...(testBrowserPath ? { executablePath: testBrowserPath } : {}),
+    ...(testReadEmailCode ? { readEmailCode: testReadEmailCode } : {}),
     beforeWrite: async (step, first) => {
       const next = `portal_${step}_pending`;
       const claim = await pool.query(

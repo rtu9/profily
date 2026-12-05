@@ -21,6 +21,7 @@ export const BlueprintStepSchema = z.discriminatedUnion("kind", [
     contains: z.string().min(1),
   }),
   z.object({ kind: z.literal("register"), selector: z.string().min(1) }),
+  z.object({ kind: z.literal("emailCode"), selector: z.string().min(1) }),
   z.object({ kind: z.literal("confirm"), selector: z.string().min(1) }),
   z.object({ kind: z.literal("submit"), selector: z.string().min(1) }),
 ]);

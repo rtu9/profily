@@ -53,6 +53,7 @@ type PortalExecutionOptions = {
   approvedOrigin: string;
   beforeWrite: (step: WriteStep["kind"], first: boolean) => Promise<boolean>;
   executablePath?: string;
+  readEmailCode?: (signal: AbortSignal) => Promise<string>;
 };
 
 export async function executeApplication(
@@ -65,6 +66,7 @@ export async function executeApplication(
     return url.origin === origin.origin && !url.username && !url.password;
   };
   const submissions = payload.steps.filter((step) => step.kind === "submit");
+  const codeStep = payload.steps.findIndex((step) => step.kind === "emailCode");
   if (
     submissions.length !== 1 ||
     payload.steps.at(-1)?.kind !== "assertText" ||
@@ -73,6 +75,12 @@ export async function executeApplication(
     payload.steps.some((step) => step.kind === "goto" && !allowed(step.url))
   )
     return { status: "portal_changed" as const, code: "invalid_portal_write_plan" };
+  if (codeStep >= 0 && (
+    !options.readEmailCode ||
+    payload.steps[codeStep - 1]?.kind !== "register" ||
+    payload.steps[codeStep + 1]?.kind !== "confirm" ||
+    payload.steps.some((step, index) => step.kind === "emailCode" && index !== codeStep)
+  )) return { status: "portal_changed" as const, code: "email_confirmation_unavailable" };
 
   const browser = await chromium.launch({
     headless: true,
@@ -128,6 +136,12 @@ export async function executeApplication(
               status: "blocked_captcha" as const,
               code: payload.captchaEnabled ? "captcha_roadmap_not_implemented" : "captcha_disabled",
             };
+      if (step.kind === "emailCode") {
+        const code = await options.readEmailCode!(AbortSignal.timeout(remaining));
+        if (!/^[A-Za-z0-9]{4,12}$/.test(code)) return uncertain();
+        await page.locator(step.selector).fill(code);
+        continue;
+      }
       const isWrite = step.kind === "register" || step.kind === "confirm" || step.kind === "submit";
       if (isWrite) {
         if (!(await options.beforeWrite(step.kind, !writeStarted))) return uncertain();

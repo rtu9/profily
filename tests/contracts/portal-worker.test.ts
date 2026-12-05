@@ -1,12 +1,26 @@
 import assert from "node:assert/strict";
-import { randomUUID } from "node:crypto";
+import { randomInt, randomUUID } from "node:crypto";
 import { createServer } from "node:http";
 import test from "node:test";
 import { getDatabase, IdentityRepository } from "@app/db";
+import { createServer as createEmulator } from "@emulators/core";
+import { getGoogleStore, googlePlugin, seedFromConfig } from "@emulators/google";
 import { executeDurably } from "../../apps/worker/src/durable.js";
 import type { ApplicationPayload } from "../../apps/worker/src/types.js";
+import { requireLocalPostgresConnection } from "../../scripts/deployment-validation.js";
 
 test("controlled portal registers, confirms and applies with a durable no-replay checkpoint", async (t) => {
+  assert.equal(process.env.APP_MODE, "test");
+  requireLocalPostgresConnection(process.env.DATABASE_URL ?? "");
+  const suffix = randomUUID();
+  const email = suffix + "@example.test";
+  const mailbox = createEmulator(googlePlugin, { baseUrl: "http://127.0.0.1" });
+  seedFromConfig(mailbox.store, mailbox.baseUrl, {
+    strict_scopes: true, users: [{ email }, { email: "registrar@example.test" }],
+  });
+  const inbox = getGoogleStore(mailbox.store).messages;
+  const issued: string[] = [];
+  const read: string[] = [];
   const recorded: { path: string; values: Record<string, string> }[] = [];
   const server = createServer(async (req, res) => {
     res.setHeader("content-type", "text/html");
@@ -22,12 +36,22 @@ test("controlled portal registers, confirms and applies with a durable no-replay
     }
     let body = "";
     for await (const chunk of req) body += String(chunk);
-    recorded.push({ path: req.url ?? "", values: Object.fromEntries(new URLSearchParams(body)) });
+    const values = Object.fromEntries(new URLSearchParams(body));
+    recorded.push({ path: req.url ?? "", values });
     if (req.url === "/register") {
+      if (values.email !== email) { res.writeHead(422).end(); return; }
+      const code = String(randomInt(100000, 1000000));
+      issued.push(code);
+      seedFromConfig(mailbox.store, mailbox.baseUrl, { messages: [{
+        id: randomUUID(), user_email: email, to: email, from: "registrar@example.test",
+        subject: "Confirm your controlled portal account", body_text: code,
+        label_ids: ["INBOX", "UNREAD"],
+      }] });
       res.end(
         '<form method="post" action="/confirm"><input id="code" name="code"><button>Verify email</button></form>',
       );
     } else if (req.url === "/confirm") {
+      if (values.code !== issued.at(-1)) { res.writeHead(422).end(); return; }
       res.end(
         '<form method="post" action="/apply"><input id="candidate" name="candidate"><button>Apply</button></form>',
       );
@@ -47,8 +71,6 @@ test("controlled portal registers, confirms and applies with a durable no-replay
     else process.env.APPLICATION_PORTAL_ORIGIN = previous;
   });
 
-  const suffix = randomUUID();
-  const email = suffix + "@example.test";
   const candidate = await new IdentityRepository().upsertGoogleIdentity({
     googleSubject: "portal-test-" + suffix,
     email,
@@ -83,11 +105,11 @@ test("controlled portal registers, confirms and applies with a durable no-replay
       deadlineMs: 10000,
       startUrl: origin,
       captchaEnabled: false,
-      values: { email, code: "TEST42", name: "Fixture Candidate" },
+      values: { email, name: "Fixture Candidate" },
       steps: [
         { kind: "fill", selector: "#email", valueKey: "email" },
         { kind: "register", selector: "button" },
-        { kind: "fill", selector: "#code", valueKey: "code" },
+        { kind: "emailCode", selector: "#code" },
         { kind: "confirm", selector: "button" },
         { kind: "fill", selector: "#candidate", valueKey: "name" },
         { kind: "submit", selector: "button" },
@@ -96,11 +118,25 @@ test("controlled portal registers, confirms and applies with a durable no-replay
     };
   }
   const browser = process.env.PORTAL_TEST_CHROMIUM_PATH;
+  const readEmailCode = async (signal: AbortSignal) => {
+    signal.throwIfAborted();
+    const unread = inbox.all().find((message) =>
+      message.user_email === email && message.from === "registrar@example.test" &&
+      message.subject === "Confirm your controlled portal account" &&
+      message.label_ids.includes("INBOX") && !read.includes(message.gmail_id),
+    );
+    if (!unread?.body_text) throw new Error("fixture_confirmation_missing");
+    read.push(unread.gmail_id);
+    return unread.body_text;
+  };
+  const unavailable = await job("Received by the fixture");
+  assert.equal((await executeDurably(unavailable, false, browser))?.status, "portal_changed");
+  assert.equal(recorded.length, 0);
   const accepted = await job("Received by the fixture");
-  assert.deepEqual(await executeDurably(accepted, false, browser), { status: "submitted" });
+  assert.deepEqual(await executeDurably(accepted, false, browser, readEmailCode), { status: "submitted" });
   const uncertain = await job("Different receipt");
-  assert.equal((await executeDurably(uncertain, false, browser))?.status, "uncertain");
-  assert.equal(await executeDurably(uncertain, false, browser), null);
+  assert.equal((await executeDurably(uncertain, false, browser, readEmailCode))?.status, "uncertain");
+  assert.equal(await executeDurably(uncertain, false, browser, readEmailCode), null);
   const ledger = await pool.query(
     "SELECT status FROM application_ledger WHERE idempotency_key=$1",
     [uncertain.idempotencyKey],
@@ -108,9 +144,9 @@ test("controlled portal registers, confirms and applies with a durable no-replay
   assert.equal(ledger.rows[0]?.status, "uncertain");
   assert.deepEqual(
     recorded,
-    Array.from({ length: 2 }, () => [
+    issued.map((code) => [
       { path: "/register", values: { email } },
-      { path: "/confirm", values: { code: "TEST42" } },
+      { path: "/confirm", values: { code } },
       { path: "/apply", values: { candidate: "Fixture Candidate" } },
     ]).flat(),
   );
