@@ -97,24 +97,41 @@ test("Profily exchanges a Gmail grant and sends the reviewed profile-based draft
   assert.equal(saved.status, 200);
   const settings = await getDatabase().userPromptContext.findUniqueOrThrow({ where: { identityId: profile.id } });
   assert.equal(settings.contextText, context);
-  const outreach = new OutreachRepository();
-  const run = await outreach.createRun(profile.id, "completed");
   const subject = "Research collaboration on accessible systems";
   const body = "Hello,\n\n" + settings.contextText + " I would like to compare research notes.";
-  await outreach.saveResearchResults(profile.id, run.id, [{
-    company: "Isolated Research Group",
-    recipient_name: "Synthetic Recipient",
-    recipient_email: recipient,
-    role_or_signal: "Research coordinator",
-    fit_reason: "Related research",
-    role_source_id: "R1",
-    contact_source_id: "R1",
-    subject,
-    body_text: body,
-    verbatim_evidence_excerpt: "Research coordinator " + recipient,
-    exact_source_url: "https://research.example.test/team",
-    source_type: "first_party",
-  }]);
+  const evidence = "Research coordinator " + recipient + " welcomes collaboration.";
+  const fixture = globalThis as typeof globalThis & {
+    __TEST_SEARCH_PORT__?: unknown;
+    __TEST_AI_PORT__?: unknown;
+  };
+  fixture.__TEST_SEARCH_PORT__ = { search: async () => [{
+    id: "R001", url: "https://example.test/team",
+    title: "Example Research Group", content: evidence,
+  }] };
+  fixture.__TEST_AI_PORT__ = { complete: async ({ user }: { user: string }) => {
+    assert.ok(user.includes(context));
+    return { finishReason: "stop", content: JSON.stringify({ emails: [{
+      company: "Example Research Group",
+      recipient_name: "Synthetic Recipient",
+      recipient_email: recipient,
+      role_or_signal: "Research coordinator",
+      fit_reason: "Related research",
+      role_source_id: "R001",
+      contact_source_id: "R001",
+      subject,
+      body_text: body,
+      verbatim_evidence_excerpt: evidence,
+    }] }) };
+  } };
+  t.after(() => {
+    delete fixture.__TEST_SEARCH_PORT__;
+    delete fixture.__TEST_AI_PORT__;
+  });
+  const research = await call("me/outreach/runs", "POST");
+  assert.equal(research.status, 200, research.payload.error?.code);
+  assert.equal(research.payload.data.status, "completed");
+  assert.equal(research.payload.data.acceptedCount, 1);
+  const outreach = new OutreachRepository();
   const [draft] = await outreach.listDrafts(profile.id);
   assert.ok(draft);
   const path = `me/outreach/drafts/${draft.id}/send`;
